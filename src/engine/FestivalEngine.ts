@@ -104,6 +104,7 @@ export class FestivalEngine {
   private particles!: Particles;
   private speakers!: Speakers;
   private grounds!: Grounds;
+  private studioGen = 0;
   private envRT: THREE.WebGLRenderTarget | null = null;
   private raf = 0;
   private last = 0;
@@ -175,6 +176,13 @@ export class FestivalEngine {
     this.speakers = new Speakers();
     this.grounds = new Grounds();
     this.scene.add(this.grounds.group);
+    // Blender-built booth and PA: swap in when they arrive (the simple versions show meanwhile)
+    const gen = ++this.studioGen;
+    const booth = this.booth, speakers = this.speakers;
+    loadGLTF('models/studio/booth.json').then((g) => { if (gen === this.studioGen) booth.setStudio(g.scene); }).catch(() => undefined);
+    Promise.all([loadGLTF('models/studio/line-array-hang.json'), loadGLTF('models/studio/subwoofer-2x18.json')])
+      .then(([h, sub]) => { if (gen === this.studioGen) speakers.setStudio(h.scene, sub.scene); })
+      .catch(() => undefined);
     this.scene.add(this.stage.group, this.mega.group, this.fx.group, this.booth.group, this.lighting.group, this.particles.group, this.speakers.group, this.pyro.group);
     if (this.act) {
       this.stage.setText(this.act.name.toUpperCase());

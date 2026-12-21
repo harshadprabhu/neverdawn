@@ -209,9 +209,75 @@ export class Booth {
       mon.rotation.y = side * 2.6;
       const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.0, 8), gearTop);
       stand.position.set(side * 1.65, STAGE.floorY + 0.5, cz - 0.2);
+      mon.userData.keep = stand.userData.keep = true;
       g.add(mon, stand);
       this.disposables.push(stand.geometry);
     }
+  }
+
+  private studio: {
+    root: THREE.Object3D;
+    jogs: THREE.Object3D[];
+    filter: THREE.Object3D[];
+    low: THREE.Object3D[];
+    faders: THREE.Object3D[];
+    faderZ: number[];
+    xfader: THREE.Object3D | null;
+    xfaderX: number;
+    meters: THREE.Object3D[][];
+    rings: THREE.MeshStandardMaterial[];
+  } | null = null;
+  private readonly legacy: THREE.Object3D[] = [];
+
+  /**
+   * Swap in the Blender-built booth (road case, two players, four-channel mixer). The hands
+   * keep working: the touch points move onto the new jog wheels, filter knobs and faders.
+   */
+  setStudio(scene: THREE.Object3D) {
+    const root = scene.clone(true);
+    root.position.set(0, STAGE.floorY, STAGE.boothZ - 0.05);
+    for (const o of this.group.children) if (!o.userData.keep) { o.visible = false; this.legacy.push(o); }
+    this.group.add(root);
+    root.updateMatrixWorld(true);
+    const byName = (n: string) => root.getObjectByName(n) ?? null;
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      if (o.name === 'Facade' || (m.material as THREE.Material).name === 'LED_Facade') m.material = this.facade;
+    });
+    const worldX = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3()).x;
+    // order every pair by position along the table, matching the original layout (index 0 at -x)
+    const pair = (a: string, b: string) => [byName(a), byName(b)].filter((o): o is THREE.Object3D => !!o).sort((p, q) => worldX(p) - worldX(q));
+    const jogs = pair('Player_L_Jog', 'Player_R_Jog');
+    const filter = pair('Ch1_Filter', 'Ch4_Filter');
+    const low = pair('Ch1_Low', 'Ch4_Low');
+    const faders = pair('Ch1_Fader', 'Ch4_Fader');
+    const rings: THREE.MeshStandardMaterial[] = [];
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && /LED_JogRing|LED_FilterRing/.test((m.material as THREE.Material).name)) {
+        const mat = (m.material as THREE.MeshStandardMaterial).clone();
+        m.material = mat;
+        rings.push(mat);
+        this.disposables.push(mat);
+      }
+    });
+    const meters: THREE.Object3D[][] = [[], []];
+    for (let i = 0; i < 15; i++) {
+      const l = byName(`Meter_L_${String(i).padStart(2, '0')}`), r = byName(`Meter_R_${String(i).padStart(2, '0')}`);
+      if (l) meters[0].push(l);
+      if (r) meters[1].push(r);
+    }
+    const xfader = byName('XFader');
+    this.studio = { root, jogs, filter, low, faders, faderZ: faders.map((f) => f.position.z), xfader, xfaderX: xfader?.position.x ?? 0, meters, rings };
+    const up = (o: THREE.Object3D | undefined, dy: number, v: THREE.Vector3) => { if (o) v.copy(o.getWorldPosition(new THREE.Vector3())).y += dy; };
+    for (let ch = 0; ch < 2; ch++) {
+      up(jogs[ch], 0.03, this.points.jog[ch]);
+      up(filter[ch], 0.03, this.points.filter[ch]);
+      up(low[ch], 0.03, this.points.eqLow[ch]);
+      up(faders[ch], 0.025, this.points.fader[ch]);
+    }
+    if (xfader) up(xfader, 0.025, this.points.xfader);
   }
 
   update(dt: number, f: AudioFeatures, colA: THREE.Color, colC: THREE.Color) {
@@ -240,6 +306,22 @@ export class Booth {
       }
     }
     if (this.meters.instanceColor) this.meters.instanceColor.needsUpdate = true;
+    const st = this.studio;
+    if (st) {
+      st.jogs.forEach((j, i) => (j.rotation.y = -this.jogAngle[i]));
+      st.filter.forEach((k, i) => (k.rotation.y = -c.filter[i] * 2.3));
+      st.low.forEach((k, i) => (k.rotation.y = -c.eqLow[i] * 2.3));
+      st.faders.forEach((fd, i) => (fd.position.z = st.faderZ[i] + (0.5 - c.fader[i]) * 0.07));
+      if (st.xfader) st.xfader.position.x = st.xfaderX + c.xfader * 0.04;
+      st.meters.forEach((list, ch) => {
+        const lit = Math.round(lv[ch] * list.length);
+        list.forEach((o, i) => (o.visible = i < lit));
+      });
+      st.rings.forEach((m, i) => {
+        m.emissive.copy(i % 2 ? colC : colA);
+        m.emissiveIntensity = 1.2 + f.beatPulse * 2.5;
+      });
+    }
   }
 
   dispose() {

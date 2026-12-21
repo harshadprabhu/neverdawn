@@ -7,3 +7,7 @@
 - **DJ performers:** made with ara3d (MIT) from MakeHuman data (CC0).
 - **3D engine:** three.js (MIT).
 - **Music:** plays from each DJ's own SoundCloud through SoundCloud's player. Neverdawn hosts no audio.
+
+## Studio props
+
+The DJ booth (decks and mixer), line-array hangs, subwoofers and monitor wedge in `assets-src/models/studio/` are original, unbranded models made for Neverdawn in Blender from code. They copy no real product design. Licence: the project's own.

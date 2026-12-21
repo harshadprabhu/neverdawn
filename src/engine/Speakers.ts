@@ -7,6 +7,7 @@
  * printed onto the cabinet face (as a decal on the grille), if a licence is ever obtained.
  */
 import * as THREE from 'three';
+import { instancesOf, mergeByMaterial, place } from './studio';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { grilleTexture } from './textures';
 
@@ -14,6 +15,12 @@ export class Speakers {
   readonly group = new THREE.Group();
   private readonly cones: THREE.Mesh[] = [];
   private readonly disposables: { dispose(): void }[] = [];
+  private readonly hangPlaces: THREE.Matrix4[] = [];
+  private readonly subPlaces: THREE.Matrix4[] = [];
+  private hangGroup!: THREE.Group;
+  private subGroup!: THREE.Group;
+  private studioCones: THREE.InstancedMesh[] = [];
+  private readonly conePos = new THREE.Vector3();
 
   constructor() {
     const body = new THREE.MeshStandardMaterial({ color: '#111116', metalness: 0.2, roughness: 0.7 });
@@ -44,6 +51,7 @@ export class Speakers {
     ];
     // line-array boxes are drawn as instances: hundreds of cabinets for a handful of draws
     const staticRig = new THREE.Group();
+    const hangRig = new THREE.Group();
     const mastParts: THREE.Mesh[] = [];
     for (const [hx, hy, hz, turn, boxes, sc] of HANGS)
     for (const side of [-1, 1]) {
@@ -76,17 +84,19 @@ export class Speakers {
         arr.add(box);
       }
       arr.userData.instanced = true;
+      this.hangPlaces.push(place(side * hx, hy, hz, side * -turn, sc * 1.32));
       for (const cx of [-0.6, 0.6]) {
         const c = new THREE.Mesh(chain, rigMat);
         c.scale.y = 1.2;
         c.position.set(cx, 0.6, 0);
         arr.add(c);
       }
-      staticRig.add(arr);
+      hangRig.add(arr);
     }
     for (const m of mastParts) this.group.add(m);
 
     // a long front row of subwoofers across the whole stage front, three high
+    const subRig = new THREE.Group();
     const subFaceTex = subFaceTexture();
     const subFaceMat = new THREE.MeshStandardMaterial({ map: subFaceTex, roughness: 0.75, metalness: 0.2 });
     const subFace = new THREE.PlaneGeometry(1.36, 0.71);
@@ -99,7 +109,8 @@ export class Speakers {
         const f = new THREE.Mesh(subFace, subFaceMat);
         f.position.z = 0.505;
         g.add(new THREE.Mesh(subBody, body), f);
-        staticRig.add(g);
+        subRig.add(g);
+        this.subPlaces.push(place(x, h * 0.64, -8.9 + 0.5));
       }
     }
 
@@ -134,10 +145,15 @@ export class Speakers {
         box.add(new THREE.Mesh(lineBody, body), f);
         arr.add(box);
       }
-      tower.add(arr);
+      hangRig.add(arr);
+      arr.position.set(tx, 16.4, tz + 2.6);
+      this.hangPlaces.push(place(tx, 16.6, tz + 2.2, 0, 1.45));
       staticRig.add(tower);
     }
     this.group.add(instancify(staticRig));
+    this.hangGroup = instancify(hangRig);
+    this.subGroup = instancify(subRig);
+    this.group.add(this.hangGroup, this.subGroup);
 
     // Ground subwoofer stacks in front of the stage, behind the barrier
     const cab = (w: THREE.Vector3, rotY: number) => {
@@ -172,7 +188,32 @@ export class Speakers {
     }
   }
 
+  /** Swap the simple boxes for the Blender-built line-array hangs and double-18 subs. */
+  setStudio(hang: THREE.Object3D, sub: THREE.Object3D) {
+    this.group.remove(this.hangGroup, this.subGroup);
+    const hangs = instancesOf(mergeByMaterial(hang), this.hangPlaces);
+    const subBody = instancesOf(mergeByMaterial(sub, (m) => !/^Cone_[LR]$/.test(m.name) && !/^Cone_[LR]$/.test(m.parent?.name ?? '')), this.subPlaces);
+    // the cones move on their own: one instance per cone, pushed out with the bass
+    const coneParts = mergeByMaterial(sub, (m) => /^Cone_[LR]$/.test(m.name) || /^Cone_[LR]$/.test(m.parent?.name ?? ''));
+    this.studioCones = instancesOf(coneParts, this.subPlaces);
+    for (const im of [...hangs, ...subBody, ...this.studioCones]) {
+      this.group.add(im);
+      this.disposables.push(im.geometry);
+    }
+  }
+
   update(bass: number, beatPulse: number) {
+    if (this.studioCones.length) {
+      const push = 0.004 + bass * 0.02 + beatPulse * 0.012;
+      const m = new THREE.Matrix4();
+      for (const im of this.studioCones) {
+        for (let i = 0; i < this.subPlaces.length; i++) {
+          m.copy(this.subPlaces[i]).multiply(new THREE.Matrix4().makeTranslation(0, 0, push * (i % 3 === 1 ? 0.92 : 1)));
+          im.setMatrixAt(i, m);
+        }
+        im.instanceMatrix.needsUpdate = true;
+      }
+    }
     // driver excursion follows the bass level (a few cm, like a real sub)
     const ex = 0.02 + bass * 0.06 + beatPulse * 0.03;
     for (let i = 0; i < this.cones.length; i++) this.cones[i].scale.z = 1 + ex * 8 * (i % 2 ? 0.94 : 1);
