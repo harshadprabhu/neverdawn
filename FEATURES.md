@@ -132,3 +132,9 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 ## Hosting (21 Dec 2026)
 - Live at **neverdawn.live** on Cloudflare Pages (project `neverdawn`, also neverdawn.pages.dev). Cloudflare builds from this repo's `main` branch on every push (`npm run build`, output `dist`, Node 22 from `.nvmrc`), so the repo can be private.
 - GitHub Pages and its deploy workflow are retired.
+
+## Smooth entrance and dancing to the music (21 Dec 2026, late night)
+- Entering no longer freezes on the iris for about two seconds. The cause was the browser compiling every shader and unpacking all the 3D people at once, on the same thread that plays the iris. Shaders now compile in the background (`compileAsync`), and the people are unpacked only after the iris has finished, three at a time, one per frame.
+- If the stage still is not ready when the doors open, a buffering scene shows instead of a still frame: a sweeping light arc over a pulsing horizon, and short lines that cycle (Soundcheck, Aiming the lasers, Warming up the crowd, Almost showtime). It runs on the graphics card's compositor, so it keeps moving even while the page is busy.
+- Everyone dances only while music plays. Pause and the DJ, the performers and the whole crowd stop and stand easy, breathing; press play and they all start again on the beat. A late progress message from SoundCloud after a pause no longer restarts the show.
+- Space plays and pauses the SoundCloud player too, not only the built-in sound.

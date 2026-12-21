@@ -66,6 +66,7 @@ export class RealPerformer {
   private mode: Mode = 'decks';
   private moves: [DeckMove, DeckMove] = ['jog', 'eqLow'];
   private block = -1;
+  private wasPlaying = false;
   private dropBeat = -100;
   private lastDrop = 0;
   private readonly arms: Arm[] = [];
@@ -186,7 +187,10 @@ export class RealPerformer {
 
   private chooseMoves(f: AudioFeatures, block: number) {
     const r = hash(block + 0.37), r2 = hash(block * 3.1 + 1.7);
-    if (f.state === 'build') {
+    if (!f.playing) {
+      // music paused or not started: the DJ steps back from the decks and waits
+      this.mode = 'idle';
+    } else if (f.state === 'build') {
       this.mode = f.buildUp > 0.75 ? 'clap' : 'decks';
       this.moves = f.buildUp > 0.45 ? ['filter', 'up'] : ['filter', 'eqLow'];
     } else if (f.state === 'drop') {
@@ -217,7 +221,10 @@ export class RealPerformer {
     if (f.dropPulse > 0.95 && this.lastDrop <= 0.95) this.dropBeat = f.beatCount;
     this.lastDrop = f.dropPulse;
     const block = Math.floor(f.beatCount / 4);
-    if (block !== this.block || (f.beatCount === this.dropBeat && this.mode !== 'cheer')) {
+    // pause and play take effect at once, not at the next four-beat block
+    const playingChanged = f.playing !== this.wasPlaying;
+    this.wasPlaying = f.playing;
+    if (playingChanged || block !== this.block || (f.beatCount === this.dropBeat && this.mode !== 'cheer')) {
       this.block = block;
       this.chooseMoves(f, block);
     }
@@ -227,7 +234,10 @@ export class RealPerformer {
     const base = f.state === 'drop' && f.energy > 0.8 ? 'bounce' : 'groove';
     const clipName = this.mode === 'decks' ? base : this.mode;
     this.play(clipName);
-    if (this.current) {
+    if (this.current && this.mode === 'idle') {
+      // idle runs at its own pace (the beat clock stands still while paused)
+      this.current.timeScale = 1;
+    } else if (this.current) {
       const d = this.current.getClip().duration;
       // loop over a whole number of beats, picking the count closest to the clip's own speed,
       // so moves land on the beat without being sped up or slowed down much

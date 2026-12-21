@@ -60,6 +60,9 @@ async function enterShow(performerId?: string) {
   root.innerHTML = doorsMarkup(dj);
   const doors = root.querySelector<HTMLDivElement>('.nd-doors')!;
   const shownAt = performance.now();
+  // the crowd's models download meanwhile but are only unpacked once the doors are gone
+  let entered!: () => void;
+  const entrance = new Promise<void>((r) => (entered = r));
   void nextFrames(2).then(() => doors.classList.add('is-rising'));
   try {
     const { mountExperience } = await experience;
@@ -69,13 +72,18 @@ async function enterShow(performerId?: string) {
     await wait(reduceMotion() ? 0 : 450);
     // keep the doors on top while the stage starts under them, then open them as an iris
     document.body.append(doors);
-    disposeView = mountExperience(root, performer, exit);
-    // give the stage a few frames to draw under the doors (capped, for slow phones)
-    await Promise.race([nextFrames(3).then(() => wait(250)), wait(1500)]);
+    let firstFrame!: () => void;
+    const shown = new Promise<void>((r) => (firstFrame = r));
+    disposeView = mountExperience(root, performer, exit, { entrance, onFirstFrame: firstFrame });
+    // open onto a real picture: wait for the stage's first frame (its shaders compile in the
+    // background meanwhile, and the doors show a buffering animation), capped for slow phones
+    await Promise.race([shown.then(() => nextFrames(2)), wait(10000)]);
     doors.classList.add('is-open');
     await wait(reduceMotion() ? 300 : 1400);
     doors.remove();
+    entered();
   } catch {
+    entered();
     doors.remove();
     root.innerHTML =
       '<div class="loading"><p>The 3D stage could not load. Check your connection and try again.</p><button class="ghost" id="back">Back</button></div>';
@@ -112,6 +120,10 @@ function doorsMarkup(dj: (typeof SPOTIFY_ARTISTS)[number]) {
       <p class="nd-kicker">Doors opening</p>
       <p class="nd-next"><span>Next up</span> ${esc(dj.name)}</p>
       <p class="nd-fine">${esc(dj.genre)} · ${dj.bpm} BPM</p>
+    </div>
+    <div class="nd-buffer" aria-hidden="true">
+      <div class="nd-buf-arc"><i></i></div>
+      <p class="nd-buf-text"><span>Soundcheck</span><span>Aiming the lasers</span><span>Warming up the crowd</span><span>Almost showtime</span></p>
     </div>
     <div class="nd-iris-ring" aria-hidden="true"></div>
   </div>`;

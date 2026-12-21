@@ -203,17 +203,18 @@ export class FestivalEngine {
 
   /** Realistic characters when loaded; the light procedural ones until then (or if loading fails). */
   private buildCharacters() {
+    this.swapCharacters(this.makeCharacters());
+  }
+
+  /** The DJ and crowd for the current quality: realistic when loaded, else the light procedural ones. */
+  private makeCharacters(): { performer: FestivalEngine['performer']; crowd: FestivalEngine['crowd'] } {
     const q = QUALITY[this.qualityLevel];
-    for (const part of [this.performer, this.crowd]) {
-      if (!part) continue;
-      this.scene.remove(part.group);
-      part.dispose();
-    }
     if (this.assets) {
       try {
-        this.crowd = new RealCrowd(this.show, this.assets.crowd, this.renderer, q.nearCrowd, q.farCrowd, CROWD_BASE.slice(0, this.assets.crowd.length));
-        this.performer = this.makeRealPerformer();
+        const crowd = new RealCrowd(this.show, this.assets.crowd, this.renderer, q.nearCrowd, q.farCrowd, CROWD_BASE.slice(0, this.assets.crowd.length));
+        const performer = this.makeRealPerformer();
         this.realistic = true;
+        return { performer, crowd };
       } catch (e) {
         console.error(e);
         this.onError?.(`Realistic characters could not be shown: ${(e as Error).message}`);
@@ -221,10 +222,17 @@ export class FestivalEngine {
         this.realistic = false;
       }
     }
-    if (!this.assets) {
-      this.performer = new Performer(this.performerCfg, this.booth);
-      this.crowd = new Crowd(this.show, q.crowdCount, q.crowdDetailRadius);
+    return { performer: new Performer(this.performerCfg, this.booth), crowd: new Crowd(this.show, q.crowdCount, q.crowdDetailRadius) };
+  }
+
+  private swapCharacters(next: { performer: FestivalEngine['performer']; crowd: FestivalEngine['crowd'] }) {
+    for (const part of [this.performer, this.crowd]) {
+      if (!part) continue;
+      this.scene.remove(part.group);
+      part.dispose();
     }
+    this.performer = next.performer;
+    this.crowd = next.crowd;
     this.scene.add(this.performer.group, this.crowd.group);
   }
 
@@ -286,9 +294,15 @@ export class FestivalEngine {
     let done = 0;
     const tick = () => onProgress?.(++done, files.length);
     const [dj, ...crowd] = await Promise.all(files.map((f) => loadGLTF(f).then((g) => (tick(), g))));
-    if (!this.running && !this.raf) return;
+    if (!this.running && !this.wanted && !this.raf) return; // disposed meanwhile
     this.assets = { dj, crowd };
-    this.buildCharacters();
+    const next = this.makeCharacters();
+    // get their shaders ready before they go on stage, so swapping them in doesn't freeze a frame
+    const holder = new THREE.Group();
+    holder.add(next.performer.group, next.crowd.group);
+    await this.renderer.compileAsync(holder, this.camera, this.scene).catch(() => undefined);
+    holder.remove(next.performer.group, next.crowd.group);
+    this.swapCharacters(next);
   }
 
   private setupPost() {
@@ -452,8 +466,22 @@ export class FestivalEngine {
     this.onStats = fn;
   }
 
+  private firstFrameDone!: () => void;
+  /** Resolves once the first frame is on screen (shaders compiled), for the entrance to open onto. */
+  readonly firstFrame = new Promise<void>((r) => (this.firstFrameDone = r));
+  private compiled: Promise<unknown> | null = null;
+  private wanted = false;
+
   start() {
+    this.wanted = true;
     if (this.running) return;
+    if (!this.compiled) {
+      // compile every shader before the first frame, in the background where the GPU driver can
+      // (KHR_parallel_shader_compile), instead of freezing the page for seconds on frame one
+      this.compiled = this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined);
+      void this.compiled.then(() => { if (this.wanted) { this.wanted = false; this.start(); } });
+      return;
+    }
     this.running = true;
     this.last = performance.now();
     const loop = (now: number) => {
@@ -464,6 +492,7 @@ export class FestivalEngine {
       this.last = now;
       try {
         this.frame(dt, Math.min(2, raw));
+        this.firstFrameDone();
       } catch (e) {
         this.stop();
         this.onError?.(`The 3D scene stopped: ${(e as Error).message}`);
@@ -473,6 +502,7 @@ export class FestivalEngine {
   }
 
   stop() {
+    this.wanted = false;
     this.running = false;
     cancelAnimationFrame(this.raf);
   }

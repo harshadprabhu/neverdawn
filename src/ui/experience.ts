@@ -9,6 +9,7 @@ import { detectQuality, type QualityLevel } from '../config/quality';
 import type { CameraMode } from '../engine/CameraRig';
 import { mountSeason } from './seasonal';
 import { FestivalEngine } from '../engine/FestivalEngine';
+import { holdParsing } from '../engine/characters';
 import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
 import { lineupCards } from './lineup';
@@ -43,7 +44,16 @@ const ICON = {
   vol: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9c1.5 1.5 1.5 4.5 0 6"/></svg>',
 };
 
-export function mountExperience(root: HTMLElement, performer: PerformerConfig, onExit: () => void) {
+export interface MountOptions {
+  /** settles when the entrance animation is over: heavy model parsing waits for it */
+  entrance?: Promise<void>;
+  /** the first frame of the show is on screen (or it failed to start) */
+  onFirstFrame?: () => void;
+}
+
+export function mountExperience(root: HTMLElement, performer: PerformerConfig, onExit: () => void, opts: MountOptions = {}) {
+  // never let a lost signal hold the crowd back for good
+  if (opts.entrance) holdParsing(Promise.race([opts.entrance, new Promise<void>((r) => window.setTimeout(r, 15000))]));
   const audio = getAudioEngine();
   const prefs = loadPrefs();
   root.innerHTML = `
@@ -174,12 +184,15 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   try {
     const q = prefs.quality === 'auto' ? detectQuality() : prefs.quality;
     engine = new FestivalEngine(holder, audio, performer, q);
+    // dev server only: lets the browser tests reach the engine
+    if (import.meta.env.DEV) (window as unknown as { __engine: unknown }).__engine = engine;
   } catch (e) {
     root.innerHTML = '<div class="loading"><p></p><p class="fine"></p><button class="ghost" id="back">Back</button></div>';
     root.querySelector('.loading p')!.textContent =
       'The 3D stage could not start. If this keeps happening, try another browser or turn on hardware acceleration.';
     root.querySelector('.loading .fine')!.textContent = String((e as Error)?.message ?? e);
     root.querySelector('#back')!.addEventListener('click', onExit);
+    opts.onFirstFrame?.();
     return () => {
       root.innerHTML = '';
     };
@@ -191,6 +204,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   engine.rig.onInteract = () => hint.remove();
   engine.onError = (msg) => showToast(msg, 0);
   engine.start();
+  void engine.firstFrame.then(() => opts.onFirstFrame?.());
   const hintTimer = window.setTimeout(() => hint.remove(), 9000);
 
   // ---- now playing / state ------------------------------------------------------
@@ -483,7 +497,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         });
         w.bind(SC.Widget.Events.PLAY, () => { setPlaying(true); showSound(w); w.getPosition((ms) => engine.autopilot.setPlayback(true, ms / 1000)); });
         w.bind(SC.Widget.Events.PLAY_PROGRESS, ((e: { currentPosition: number }) => {
-          engine.autopilot.setPlayback(true, e.currentPosition / 1000);
+          // a last progress report can arrive just after the pause: it must not restart the show
+          if (isPlaying) engine.autopilot.setPlayback(true, e.currentPosition / 1000);
           if (dragging || !duration) return;
           seek.value = String(Math.round((e.currentPosition / duration) * 1000));
           $<HTMLElement>('.dock-time').textContent = `${fmt(e.currentPosition)} / ${fmt(duration)}`;
@@ -733,7 +748,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     const k = e.key.toLowerCase();
     if (e.key === ' ') {
       e.preventDefault();
-      void togglePlay();
+      // with a DJ's SoundCloud set playing, Space pauses and plays that, like the dock's button
+      const dockPlay = root.querySelector<HTMLButtonElement>('[data-mc="play"]');
+      if (spotifyOn && dockPlay) dockPlay.click();
+      else void togglePlay();
     } else if (k === 'c') {
       const order = CAMS.map((c) => c[0]);
       setCam(order[(order.indexOf(engine.rig.mode) + 1) % order.length], true);

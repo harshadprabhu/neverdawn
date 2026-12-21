@@ -31,19 +31,20 @@ uniform int uFrameStart[${NCLIP}];
 uniform int uFrameCount[${NCLIP}];
 uniform float uClipBeats[${NCLIP}];
 uniform float uBeatTime;
-uniform int uMoodA; uniform int uMoodB; uniform float uMoodMix;
+uniform int uMoodA; uniform int uMoodB; uniform float uMoodMix; uniform float uWallTime;
 uniform int uForceClip; uniform int uForceFrame;
 attribute vec4 skinIndex; attribute vec4 skinWeight;
 attribute vec4 iPos;   // x, z, facing, scale
 attribute vec4 iAnim;  // clip choice hash, phase (beats), tempo, energy bias
 varying vec3 vWorldP;
 varying float vFacingCam;
+// mood 0 is no music (paused, not started): everyone stands and sways. With music nobody idles.
 int clipFor(int mood, float h){
-  if (mood == 0) return h < 0.55 ? 0 : 1;
-  if (mood == 1) return h < 0.35 ? 0 : (h < 0.88 ? 1 : 2);
-  if (mood == 2) return h < 0.45 ? 1 : (h < 0.8 ? 2 : 4);
+  if (mood == 0) return 0;
+  if (mood == 1) return h < 0.62 ? 1 : (h < 0.9 ? 2 : 4);
+  if (mood == 2) return h < 0.4 ? 1 : (h < 0.78 ? 2 : 4);
   if (mood == 3) return h < 0.5 ? 3 : (h < 0.82 ? 2 : 5);
-  return h < 0.45 ? 5 : (h < 0.75 ? 1 : 0);
+  return h < 0.45 ? 5 : (h < 0.8 ? 1 : 4);
 }
 mat4 boneAt(int row, float idx){
   int x = int(idx) * 4;
@@ -58,7 +59,9 @@ mat4 skinFor(int clip){
   if (uForceClip >= 0) return skinRow(uFrameStart[uForceClip] + uForceFrame);
   // baked frames are ~20 per second once stretched to the tempo: blend the two nearest so the
   // dance moves smoothly instead of stepping
-  float t = fract((uBeatTime * iAnim.z + iAnim.y) / uClipBeats[clip]);
+  // the idle sway runs on the wall clock: the beat clock stands still while the music is paused
+  float clock = clip == 0 ? uWallTime * 2.0 : uBeatTime * iAnim.z;
+  float t = fract((clock + iAnim.y) / uClipBeats[clip]);
   int n = uFrameCount[clip];
   float fp = t * float(n);
   int f0 = min(int(fp), n - 1);
@@ -112,6 +115,7 @@ function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVar
     uMoodA: { value: 1 },
     uMoodB: { value: 1 },
     uMoodMix: { value: 0 },
+    uWallTime: { value: 0 },
     uForceClip: { value: -1 },
     uForceFrame: { value: 0 },
     uBake: { value: 0 },
@@ -249,6 +253,7 @@ export class RealCrowd {
   private moodA = 1;
   private moodB = 1;
   private mix = 0;
+  private wall = 0;
   nearCount = 0;
   farCount = 0;
 
@@ -638,8 +643,9 @@ export class RealCrowd {
   update(dt: number, f: AudioFeatures) {
     // clip lengths follow the tempo: each loop spans a whole number of beats
     const beat = 60 / Math.max(80, f.bpm || 126);
-    // mood cross-fades
-    const want = moodOf(f.state);
+    this.wall += dt;
+    // mood cross-fades: no music → everyone idles; with music the calmest mood is still a groove
+    const want = f.playing ? Math.max(1, moodOf(f.state)) : 0;
     if (this.mix === 0 && want !== this.moodA) {
       this.moodB = want;
       this.mix = 0.0001;
@@ -666,6 +672,7 @@ export class RealCrowd {
         u.uMoodA.value = this.moodA;
         u.uMoodB.value = this.moodB;
         u.uMoodMix.value = this.mix;
+        u.uWallTime.value = this.wall;
       }
     }
     if (this.farMat) {

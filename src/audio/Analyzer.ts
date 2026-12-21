@@ -36,6 +36,8 @@ export interface AudioFeatures {
   /** 0..1 how far into a build-up we seem to be */
   buildUp: number;
   state: MusicState;
+  /** music is actually playing (not paused, stopped or silent): everyone dances only then */
+  playing: boolean;
   /** 64 log-spaced spectrum bins 0..255 (40 Hz – 16 kHz) */
   spectrum: Uint8Array;
 }
@@ -97,7 +99,7 @@ export class Analyzer {
     }
     this.features = {
       bass: 0, lowMid: 0, mid: 0, high: 0, level: 0, beat: false, beatPulse: 0, beatPhase: 0, beatCount: 0,
-      bpm: 0, energy: 0, dropPulse: 0, buildUp: 0, state: 'silent', spectrum: new Uint8Array(SPEC_BINS),
+      bpm: 0, energy: 0, dropPulse: 0, buildUp: 0, state: 'silent', playing: false, spectrum: new Uint8Array(SPEC_BINS),
     };
   }
 
@@ -229,6 +231,7 @@ export class Analyzer {
     else if (ls < 0.35 && bs < 0.45) state = 'calm';
     else state = 'groove';
     f.state = state;
+    f.playing = state !== 'silent';
 
     const target =
       state === 'silent' ? 0

@@ -21,7 +21,7 @@ const TOTAL = PLAN.reduce((n, p) => n + p[1], 0);
 export class AutoPilot {
   readonly features: AudioFeatures = {
     bass: 0, lowMid: 0, mid: 0, high: 0, level: 0.5, beat: false, beatPulse: 0, beatPhase: 0, beatCount: 0,
-    bpm: 124, energy: 0.5, dropPulse: 0, buildUp: 0, state: 'groove', spectrum: new Uint8Array(64),
+    bpm: 124, energy: 0.5, dropPulse: 0, buildUp: 0, state: 'groove', playing: false, spectrum: new Uint8Array(64),
   };
   /** position in the track, seconds */
   private t = 0;
@@ -135,6 +135,8 @@ export class AutoPilot {
     if (state === 'drop' && (f.state !== 'drop' || (f.beat && n % 32 === 0))) f.dropPulse = 1;
     f.dropPulse *= Math.exp(-dt * 0.55);
     f.state = state;
+    // only once the player says it's playing (before the first tap, or paused, nobody dances)
+    f.playing = this.playing === true;
     f.buildUp = state === 'build' ? (sec.inSec + f.beatPhase) / sec.len : 0;
     // a hard kick on every beat; build-ups roll faster (8ths, then 16ths) into the drop
     let kick = !paused && (state === 'drop' || state === 'groove') ? Math.exp(-f.beatPhase * 7) : 0;

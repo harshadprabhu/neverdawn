@@ -83,7 +83,7 @@ const booth: any = {
   },
 };
 const perf = new RealPerformer(dj, PERFORMERS[0], booth);
-const feats: any = { bass: 0.5, lowMid: 0.5, mid: 0.5, high: 0.5, level: 0.5, beat: false, beatPulse: 0, beatPhase: 0, beatCount: 0, bpm: 126, energy: 0.6, dropPulse: 0, buildUp: 0, state: 'groove', spectrum: new Uint8Array(64) };
+const feats: any = { bass: 0.5, lowMid: 0.5, mid: 0.5, high: 0.5, level: 0.5, beat: false, beatPulse: 0, beatPhase: 0, beatCount: 0, bpm: 126, energy: 0.6, dropPulse: 0, buildUp: 0, state: 'groove', playing: true, spectrum: new Uint8Array(64) };
 for (let i = 0; i < 120; i++) { feats.beatPhase = (i % 28) / 28; perf.update(1 / 60, feats, i / 60); }
 const hands = ['RightHand', 'LeftHand'].map((n) => dj.scene.getObjectByName(n).getWorldPosition(new THREE.Vector3()));
 const anyPerf: any = perf;

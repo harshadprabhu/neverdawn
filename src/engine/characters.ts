@@ -44,16 +44,53 @@ async function fetchGLB(url: string): Promise<ArrayBuffer> {
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   if (!url.endsWith('.json')) return res.arrayBuffer();
   const { glb } = (await res.json()) as { glb: string };
+  // the native decoder where there is one (a few ms for a model), else atob
+  const native = (Uint8Array as unknown as { fromBase64?: (s: string) => Uint8Array }).fromBase64;
+  if (native) return native(glb).buffer as ArrayBuffer;
   const bin = atob(glb);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return bytes.buffer;
 }
 
+/*
+ * Turning a model into meshes takes a few hundred milliseconds of main-thread time each. Downloads
+ * start at once, but the parsing waits for the entrance (the doors' iris) to finish, then runs at
+ * most three models at a time with a frame after each, so the page never freezes for long (their
+ * textures decode off the main thread meanwhile, which is why a few run side by side).
+ */
+let parseGate: Promise<unknown> = Promise.resolve();
+const PARALLEL = 3;
+let parsing = 0;
+const waiting: (() => void)[] = [];
+const slot = () => (parsing < PARALLEL ? (parsing++, Promise.resolve()) : new Promise<void>((r) => waiting.push(r)));
+const release = () => { const next = waiting.shift(); if (next) next(); else parsing--; };
+/** Hold model parsing until `until` settles (the entrance animation). */
+export function holdParsing(until: Promise<unknown>) {
+  parseGate = until.catch(() => undefined);
+}
+// a frame's breathing room (with a timer too: a hidden tab gets no animation frames)
+const nextFrame = () =>
+  new Promise<void>((r) => {
+    const t = setTimeout(r, 60);
+    if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(() => { clearTimeout(t); r(); });
+  });
+
 export function loadGLTF(url: string): Promise<GLTF> {
   let p = cache.get(url);
   if (!p) {
-    p = fetchGLB(url).then((buf) => new Promise<GLTF>((res, rej) => loader.parse(buf, '', res, rej)));
+    const buf = fetchGLB(url);
+    p = (async () => {
+      const b = await buf;
+      await parseGate;
+      await slot();
+      try {
+        return await new Promise<GLTF>((res, rej) => loader.parse(b, '', res, rej));
+      } finally {
+        await nextFrame();
+        release();
+      }
+    })();
     p.catch(() => cache.delete(url));
     cache.set(url, p);
   }

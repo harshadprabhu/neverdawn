@@ -490,3 +490,31 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .nd-creator:hover, .nd-creator:focus-visible { opacity: 1; color: var(--mist); }
 /* the text under the wordmark runs past the first screen on phones: make room so it never meets the lineup */
 @media (max-width: 640px) { .nd-hero { min-height: calc(100svh + 84px); } }
+
+/* ---- buffering on the doors: if the stage needs a moment longer, the sun keeps charging ----------
+   only transform and opacity move here, which the browser animates off the main thread, so it keeps
+   running smoothly even while the page is busy starting the show */
+.nd-buffer { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 1; }
+.nd-doors.is-ready:not(.is-open) .nd-buffer { animation: nd-buf-in 0.5s ease-out 0.9s forwards; }
+.nd-doors.is-open .nd-buffer { opacity: 0; transition: opacity 0.25s; }
+@keyframes nd-buf-in { to { opacity: 1; } }
+.nd-buf-arc { position: absolute; left: 50%; top: calc(var(--hy) - var(--gate) - 16px); width: calc(var(--gate) * 2 + 32px); height: calc(var(--gate) + 16px); transform: translateX(-50%); overflow: hidden; }
+.nd-buf-arc i { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 58%, color-mix(in srgb, var(--c2) 70%, transparent) 78%, var(--c1) 90%, #fff6e8 96%, transparent 96.5%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+  animation: nd-buf-spin 1.25s linear infinite; will-change: transform; }
+@keyframes nd-buf-spin { to { transform: rotate(360deg); } }
+.nd-doors.is-ready:not(.is-open) .nd-horizon { animation: nd-buf-pulse 0.97s ease-in-out infinite alternate; }
+@keyframes nd-buf-pulse { from { opacity: 1; } to { opacity: 0.45; } }
+.nd-buf-text { position: absolute; left: 0; right: 0; top: calc(var(--hy) + clamp(30px, 6.5vh, 70px)); margin: 0; display: grid; justify-items: center; font: 600 12px var(--mono); letter-spacing: 0.28em; text-transform: uppercase; color: var(--mist); }
+.nd-buf-text span { grid-area: 1 / 1; opacity: 0; animation: nd-buf-word 8s ease-in-out infinite; will-change: opacity, transform; }
+.nd-buf-text span:nth-child(2) { animation-delay: 2s; }
+.nd-buf-text span:nth-child(3) { animation-delay: 4s; }
+.nd-buf-text span:nth-child(4) { animation-delay: 6s; }
+@keyframes nd-buf-word { 0% { opacity: 0; transform: translateY(6px); } 5%, 21% { opacity: 1; transform: none; } 25%, 100% { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .nd-buf-arc i, .nd-doors.is-ready .nd-horizon { animation: none; }
+  .nd-buf-text span { animation: none; }
+  .nd-buf-text span:last-child { opacity: 1; }
+}
