@@ -156,6 +156,11 @@ export class Pyro {
     this.flameMat.uniforms.uScale.value = s;
   }
 
+  /** A volley of shells outside the music's own cues (New Year's midnight). */
+  celebrate(time: number, count: number) {
+    this.launch(time, count);
+  }
+
   private launch(time: number, count: number) {
     const pal = this.show.palette;
     for (let i = 0; i < count; i++) {

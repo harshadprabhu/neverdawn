@@ -35,6 +35,7 @@ import { AutoPilot } from '../audio/AutoPilot';
 import { LensPass } from './LensPass';
 import { playShout, type ShoutKind } from '../audio/crowdShout';
 import { STAGE } from './Stage';
+import { Snow } from './Snow';
 const STAGE_DJ = { y: STAGE.floorY + 1.6, z: STAGE.djZ };
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -90,6 +91,8 @@ export class FestivalEngine {
   /** the act on stage while an artist's music plays from Spotify; null = the house performer */
   private act: { name: string; look: ActLook } | null = null;
   private feed: LiveFeed | null = null;
+  private snow: Snow | null = null;
+  private screenMessage: string | null = null;
   private booth!: Booth;
   private performer!: Performer | RealPerformer;
   private crowd!: Crowd | RealCrowd;
@@ -188,6 +191,7 @@ export class FestivalEngine {
       this.stage.setText(this.act.name.toUpperCase());
       this.mega.setScreenText(this.act.name.toUpperCase());
     } else this.mega.setScreenText(this.performerCfg.ledText);
+    if (this.screenMessage) this.setScreenMessage(this.screenMessage);
     if (q.imag > 0) {
       this.feed = new LiveFeed(q.imag, [...this.stage.videoScreens, this.mega.gateScreen]);
       this.stage.videoOn = true;
@@ -373,6 +377,7 @@ export class FestivalEngine {
     this.particles?.setScale((h * pr) / 900);
     this.pyro?.setScale((h * pr) / 900);
     this.fx?.setScale((h * pr) / 900);
+    this.snow?.setScale((h * pr) / 900);
   }
 
   get quality() {
@@ -404,6 +409,35 @@ export class FestivalEngine {
     } else {
       this.autopilot.shout(Math.min(dur, 4.5));
     }
+  }
+
+  /** Christmas snow over the whole festival. */
+  setSnow(on: boolean) {
+    if (on && !this.snow) {
+      this.snow = new Snow(this.qualityLevel === 'low' ? 1800 : 4500);
+      this.scene.add(this.snow.points);
+      this.resize();
+    } else if (!on && this.snow) {
+      this.scene.remove(this.snow.points);
+      this.snow.dispose();
+      this.snow = null;
+    }
+  }
+
+  /** Big text on every stage screen (a countdown, a greeting); null puts the act's name back. */
+  setScreenMessage(text: string | null) {
+    this.screenMessage = text;
+    const t = text ?? (this.act ? this.act.name.toUpperCase() : this.performerCfg.ledText);
+    this.stage.setText(t);
+    this.mega.setScreenText(t);
+  }
+
+  /** Midnight on New Year's Eve: fireworks in waves, the crowd roars and throws its hands up. The music plays on. */
+  celebrate() {
+    // 5 shells a wave every 2.3 s keeps all 10 shells in the pool busy without cutting one short
+    for (let i = 0; i < 6; i++) this.shoutTimers.push(window.setTimeout(() => this.pyro.celebrate(this.time, 5), i * 2300));
+    playShout(this.audio.ctx, 'scream', this.autopilot.features.bpm || 126);
+    this.autopilot.shout(6);
   }
 
   setCameraMode(m: CameraMode) {
@@ -456,6 +490,7 @@ export class FestivalEngine {
     this.performer.update(dt, f, this.time);
     this.lighting.update(dt, f, this.time);
     this.particles.update(f, this.time);
+    this.snow?.update(this.time, this.camera);
     this.pyro.update(dt, f, this.time, this.show.reduceFlashing);
     if (this.crowd instanceof RealCrowd) this.crowd.setView(this.camera, dt);
     this.crowd.update(dt, f);
@@ -522,6 +557,8 @@ export class FestivalEngine {
     this.ro.disconnect();
     document.removeEventListener('visibilitychange', this.visibilityHandler);
     this.rig.dispose();
+    this.shoutTimers.forEach((t) => window.clearTimeout(t));
+    this.setSnow(false);
     this.disposeScene();
     this.composer?.dispose();
     this.envRT?.dispose();

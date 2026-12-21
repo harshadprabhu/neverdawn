@@ -2,6 +2,7 @@ import { startHeroCanvas } from './heroCanvas';
 import { startHeroScene, type HeroScene } from './heroScene';
 
 import { SPOTIFY_ARTISTS } from '../config/spotify';
+import { mountSeason } from './seasonal';
 
 export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void }) {
   root.innerHTML = `
@@ -58,6 +59,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
 
   // the 3D gate; the 2D night sky stands in where WebGL isn't available
   const sky = root.querySelector<HTMLDivElement>('.nd-sky')!;
+  const stopSeason = mountSeason(root.querySelector<HTMLElement>('.nd-hero')!, { snowHost: sky });
   const gl = sky.querySelector<HTMLCanvasElement>('.nd-gl')!;
   let scene: HeroScene | null = null;
   let stop2d: (() => void) | null = null;
@@ -113,6 +115,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     gone = true;
     leave = null;
     removeEventListener('scroll', onScroll);
+    stopSeason();
     scene?.dispose();
     stop2d?.();
     root.innerHTML = '';

@@ -7,6 +7,7 @@ import { PRESETS } from '../audio/presets';
 import type { PerformerConfig } from '../config/performers';
 import { detectQuality, type QualityLevel } from '../config/quality';
 import type { CameraMode } from '../engine/CameraRig';
+import { mountSeason } from './seasonal';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
@@ -226,6 +227,11 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     });
   };
   setCam(prefs.camera);
+  const stopSeason = mountSeason(exp, {
+    screens: (t) => engine.setScreenMessage(t),
+    celebrate: () => engine.celebrate(),
+    snow: (on) => engine.setSnow(on),
+  }, true);
   root.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((b) => b.addEventListener('click', () => setCam(b.dataset.cam as CameraMode)));
 
   const togglePlay = async () => {
@@ -754,6 +760,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     window.clearTimeout(hintTimer);
     cancelAnimationFrame(specRaf);
     offAudio();
+    stopSeason();
     engine.dispose();
     root.innerHTML = '';
   };
