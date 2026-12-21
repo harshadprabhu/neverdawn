@@ -3,6 +3,7 @@ import { getAudioEngine } from './audio/AudioEngine';
 import { PERFORMERS } from './config/performers';
 import { renderHome } from './ui/home';
 import { loadPrefs } from './ui/prefs';
+import { isPhone } from './ui/device';
 
 const root = document.getElementById('root')!;
 let disposeView: (() => void) | null = null;
@@ -16,6 +17,10 @@ function showHome() {
 
 async function enter(performerId?: string) {
   const performer = PERFORMERS.find((p) => p.id === performerId) ?? PERFORMERS[0];
+  // on phones, go full screen inside the Enter tap so the show gets the whole screen
+  if (isPhone() && !document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => undefined);
+  }
   // Audio must start inside the click (browser autoplay rules)
   const audio = getAudioEngine();
   const prefs = loadPrefs();

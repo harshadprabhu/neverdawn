@@ -227,8 +227,11 @@ export class CameraRig {
     }
     this.camera.lookAt(this.lookNow);
     this.fov += (targetFov - this.fov) * (1 - Math.exp(-dt * 5));
-    if (Math.abs(this.camera.fov - this.fov) > 0.01) {
-      this.camera.fov = this.fov;
+    // on a tall phone screen, widen the view so the stage isn't cropped to a narrow slice
+    const a = this.camera.aspect;
+    const fovOut = a < 1 ? Math.min(88, (2 * Math.atan(Math.tan((this.fov * Math.PI) / 360) / Math.sqrt(a)) * 180) / Math.PI) : this.fov;
+    if (Math.abs(this.camera.fov - fovOut) > 0.01) {
+      this.camera.fov = fovOut;
       this.camera.updateProjectionMatrix();
     }
   }

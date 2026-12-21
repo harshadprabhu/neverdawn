@@ -9,6 +9,7 @@ import { detectQuality, type QualityLevel } from '../config/quality';
 import type { CameraMode } from '../engine/CameraRig';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { loadPrefs, savePrefs } from './prefs';
+import { isPhone } from './device';
 import { SPOTIFY_ARTISTS, soundcloudEmbedUrl, type SpotifyArtist } from '../config/spotify';
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
@@ -23,6 +24,8 @@ const ICON = {
   play: '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
   music: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+  menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  rotate: '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 14a9 9 0 0 0 6 6M21 10a9 9 0 0 0-6-6"/></svg>',
   vol: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9c1.5 1.5 1.5 4.5 0 6"/></svg>',
 };
 
@@ -46,9 +49,19 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         <button class="icon glass" data-act="music" aria-label="Music" title="Music">${ICON.music}</button>
         <button class="icon glass" data-act="settings" aria-label="Settings" title="Settings">${ICON.gear}</button>
         <button class="icon glass" data-act="exit" aria-label="Leave the festival" title="Leave">${ICON.close}</button>
+        <button class="icon glass menu-btn" data-act="menu" aria-label="Menu" title="Menu">${ICON.menu}</button>
       </div>
     </div>
-    <div class="hint glass"><b>Look around:</b> drag, or swipe with one finger. <b>Zoom:</b> scroll or pinch. Zoom out to rise above the crowd.</div>
+    <div class="phone-sheet glass" role="dialog" aria-label="Menu" hidden>
+      <h4>Camera</h4>
+      <div class="seg wide">${CAMS.map(([m, l]) => `<button data-proxy-cam="${m}">${l}</button>`).join('')}</div>
+      <button class="sheet-row" data-proxy="music">${ICON.music}<span>Pick a DJ</span></button>
+      <button class="sheet-row" data-proxy="full">${ICON.full}<span>Full screen</span></button>
+      <button class="sheet-row" data-proxy="settings">${ICON.gear}<span>Sound and graphics</span></button>
+      <button class="sheet-row" data-proxy="exit">${ICON.close}<span>Leave the festival</span></button>
+    </div>
+    <div class="rotate-tip glass" hidden>${ICON.rotate}<span>Turn your phone sideways for the full view</span><button aria-label="Close tip">✕</button></div>
+    <div class="hint glass">${isPhone() ? '<b>Swipe</b> to look around, <b>pinch</b> to zoom.' : '<b>Look around:</b> drag, or swipe with one finger. <b>Zoom:</b> scroll or pinch. Zoom out to rise above the crowd.'}</div>
     <div class="toast glass" hidden></div>
     <div class="panel glass" role="dialog" aria-label="Settings" hidden>
       <h4>Sound</h4>
@@ -457,13 +470,44 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   };
   drawSpec();
 
+  // ---- phone layout -------------------------------------------------------------------
+  const sheet = $<HTMLDivElement>('.phone-sheet');
+  const rotateTip = $<HTMLDivElement>('.rotate-tip');
+  const layout = () => {
+    const phone = isPhone();
+    exp.classList.toggle('phone', phone);
+    exp.classList.toggle('landscape', phone && window.innerWidth > window.innerHeight);
+    if (!phone) sheet.hidden = true;
+    if (phone && window.innerWidth > window.innerHeight) rotateTip.hidden = true;
+  };
+  layout();
+  window.addEventListener('resize', layout);
+  const openSheet = (open: boolean = sheet.hidden === true) => {
+    sheet.hidden = !open;
+    if (open) { togglePanel(false); toggleMusic(false); }
+    $<HTMLButtonElement>('[data-act="menu"]').classList.toggle('on', open);
+    sheet.querySelectorAll<HTMLButtonElement>('[data-proxy-cam]').forEach((b) =>
+      b.classList.toggle('on', !!root.querySelector(`[data-cam="${b.dataset.proxyCam}"].on`)));
+  };
+  $<HTMLButtonElement>('[data-act="menu"]').addEventListener('click', () => openSheet());
+  sheet.querySelectorAll<HTMLButtonElement>('[data-proxy-cam]').forEach((b) =>
+    b.addEventListener('click', () => { root.querySelector<HTMLButtonElement>(`[data-cam="${b.dataset.proxyCam}"]`)?.click(); openSheet(false); }));
+  sheet.querySelectorAll<HTMLButtonElement>('[data-proxy]').forEach((b) =>
+    b.addEventListener('click', () => { openSheet(false); root.querySelector<HTMLButtonElement>(`.top-actions [data-act="${b.dataset.proxy}"]`)?.click(); }));
+  if (isPhone() && window.innerHeight > window.innerWidth && !sessionStorage.getItem('neverdawn-rotate-tip')) {
+    sessionStorage.setItem('neverdawn-rotate-tip', '1');
+    rotateTip.hidden = false;
+    window.setTimeout(() => (rotateTip.hidden = true), 7000);
+  }
+  rotateTip.querySelector('button')!.addEventListener('click', () => (rotateTip.hidden = true));
+
   // ---- idle hiding + keyboard ---------------------------------------------------------
   let idleTimer = 0;
   const wake = () => {
     exp.classList.remove('idle');
     window.clearTimeout(idleTimer);
     idleTimer = window.setTimeout(() => {
-      if (panel.hidden) exp.classList.add('idle');
+      if (panel.hidden && sheet.hidden && musicPanel.hidden) exp.classList.add('idle');
     }, 4500);
   };
   exp.addEventListener('pointermove', wake);
@@ -487,7 +531,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   window.addEventListener('keydown', onKey);
 
   return () => {
-    window.removeEventListener('keydown', onKey);
+    window.removeEventListener("resize", layout);
+  window.removeEventListener('keydown', onKey);
     document.removeEventListener('securitypolicyviolation', onCsp);
     window.clearTimeout(idleTimer);
     window.clearTimeout(hintTimer);
