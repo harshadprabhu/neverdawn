@@ -77,10 +77,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <div class="sheet-grip" aria-hidden="true"></div>
       <div class="panel-head"><h4>Cast to TV</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       <button class="cast-main" data-cast="tv">Start TV mode</button>
-      <p class="fine">TV mode fills the screen with the show, runs the camera crew by itself and shows who is playing along the bottom. Turn it on, then send this screen to your TV:</p>
+      <p class="fine">Mirroring sends the picture and the music together. Turn on TV mode, then mirror to a TV on the same Wi-Fi:</p>
       <ul class="cast-steps">
-        <li><b>Android phone:</b> pull down quick settings and tap <b>Cast</b> or <b>Screen cast</b>, then pick your TV.</li>
-        <li><b>Chrome on a computer:</b> menu ⋮, then <b>Cast, save and share</b>, then <b>Cast</b>, and pick your TV.</li>
+        <li><b>Android phone:</b> pull down quick settings, tap <b>Cast</b>, <b>Screen cast</b> or <b>Smart View</b>, then pick your TV.</li>
+        <li><b>Chrome on a computer:</b> menu ⋮, then <b>Cast, save and share</b>, then <b>Cast</b>; under Sources choose <b>Cast tab</b> so the sound goes too, then pick your TV.</li>
         <li><b>iPhone or iPad:</b> Control Centre, then <b>Screen Mirroring</b>, and pick your Apple TV or AirPlay TV.</li>
         <li><b>Smart TV with a browser:</b> open this site on the TV itself and press Enter.</li>
       </ul>
@@ -596,10 +596,17 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   window.setInterval(updateThird, 1500);
   let castReq: { start(): Promise<unknown> } | null = null;
   // one tap: open the browser's own device picker where it has one, else the how-to
-  $<HTMLButtonElement>('[data-act="cast"]').addEventListener('click', () => {
-    if (castReq && castPanel.hidden) castReq.start().then(() => showToast('Casting started. The TV runs the show in TV mode.', 4000)).catch(() => toggleCast(true));
-    else toggleCast();
-  });
+  // The TV must get the sound as well as the picture. The music plays inside SoundCloud's own
+  // player, which a page cannot copy into a video stream, so AirPlay or remote playback of the
+  // 3D picture would arrive silent. Two routes keep the sound: a Cast device that runs its own
+  // copy of the show (Chrome's picker), or mirroring the whole screen or tab.
+  const tryCast = async () => {
+    if (castReq) {
+      try { await castReq.start(); showToast('Casting started. The TV plays the show and the music itself.', 4000); return; } catch { /* picker closed or no device */ }
+    }
+    toggleCast(true);
+  };
+  $<HTMLButtonElement>('[data-act="cast"]').addEventListener('click', () => { if (castPanel.hidden) void tryCast(); else toggleCast(false); });
   root.querySelector<HTMLButtonElement>('[data-cast="tv"]')!.addEventListener('click', () => { toggleCast(false); updateThird(); setTv(true); });
   // where the browser can talk to a Cast device itself, offer that too; the TV then runs its own copy
   const PR = (window as unknown as { PresentationRequest?: new (urls: string[]) => { start(): Promise<unknown>; getAvailability?(): Promise<{ value: boolean }> } }).PresentationRequest;
