@@ -175,11 +175,10 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   .dock-time { font-size: 9px; }
 }
 @media (max-width: 360px) { .dock-art { display: none !important; } }
-.build-tag { position: fixed; right: 6px; top: 4px; z-index: 50; font: 10px/1 ui-monospace, monospace; color: rgba(255,255,255,0.4); pointer-events: none; }
 
 /* ---------- phone layout: the show fills the screen, controls fold into a menu ---------- */
 .menu-btn { display: none; }
-.phone-sheet, .rotate-tip { display: none; }
+.phone-sheet { display: none; }
 .experience.phone .hud-top { flex-direction: row; align-items: center; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left)); }
 .experience.phone .now { padding: 6px 11px; border-radius: 999px; max-width: calc(100% - 150px); gap: 0; }
 .experience.phone .now-track, .experience.phone .now-meta { display: none; }
@@ -198,11 +197,6 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .phone-sheet .seg button { flex: 1; }
 .sheet-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,0.05); color: #fff; font-size: 15px; text-align: left; }
 .sheet-row svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.experience.phone .rotate-tip:not([hidden]) { display: flex; }
-.rotate-tip { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 25; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; border-radius: 16px; font-size: 14px; width: max-content; max-width: calc(100% - 32px); }
-.rotate-tip svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; flex: none; animation: tip-turn 1.8s ease-in-out infinite; }
-.rotate-tip button { border: 0; background: transparent; color: #fff; width: 32px; height: 32px; font-size: 14px; flex: none; }
-@keyframes tip-turn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
 .experience.phone .panel { left: 0; right: 0; top: auto; bottom: 0; width: 100%; max-height: 70%; border-radius: 20px 20px 0 0; z-index: 30; padding: 16px max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
 .experience.phone .music-panel { right: 0; }
 .experience.phone .spotify-dock { left: max(6px, env(safe-area-inset-left)); right: max(6px, env(safe-area-inset-right)); bottom: max(6px, env(safe-area-inset-bottom)); }
@@ -484,3 +478,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .nd-count i { width: 7px; height: 7px; border-radius: 50%; background: #5cff9d; box-shadow: 0 0 0 0 rgba(92, 255, 157, 0.6); animation: nc-pulse 2s ease-out infinite; }
 @keyframes nc-pulse { 70% { box-shadow: 0 0 0 7px rgba(92, 255, 157, 0); } 100% { box-shadow: 0 0 0 0 rgba(92, 255, 157, 0); } }
 @media (prefers-reduced-motion: reduce) { .nd-count i { animation: none; } }
+.view-rail .vr-head { display: grid; justify-items: center; gap: 3px; padding: 6px 0 7px; margin: 0 6px 3px; border-bottom: 1px solid var(--line); color: var(--ink); font: 700 9px/1 var(--display, inherit); letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.9; }
+.view-rail .vr-head svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.experience.phone .view-rail .vr-head { font-size: 8px; margin: 0 4px 2px; }
+.experience.phone.landscape .view-rail .vr-head { padding: 4px 0 5px; }

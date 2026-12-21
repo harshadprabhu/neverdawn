@@ -126,14 +126,10 @@ function exit() {
 if (location.hash === '#tv') void enter();
 else showHome();
 
-// ---- build tag and stale-copy check ---------------------------------------------------
-// A small corner tag shows which build this is. If the live site has a newer build than the
-// one this page loaded (a phone holding an old cached copy), reload once to pick it up.
+// ---- stale-copy check -------------------------------------------------------------------
+// If the live site has a newer build than the one this page loaded (a phone holding an old
+// cached copy), reload once to pick it up.
 {
-  const tag = document.createElement('div');
-  tag.className = 'build-tag';
-  tag.textContent = `build ${__BUILD_ID__}`;
-  document.body.append(tag);
   const KEY = 'neverdawn-reloaded-for';
   fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : null))

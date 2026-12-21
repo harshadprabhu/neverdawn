@@ -9,6 +9,8 @@ export interface Prefs {
   quality: QualityLevel | 'auto';
   reduceFlashing: boolean;
   camera: CameraMode;
+  /** true once the visitor picked a view themselves; until then the show opens in Cinema */
+  cameraChosen?: boolean;
 }
 
 const KEY = 'neverdawn.prefs.v1';
@@ -17,7 +19,7 @@ const DEFAULTS: Prefs = {
   volume: 0.8,
   quality: 'auto',
   reduceFlashing: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches,
-  camera: 'free',
+  camera: 'cinematic',
 };
 
 export function loadPrefs(): Prefs {

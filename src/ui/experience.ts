@@ -24,7 +24,7 @@ const CAMS: [CameraMode, string, string][] = [
 ];
 const CAM_ICON: Record<CameraMode, string> = {
   free: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>',
-  cinematic: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3v9l-6-3z"/></svg>',
+  cinematic: '<svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="M3 9l2-5 16 0-2 5M9 4l-2 5M15 4l-2 5"/></svg>',
   eagle: '<svg viewBox="0 0 24 24"><path d="M2 10c3-1 6 0 8 2l2-3 2 3c2-2 5-3 8-2-2 1-4 3-5 5l-5 1-5-1c-1-2-3-4-5-5z"/></svg>',
   booth: '<svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>',
 };
@@ -40,7 +40,6 @@ const ICON = {
   music: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
   cast: '<svg viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/><path d="M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/></svg>',
   menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
-  rotate: '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 14a9 9 0 0 0 6 6M21 10a9 9 0 0 0-6-6"/></svg>',
   vol: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9c1.5 1.5 1.5 4.5 0 6"/></svg>',
 };
 
@@ -66,6 +65,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       </div>
     </div>
     <nav class="view-rail glass" aria-label="Camera view">
+      <div class="vr-head" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Camera</span></div>
       ${CAMS.map(([m, l, s]) => `<button data-cam="${m}" aria-label="${l}" title="${l} (C cycles)">${CAM_ICON[m]}<span>${s}</span></button>`).join('')}
     </nav>
     <div class="phone-sheet glass" role="dialog" aria-label="Menu" hidden>
@@ -78,8 +78,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <button class="sheet-row" data-proxy="settings">${ICON.gear}<span>Sound and graphics</span></button>
       <button class="sheet-row" data-proxy="exit">${ICON.close}<span>Leave the festival</span></button>
     </div>
-    <div class="rotate-tip glass" hidden>${ICON.rotate}<span>Turn your phone sideways for the full view</span><button aria-label="Close tip">✕</button></div>
-    <div class="hint glass">${isPhone() ? '<b>Swipe</b> to look around, <b>pinch</b> to zoom. Switch views on the right.' : '<b>Look around:</b> drag, or swipe with one finger. <b>Zoom:</b> scroll or pinch. Zoom out to rise above the crowd.'}</div>
+    <div class="hint glass">${isPhone() ? 'Change the <b>camera</b> on the right. In <b>Free</b>, swipe to look around and pinch to zoom.' : 'Change the <b>camera</b> on the right. In <b>Free</b>, drag to look around and scroll to zoom; zoom out to rise above the crowd.'}</div>
     <div class="toast glass" hidden></div>
     <button class="tap-start" hidden><span class="tap-ring"></span><b>Tap to start the show</b><small>Your browser waits for a tap before it plays sound</small></button>
     <div class="scrim" hidden></div>
@@ -186,7 +185,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     };
   }
   engine.autoQuality = prefs.quality === 'auto';
-  engine.setCameraMode(prefs.camera);
+  const startCam: CameraMode = prefs.cameraChosen ? prefs.camera : 'cinematic';
+  engine.setCameraMode(startCam);
   engine.setReduceFlashing(prefs.reduceFlashing);
   engine.rig.onInteract = () => hint.remove();
   engine.onError = (msg) => showToast(msg, 0);
@@ -218,21 +218,22 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   syncAudio();
 
   // ---- controls -------------------------------------------------------------------
-  const setCam = (m: CameraMode) => {
+  /** `chosen`: the visitor picked it, so it's remembered for next time (otherwise Cinema) */
+  const setCam = (m: CameraMode, chosen = false) => {
     engine.setCameraMode(m);
-    savePrefs({ camera: m });
+    if (chosen) savePrefs({ camera: m, cameraChosen: true });
     root.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((b) => {
       b.classList.toggle('on', b.dataset.cam === m);
       b.setAttribute('aria-pressed', String(b.dataset.cam === m));
     });
   };
-  setCam(prefs.camera);
+  setCam(startCam);
   const stopSeason = mountSeason(exp, {
     screens: (t) => engine.setScreenMessage(t),
     celebrate: () => engine.celebrate(),
     snow: (on) => engine.setSnow(on),
   }, true);
-  root.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((b) => b.addEventListener('click', () => setCam(b.dataset.cam as CameraMode)));
+  root.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((b) => b.addEventListener('click', () => setCam(b.dataset.cam as CameraMode, true)));
 
   const togglePlay = async () => {
     if (audio.ctx.state === 'running') await audio.pause();
@@ -656,14 +657,12 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
 
   // ---- phone layout -------------------------------------------------------------------
   const sheet = $<HTMLDivElement>('.phone-sheet');
-  const rotateTip = $<HTMLDivElement>('.rotate-tip');
   const layout = () => {
     const phone = isPhone();
     exp.classList.toggle('phone', phone);
     exp.classList.toggle('tablet', isTablet());
     exp.classList.toggle('landscape', window.innerWidth > window.innerHeight);
     if (!phone) sheet.hidden = true;
-    if (phone && window.innerWidth > window.innerHeight) rotateTip.hidden = true;
   };
   layout();
   window.addEventListener('resize', layout);
@@ -675,12 +674,6 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   $<HTMLButtonElement>('[data-act="menu"]').addEventListener('click', () => openSheet());
   sheet.querySelectorAll<HTMLButtonElement>('[data-proxy]').forEach((b) =>
     b.addEventListener('click', () => { openSheet(false); root.querySelector<HTMLButtonElement>(`.top-actions [data-act="${b.dataset.proxy}"]`)?.click(); }));
-  if (isPhone() && window.innerHeight > window.innerWidth && !sessionStorage.getItem('neverdawn-rotate-tip')) {
-    sessionStorage.setItem('neverdawn-rotate-tip', '1');
-    rotateTip.hidden = false;
-    window.setTimeout(() => (rotateTip.hidden = true), 7000);
-  }
-  rotateTip.querySelector('button')!.addEventListener('click', () => (rotateTip.hidden = true));
 
   // ---- closing menus: Close button, tap outside, swipe down, Esc, and the phone's Back --
   const scrim = $<HTMLDivElement>('.scrim');
@@ -743,7 +736,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       void togglePlay();
     } else if (k === 'c') {
       const order = CAMS.map((c) => c[0]);
-      setCam(order[(order.indexOf(engine.rig.mode) + 1) % order.length]);
+      setCam(order[(order.indexOf(engine.rig.mode) + 1) % order.length], true);
     } else if (k === 'f') void toggleFull();
     else if (k === 'h') exp.classList.toggle('idle');
     else if (e.key === 'Escape') togglePanel(false);
