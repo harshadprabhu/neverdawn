@@ -1,0 +1,37 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "preset": "The DJ",
+ "params": {
+  "seed": 808,
+  "gender": 0,
+  "ageYears": 30,
+  "african": 0.7,
+  "caucasian": 0.3,
+  "asian": 0,
+  "hair": "toigo_blunt_bob_with_bangs",
+  "hairTint": "#8f5cff",
+  "top": "silk_blouse",
+  "bottom": "fitted_mini_skirt",
+  "shoes": "tall_boots",
+  "earrings": "big_hoops",
+  "earringMetal": "gold",
+  "makeup": 0.7,
+  "accessories": [
+   "bangles"
+  ],
+  "garmentStyles": {
+   "silk_blouse": {
+    "pattern": "satin",
+    "color": "#ff5fc8"
+   },
+   "fitted_mini_skirt": {
+    "pattern": "solid",
+    "color": "#1a1022"
+   }
+  },
+  "name": "act-gou",
+  "detail": "medium",
+  "rig": "game"
+ }
+}

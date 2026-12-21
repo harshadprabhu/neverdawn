@@ -69,3 +69,11 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Each of 11 artist picks puts a different original performer on stage | ✅ | body, outfit colours, generic accessory (visor, cap, halo, shades, LED band), stage colours and energy, styled on genre; no lookalikes, masks or helmets (tested: hands reach the decks for all 11) |
 | Marshmello added to the Spotify picks | ✅ | |
 | Round screen inside the Sun Gate: artist name, beat visuals, live camera feed | ✅ | never blank |
+
+## Round 5 (21 Dec 2026)
+| Feature | Status | Notes |
+|---|---|---|
+| Music from each DJ's official YouTube videos and sets in one small player (240×200, YouTube's minimum is 200×200) | ✅ | replaces Spotify and the built-in generated music; the show runs on its own beat |
+| Opens with a random DJ on Enter | ✅ | |
+| 11 new original performers (ara3d, CC0), each with own face, body, skin, hair and outfit, styled on the genre; loaded when picked | ✅ | not lookalikes; no real photos used. Tested: hands reach the decks for all 11 |
+| Own audio file kept in the Music menu | ✅ | |

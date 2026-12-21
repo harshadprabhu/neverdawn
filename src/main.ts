@@ -22,7 +22,7 @@ async function enter(performerId?: string) {
   audio.applyPreset(prefs.preset);
   audio.setVolume(prefs.volume);
   const resumed = audio.resume();
-  audio.playGenerative();
+  void audio.ctx.resume(); // unlock audio inside the Enter tap, for your own tracks later
   await resumed;
   disposeView?.();
   disposeView = null;

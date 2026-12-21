@@ -1,0 +1,31 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "preset": "The DJ",
+ "params": {
+  "seed": 606,
+  "gender": 1,
+  "ageYears": 32,
+  "african": 0.5,
+  "caucasian": 0.3,
+  "asian": 0.2,
+  "hair": "afro01",
+  "top": "tropical_short_shirt",
+  "bottom": "cargo_shorts",
+  "shoes": "sneakers",
+  "accessories": [
+   "bead_necklace",
+   "wrist_beads"
+  ],
+  "garmentStyles": {
+   "tropical_short_shirt": {
+    "pattern": "tropical",
+    "color": "#0fbf5a",
+    "color2": "#ffd21f"
+   }
+  },
+  "name": "act-alok",
+  "detail": "medium",
+  "rig": "game"
+ }
+}

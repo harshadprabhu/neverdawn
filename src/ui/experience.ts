@@ -9,7 +9,7 @@ import { detectQuality, type QualityLevel } from '../config/quality';
 import type { CameraMode } from '../engine/CameraRig';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { loadPrefs, savePrefs } from './prefs';
-import { SPOTIFY_ARTISTS, spotifyArtistUrl, spotifyEmbedUrl, type SpotifyArtist } from '../config/spotify';
+import { SPOTIFY_ARTISTS, youtubeEmbedUrl, youtubeWatchUrl, type SpotifyArtist } from '../config/spotify';
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
 const CAMS: [CameraMode, string][] = [['free', 'Free look'], ['cinematic', 'Cinematic'], ['booth', 'Booth']];
@@ -61,19 +61,21 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <p class="fine">Keyboard: Space play or pause · C camera · F full screen · H hide controls</p>
     </div>
     <div class="panel glass music-panel" role="dialog" aria-label="Music" hidden>
-      <h4>Music</h4>
-      <button class="src" data-src="live"><b>Live set: Neon Horizon</b><span>Original music made in your browser. The whole show reacts to it.</span></button>
-      <button class="src" data-src="file"><b>Play your own track</b><span>A file from your device. The show reacts to it too.</span></button>
-      <h4>Spotify</h4>
-      <p class="fine">Plays in Spotify's own player. Spotify's rules don't allow the lights to follow its songs, so the show runs on its own beat while Spotify plays.</p>
+      <h4>Pick a DJ</h4>
+      <p class="fine">Full songs and sets from official YouTube videos. Each pick brings its own original performer and stage colours.</p>
       <div class="artists">${SPOTIFY_ARTISTS.map((a, i) => `<button class="src" data-artist="${i}"><b>${a.name}</b><span>${a.genre}</span></button>`).join('')}</div>
+      <h4>Your own music</h4>
+      <button class="src" data-src="file"><b>Play your own track</b><span>A file from your device. The lights follow its beat.</span></button>
     </div>
     <div class="spotify-dock" hidden>
       <div class="dock-frame"></div>
-      <button class="dock-close" data-act="spotify-close" aria-label="Stop Spotify and go back to the live set" title="Back to the live set">✕</button>
+      <div class="dock-side">
+        <span class="dock-label"></span>
+        <button class="dock-close" data-act="spotify-close" aria-label="Stop the music" title="Stop">✕</button>
+      </div>
     </div>
     <div class="loader" hidden aria-label="Bringing in the crowd"><div class="bar"><i></i></div></div>
-    <div class="hud-bottom glass">
+    <div class="hud-bottom glass" hidden>
       <button class="play" aria-label="Pause"></button>
       <label class="vol"><span class="sr">Volume</span>${ICON.vol}<input type="range" min="0" max="1" step="0.01" id="volume"></label>
       <canvas class="spectrum" aria-hidden="true"></canvas>
@@ -136,11 +138,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     perfEl.textContent = `${s.fps} fps · ${s.crowd.toLocaleString()} dancers${s.realistic ? '' : ' (simple)'} · ${s.quality} quality`;
   });
   const syncAudio = () => {
-    $<HTMLElement>('.now-track .title').textContent = audio.trackTitle;
-    $<HTMLElement>('.now-track .artist').textContent = audio.trackArtist;
+    if (audio.sourceKind === 'file') {
+      $<HTMLElement>('.now-track .title').textContent = audio.trackTitle;
+      $<HTMLElement>('.now-track .artist').textContent = audio.trackArtist;
+    }
+    $<HTMLElement>('.hud-bottom').hidden = audio.sourceKind !== 'file';
     playBtn.innerHTML = audio.playing ? ICON.pause : ICON.play;
     playBtn.setAttribute('aria-label', audio.playing ? 'Pause' : 'Play');
-    trackBtn.textContent = audio.sourceKind === 'file' ? 'Back to the live set' : 'Play your own track';
+    trackBtn.textContent = audio.sourceKind === 'file' ? 'Stop my track' : 'Play your own track';
     root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => b.classList.toggle('on', b.dataset.preset === audio.presetId));
   };
   const offAudio = audio.onChange(syncAudio);
@@ -213,8 +218,11 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   });
   trackBtn.addEventListener('click', () => {
     leaveSpotify();
-    if (audio.sourceKind === 'file') audio.playGenerative();
-    else fileInput.click();
+    if (audio.sourceKind === 'file') {
+      audio.stopAll();
+      engine.featureSource = 'autopilot';
+      syncAudio();
+    } else fileInput.click();
   });
   fileInput.addEventListener('change', async () => {
     const f = fileInput.files?.[0];
@@ -224,6 +232,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     showToast(`Loading ${f.name}…`, 0);
     try {
       await audio.playFile(f);
+      engine.featureSource = 'audio';
       showToast(null);
     } catch {
       showToast("That file couldn't be played. Try an MP3, WAV or OGG file.", 5000);
@@ -259,42 +268,42 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     spotifyOn = false;
     dock.hidden = true;
     dockFrame.innerHTML = '';
-    engine.featureSource = 'audio';
-    engine.setAct(null);
-    $<HTMLElement>('.now-dj b').textContent = performer.name;
-    $<HTMLElement>('.dj-genre-hud').textContent = performer.genre;
+    $<HTMLElement>('.now-track .title').textContent = 'Pick a DJ from the music menu';
+    $<HTMLElement>('.now-track .artist').textContent = '';
   };
+  // the DJ's music plays in YouTube's own small player at the bottom; the show runs on its own beat
   const openSpotify = (a: SpotifyArtist) => {
     audio.stopAll();
     spotifyOn = true;
     engine.featureSource = 'autopilot';
-    engine.setAct({ name: a.name, look: a.look });
+    void engine.setAct({ name: a.name, look: a.look });
     $<HTMLElement>('.now-dj b').textContent = a.name;
     $<HTMLElement>('.dj-genre-hud').textContent = a.genre;
-    $<HTMLElement>('.now-track .title').textContent = 'Playing on Spotify';
-    $<HTMLElement>('.now-track .artist').textContent = 'Performer is an original character';
+    $<HTMLElement>('.now-track .title').textContent = 'Playing on YouTube';
+    $<HTMLElement>('.now-track .artist').textContent = 'Original performer';
+    $<HTMLElement>('.dock-label').textContent = `Playing ${a.name} on YouTube`;
     dockFrame.innerHTML = '';
-    // Spotify's compact player: one slim row with its logo, the track and play controls
     const frame = document.createElement('iframe');
-    frame.src = spotifyEmbedUrl(a);
-    frame.title = `${a.name} on Spotify`;
-    frame.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-    frame.height = '80';
+    frame.src = youtubeEmbedUrl(a);
+    frame.title = `${a.name} on YouTube`;
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
     dockFrame.append(frame);
     dock.hidden = false;
     toggleMusic(false);
+    syncAudio();
   };
-  // Inside viewers that block other sites' players, fall back to the Spotify link alone
+  // where a viewer blocks other sites' players, offer the video on YouTube instead
   const onCsp = (e: SecurityPolicyViolationEvent) => {
-    if (spotifyOn && /spotify/.test(e.blockedURI)) {
+    if (spotifyOn && /youtube/.test(e.blockedURI)) {
       dockFrame.querySelector('iframe')?.remove();
       const a = SPOTIFY_ARTISTS.find((x) => x.name === $<HTMLElement>('.now-dj b').textContent);
       const link = document.createElement('a');
       link.className = 'dock-link';
       link.target = '_blank';
       link.rel = 'noopener';
-      link.href = a ? spotifyArtistUrl(a) : 'https://open.spotify.com';
-      link.innerHTML = `<span class="sp-logo" aria-hidden="true"></span>Playing ${a ? a.name : 'music'} on Spotify · open`;
+      link.href = a ? youtubeWatchUrl(a) : 'https://www.youtube.com';
+      link.textContent = `Watch ${a ? a.name : 'the set'} on YouTube`;
       dockFrame.append(link);
     }
   };
@@ -302,19 +311,21 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   $<HTMLButtonElement>('[data-act="music"]').addEventListener('click', () => toggleMusic());
   $<HTMLButtonElement>('[data-act="spotify-close"]').addEventListener('click', () => {
     leaveSpotify();
-    audio.playGenerative();
+    toggleMusic(true);
   });
   root.querySelectorAll<HTMLButtonElement>('[data-src]').forEach((b) =>
     b.addEventListener('click', () => {
       leaveSpotify();
       toggleMusic(false);
       if (b.dataset.src === 'file') fileInput.click();
-      else audio.playGenerative();
     }),
   );
   root.querySelectorAll<HTMLButtonElement>('[data-artist]').forEach((b) =>
     b.addEventListener('click', () => openSpotify(SPOTIFY_ARTISTS[+b.dataset.artist!])),
   );
+  // the show opens with a random DJ from the list; the Enter tap lets their video start with sound
+  engine.featureSource = 'autopilot';
+  openSpotify(SPOTIFY_ARTISTS[Math.floor(Math.random() * SPOTIFY_ARTISTS.length)]);
 
   // ---- spectrum strip ---------------------------------------------------------------
   const spec = $<HTMLCanvasElement>('.spectrum');

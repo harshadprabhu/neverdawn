@@ -82,7 +82,7 @@ console.log('DJ head at', head.toArray().map((x: number) => x.toFixed(2)).join('
 const { SPOTIFY_ARTISTS } = await import('../src/config/spotify.ts');
 const crowdCache: Record<number, any> = {};
 for (const a of SPOTIFY_ARTISTS) {
-  const body = a.look.body === 'dj' ? dj : (crowdCache[a.look.body] ??= await load(`assets-src/models/crowd/c${a.look.body}.glb`));
+  const body = a.look.body === 'dj' ? dj : typeof a.look.body === 'string' ? await load(a.look.body.replace('models/', 'assets-src/models/').replace('.json', '.glb')) : (crowdCache[a.look.body] ??= await load(`assets-src/models/crowd/c${a.look.body}.glb`));
   const p: any = new RealPerformer(body, PERFORMERS[0], booth, a.look);
   for (let i = 0; i < 120; i++) { feats.beatPhase = (i % 28) / 28; p.update(1 / 60, feats, i / 60); }
   p.group.updateMatrixWorld(true);

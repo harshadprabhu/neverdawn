@@ -1,5 +1,5 @@
 /**
- * Spotify listening option: eleven internationally known DJs/producers across genres.
+ * The DJ picks (music plays from their official YouTube videos; Spotify links kept): eleven internationally known DJs/producers across genres.
  * Each entry opens that artist's official Spotify page (and the official embed player where
  * the page is hosted so that embeds are allowed). Artist IDs were taken from open.spotify.com.
  *
@@ -14,8 +14,8 @@ export type Accessory = 'none' | 'visor' | 'cap' | 'halo' | 'shades' | 'band';
  * them copies the real artist's face, outfit, mask, helmet or any trademark stage look.
  */
 export interface ActLook {
-  /** 'dj' = the detailed DJ model (clothes recoloured); a number = one of the crowd bodies */
-  body: 'dj' | number;
+  /** 'dj' = the detailed DJ model (clothes recoloured); a number = one of the crowd bodies; a path = the act's own model */
+  body: 'dj' | number | string;
   tee?: string;
   jeans?: string;
   phones?: string;
@@ -32,32 +32,43 @@ export interface SpotifyArtist {
   genre: string;
   id: string;
   look: ActLook;
+  /** official YouTube uploads (the artist's own channel, or the festival/venue that filmed the set) */
+  videos: string[];
 }
 
 export const SPOTIFY_ARTISTS: SpotifyArtist[] = [
   { name: 'Martin Garrix', genre: 'Big room / progressive house', id: '60d24wfXkVzDSfLS6hyCjZ',
-    look: { body: 'dj', tee: '#15151b', jeans: '#2b3142', phones: '#e8e8ee', accessory: 'band', accent: '#38e8ff', palette: ['#1f6bff', '#38e8ff', '#ffffff'], hype: 0.7, scratch: 0.3 } },
+    look: { body: 'models/acts/garrix.json', accessory: 'none', accent: '#38e8ff', palette: ['#1f6bff', '#38e8ff', '#ffffff'], hype: 0.7, scratch: 0.3 }, videos: ['sqxFW3RXGdo', '67auoS0oMzU', 'G00dmXhboaw', 'Sf9NZF5qBak', 'ZBB5gESCsZI'] },
   { name: 'David Guetta', genre: 'EDM / dance pop', id: '1Cs0zKBU1kc0i8ypK3B9ai',
-    look: { body: 7, accessory: 'shades', accent: '#ffb02e', palette: ['#ff7a00', '#ffcf33', '#ff2fb3'], hype: 0.9, scratch: 0.2 } },
+    look: { body: 'models/acts/guetta.json', accessory: 'none', accent: '#ffb02e', palette: ['#ff7a00', '#ffcf33', '#ff2fb3'], hype: 0.9, scratch: 0.2 }, videos: ['P-Z5iJ2WW1o', 'SJSsfWgtFAk', 'R2ZeYn8x2fg', 'TPN7jk0YBDQ', 'EHDeGSTNCcI'] },
   { name: 'Tiësto', genre: 'House / trance', id: '2o5jDhtHVPhrJdv3cEQ99Z',
-    look: { body: 5, accessory: 'visor', accent: '#ffffff', palette: ['#c42bff', '#ff2fb3', '#38e8ff'], hype: 0.6, scratch: 0.3 } },
+    look: { body: 'models/acts/tiesto.json', accessory: 'none', accent: '#ffffff', palette: ['#c42bff', '#ff2fb3', '#38e8ff'], hype: 0.6, scratch: 0.3 }, videos: ['NV8dSDnnTYA', 'w3Rfg7boBLM', 'dh8fKVhBiEk'] },
   { name: 'Armin van Buuren', genre: 'Trance', id: '0SfsnGyD8FpIN4U4WCkBZ5',
-    look: { body: 'dj', tee: '#16224f', jeans: '#14161c', phones: '#9fb4ff', accessory: 'halo', accent: '#7fd4ff', palette: ['#1a3cff', '#18d4c8', '#d8f4ff'], hype: 0.5, scratch: 0.1 } },
+    look: { body: 'models/acts/armin.json', accessory: 'none', accent: '#7fd4ff', palette: ['#1a3cff', '#18d4c8', '#d8f4ff'], hype: 0.5, scratch: 0.1 }, videos: ['_MbTDC_2-Yo', 'mdn4vKFq3DE', 'pmf3I-ZBCVQ', '4h8-9X_JTJI', 'FkbkVbL6a6Y'] },
   { name: 'Charlotte de Witte', genre: 'Techno', id: '1lJhME1ZpzsEa5M0wW6Mso',
-    look: { body: 9, accessory: 'visor', accent: '#ff1a2e', palette: ['#ff1a2e', '#3a0008', '#ffffff'], hype: 0.25, scratch: 0.2 } },
+    look: { body: 'models/acts/witte.json', accessory: 'none', accent: '#ff1a2e', palette: ['#ff1a2e', '#3a0008', '#ffffff'], hype: 0.25, scratch: 0.2 }, videos: ['LokGuI6R4Bg'] },
   { name: 'Alok', genre: 'Brazilian bass / house', id: '0NGAZxHanS9e0iNHpR8f2W',
-    look: { body: 2, accessory: 'cap', accent: '#1fe07a', palette: ['#0fbf5a', '#ffd21f', '#12d8d0'], hype: 0.8, scratch: 0.3 } },
+    look: { body: 'models/acts/alok.json', accessory: 'none', accent: '#1fe07a', palette: ['#0fbf5a', '#ffd21f', '#12d8d0'], hype: 0.8, scratch: 0.3 }, videos: ['s5hYsovkg9k', 'KfZyV1VOvZA', 'ZcMB0MbZ1L8', '07yl3_zj1Dw'] },
   { name: 'Calvin Harris', genre: 'Dance pop / house', id: '7CajNmpbOovFoOoasH2HaY',
-    look: { body: 0, accessory: 'shades', accent: '#ff7b54', palette: ['#ff6b4a', '#ffb36b', '#39b7ff'], hype: 0.6, scratch: 0.2 } },
+    look: { body: 'models/acts/harris.json', accessory: 'none', accent: '#ff7b54', palette: ['#ff6b4a', '#ffb36b', '#39b7ff'], hype: 0.6, scratch: 0.2 }, videos: ['GEqcQnf05cw', 'Tz8ullZfVvo', '8NCvtqKmKHI', '0ylnK2stNKs'] },
   { name: 'Peggy Gou', genre: 'House', id: '2mLA48B366zkELXYx7hcDN',
-    look: { body: 6, accessory: 'band', accent: '#ff7ad9', palette: ['#ff5fc8', '#ffb38a', '#b48cff'], hype: 0.5, scratch: 0.3 } },
+    look: { body: 'models/acts/gou.json', accessory: 'none', accent: '#ff7ad9', palette: ['#ff5fc8', '#ffb38a', '#b48cff'], hype: 0.5, scratch: 0.3 }, videos: ['2XF_xFujFjo', '63AIpRUren0', 'sCz5y84dwuA', 'kD0en6bbJPI', 'XKJgVg7Eux0'] },
   { name: 'Fred again..', genre: 'UK electronic', id: '4oLeXFyACqeem2VImYeBFe',
-    look: { body: 4, accessory: 'cap', accent: '#ffcc66', palette: ['#ffaa33', '#f2f2f2', '#6b7cff'], hype: 0.6, scratch: 0.4 } },
+    look: { body: 'models/acts/fred.json', accessory: 'none', accent: '#ffcc66', palette: ['#ffaa33', '#f2f2f2', '#6b7cff'], hype: 0.6, scratch: 0.4 }, videos: ['c0-hvjV2A5Y', 'i8Vgo5S-_NM'] },
   { name: 'Skrillex', genre: 'Dubstep / bass', id: '5he5w2lnU9x7JFhnwcekXX',
-    look: { body: 8, accessory: 'band', accent: '#9dff00', palette: ['#9dff00', '#ff00b8', '#00e5ff'], hype: 1, scratch: 0.7 } },
+    look: { body: 'models/acts/skrillex.json', accessory: 'none', accent: '#9dff00', palette: ['#9dff00', '#ff00b8', '#00e5ff'], hype: 1, scratch: 0.7 }, videos: ['ni2pGkTPLDo', '0GzAJrz9T4s', 'T7SvN0dkQps', 'i8Vgo5S-_NM'] },
   { name: 'Marshmello', genre: 'Future bass / EDM', id: '64KEffDW9EtZ1y2vBYgq8T',
-    look: { body: 'dj', tee: '#f6f6fa', jeans: '#1a1a22', phones: '#ffd1f0', accessory: 'halo', accent: '#ffb8ea', palette: ['#ff8ad8', '#7fe8ff', '#ffffff'], hype: 0.9, scratch: 0.2 } },
+    look: { body: 'models/acts/mello.json', accessory: 'none', accent: '#ffb8ea', palette: ['#ff8ad8', '#7fe8ff', '#ffffff'], hype: 0.9, scratch: 0.2 }, videos: ['5YpSezDdpyE', '5M5UiAxHGaQ', 'Mkk9-CVu1qg', 'CbGuNX8Z1XQ'] },
 ];
 
 export const spotifyArtistUrl = (a: SpotifyArtist) => `https://open.spotify.com/artist/${a.id}`;
 export const spotifyEmbedUrl = (a: SpotifyArtist) => `https://open.spotify.com/embed/artist/${a.id}?utm_source=generator&theme=0`;
+
+/** YouTube's privacy-enhanced player for an artist: their first video, then the rest as a playlist. */
+export const youtubeEmbedUrl = (a: SpotifyArtist) => {
+  const [first, ...rest] = a.videos;
+  const q = new URLSearchParams({ autoplay: '1', playsinline: '1', rel: '0', modestbranding: '1' });
+  if (rest.length) q.set('playlist', rest.join(','));
+  return `https://www.youtube-nocookie.com/embed/${first}?${q}`;
+};
+export const youtubeWatchUrl = (a: SpotifyArtist) => `https://www.youtube.com/watch?v=${a.videos[0]}`;

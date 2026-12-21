@@ -1,0 +1,38 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "preset": "The DJ",
+ "params": {
+  "seed": 202,
+  "gender": 1,
+  "ageYears": 50,
+  "african": 0.3,
+  "caucasian": 0.7,
+  "asian": 0,
+  "hair": "buzz",
+  "hairColor": "#8c8c8c",
+  "facialHair": "short_beard",
+  "beardColor": "#7a7a7a",
+  "top": "oversized_tee",
+  "jacket": "biker_vest",
+  "bottom": "baggy_jeans",
+  "shoes": "sneakers",
+  "accessories": [
+   "gold_chains",
+   "watch_gold"
+  ],
+  "garmentStyles": {
+   "oversized_tee": {
+    "pattern": "jersey",
+    "color": "#f2efe8"
+   },
+   "biker_vest": {
+    "pattern": "leather",
+    "color": "#141414"
+   }
+  },
+  "name": "act-guetta",
+  "detail": "medium",
+  "rig": "game"
+ }
+}

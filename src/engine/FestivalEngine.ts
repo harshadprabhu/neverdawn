@@ -205,33 +205,56 @@ export class FestivalEngine {
   }
 
   /** Load the realistic DJ and crowd (≈ 12 MB), then swap them in. */
+  /** models of the acts, loaded the first time each artist is picked */
+  private readonly actModels = new Map<string, GLTF>();
+  private actRequest = 0;
+
   private makeRealPerformer() {
     const a = this.assets!;
     const look = this.act?.look ?? null;
-    const body = look && look.body !== 'dj' ? a.crowd[look.body] ?? a.dj : a.dj;
-    return new RealPerformer(body, this.performerCfg, this.booth, look);
+    let body = a.dj;
+    if (look && typeof look.body === 'number') body = a.crowd[look.body] ?? a.dj;
+    else if (look && typeof look.body === 'string') body = this.actModels.get(look.body) ?? a.dj;
+    return new RealPerformer(body, this.performerCfg, this.booth, look && body !== a.dj ? look : look && look.body === 'dj' ? look : null);
   }
 
-  /** Put an original performer styled for this artist's music on stage, with the artist's name on the screens. */
-  setAct(act: { name: string; look: ActLook } | null) {
+  private swapPerformer() {
+    if (!this.assets || !this.realistic) return;
+    this.scene.remove(this.performer.group);
+    this.performer.dispose();
+    try {
+      this.performer = this.makeRealPerformer();
+    } catch (e) {
+      console.error(e);
+      this.act = null;
+      this.performer = this.makeRealPerformer();
+    }
+    this.scene.add(this.performer.group);
+  }
+
+  /**
+   * Put the original performer made for this artist's music on stage (loading their model the first
+   * time), with the artist's name on the screens and the act's stage colours.
+   */
+  async setAct(act: { name: string; look: ActLook } | null) {
+    const req = ++this.actRequest;
     this.act = act;
     if (act) this.show.setColors(...act.look.palette);
     else this.show.setPerformer(this.performerCfg);
     const text = act ? act.name.toUpperCase() : this.performerCfg.ledText;
     this.stage.setText(text);
     this.mega.setScreenText(text);
-    if (this.assets && this.realistic) {
-      this.scene.remove(this.performer.group);
-      this.performer.dispose();
+    const path = act && typeof act.look.body === 'string' ? act.look.body : null;
+    if (path && !this.actModels.has(path)) {
       try {
-        this.performer = this.makeRealPerformer();
+        this.actModels.set(path, await loadGLTF(path));
       } catch (e) {
         console.error(e);
-        this.act = null;
-        this.performer = this.makeRealPerformer();
+        this.onError?.(`This performer could not load: ${(e as Error).message}`);
       }
-      this.scene.add(this.performer.group);
+      if (req !== this.actRequest) return; // another artist was picked meanwhile
     }
+    this.swapPerformer();
   }
 
   async loadCharacters(onProgress?: (done: number, total: number) => void) {

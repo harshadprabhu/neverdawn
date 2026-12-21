@@ -1,0 +1,36 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "preset": "The DJ",
+ "params": {
+  "seed": 404,
+  "gender": 1,
+  "ageYears": 36,
+  "asian": 0.85,
+  "caucasian": 0.15,
+  "african": 0,
+  "hair": "short01",
+  "hairTint": "#151515",
+  "top": "oversized_tee",
+  "jacket": "racing_jacket_long",
+  "bottom": "trousers",
+  "shoes": "shoes03",
+  "accessories": [
+   "headphones"
+  ],
+  "garmentStyles": {
+   "racing_jacket_long": {
+    "pattern": "solid",
+    "color": "#16224f",
+    "color2": "#7fd4ff"
+   },
+   "oversized_tee": {
+    "pattern": "jersey",
+    "color": "#d8f4ff"
+   }
+  },
+  "name": "act-armin",
+  "detail": "medium",
+  "rig": "game"
+ }
+}

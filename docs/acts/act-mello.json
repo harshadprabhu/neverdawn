@@ -1,0 +1,36 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "preset": "The DJ",
+ "params": {
+  "seed": 1102,
+  "gender": 1,
+  "ageYears": 29,
+  "african": 0.6,
+  "asian": 0.4,
+  "caucasian": 0,
+  "hair": "short01",
+  "hairTint": "#ff9ad8",
+  "top": "oversized_tee",
+  "bottom": "techwear_pants",
+  "shoes": "sneakers",
+  "accessories": [
+   "visor",
+   "neon_accents"
+  ],
+  "garmentStyles": {
+   "oversized_tee": {
+    "pattern": "jersey",
+    "color": "#f6f6fa"
+   },
+   "techwear_pants": {
+    "pattern": "techwear",
+    "color": "#2b2f45",
+    "color2": "#7fe8ff"
+   }
+  },
+  "name": "act-mello",
+  "detail": "medium",
+  "rig": "game"
+ }
+}
