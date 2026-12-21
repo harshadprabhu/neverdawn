@@ -146,16 +146,9 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .src:hover { border-color: rgba(255,255,255,0.25); }
 .artists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .artists .src { margin: 0; }
-.spotify-dock { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 8px; max-width: calc(100% - 20px); }
-.dock-frame { flex: none; }
-/* YouTube's player has to stay visible and at least 200 x 200 px */
-.dock-frame iframe { display: block; width: 240px; height: 200px; border: 0; border-radius: 12px; background: #000; box-shadow: 0 6px 24px rgba(0,0,0,0.45); }
-.dock-side { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
-.dock-label { font-size: 12px; line-height: 1.3; padding: 6px 10px; border-radius: 999px; background: rgba(10,8,20,0.65); backdrop-filter: blur(8px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
-.dock-close { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.18); background: rgba(10,8,20,0.6); color: #fff; font-size: 14px; cursor: pointer; backdrop-filter: blur(8px); }
-.dock-link { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 999px; background: rgba(10,8,20,0.65); color: #fff; text-decoration: none; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; backdrop-filter: blur(8px); }
-.sp-logo { flex: none; width: 18px; height: 18px; border-radius: 50%; background: #1db954; box-shadow: inset 0 0 0 4px #1db954; position: relative; }
-.loader { position: absolute; left: 0; right: 0; top: 0; height: 3px; pointer-events: none; z-index: 5; }
-.loader .bar { width: 100%; height: 3px; background: rgba(255,255,255,0.08); overflow: hidden; }
-.loader .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--blue), var(--pink)); transition: width 0.3s; }
-@media (max-width: 420px) { .dock-frame iframe { width: 200px; height: 200px; } }
+.spotify-dock { position: absolute; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); margin: 0 auto; max-width: 620px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 999px; background: rgba(10,8,20,0.6); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+.dock-label { flex: none; font-size: 12px; font-weight: 600; max-width: 32vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-frame { flex: 1; min-width: 0; }
+.dock-frame iframe { display: block; width: 100%; height: 20px; border: 0; }
+.dock-close { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06); color: #fff; font-size: 13px; cursor: pointer; }
+.dock-link { display: block; font-size: 13px; color: #fff; text-decoration: underline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

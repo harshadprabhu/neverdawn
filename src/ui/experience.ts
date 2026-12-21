@@ -9,7 +9,7 @@ import { detectQuality, type QualityLevel } from '../config/quality';
 import type { CameraMode } from '../engine/CameraRig';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { loadPrefs, savePrefs } from './prefs';
-import { SPOTIFY_ARTISTS, youtubeEmbedUrl, youtubeWatchUrl, type SpotifyArtist } from '../config/spotify';
+import { SPOTIFY_ARTISTS, soundcloudEmbedUrl, type SpotifyArtist } from '../config/spotify';
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
 const CAMS: [CameraMode, string][] = [['free', 'Free look'], ['cinematic', 'Cinematic'], ['booth', 'Booth']];
@@ -62,17 +62,15 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     </div>
     <div class="panel glass music-panel" role="dialog" aria-label="Music" hidden>
       <h4>Pick a DJ</h4>
-      <p class="fine">Full songs and sets from official YouTube videos. Each pick brings its own original performer and stage colours.</p>
+      <p class="fine">Audio from each DJ's own SoundCloud. Each pick brings its own original performer and stage colours.</p>
       <div class="artists">${SPOTIFY_ARTISTS.map((a, i) => `<button class="src" data-artist="${i}"><b>${a.name}</b><span>${a.genre}</span></button>`).join('')}</div>
       <h4>Your own music</h4>
       <button class="src" data-src="file"><b>Play your own track</b><span>A file from your device. The lights follow its beat.</span></button>
     </div>
     <div class="spotify-dock" hidden>
+      <span class="dock-label"></span>
       <div class="dock-frame"></div>
-      <div class="dock-side">
-        <span class="dock-label"></span>
-        <button class="dock-close" data-act="spotify-close" aria-label="Stop the music" title="Stop">✕</button>
-      </div>
+      <button class="dock-close" data-act="spotify-close" aria-label="Stop the music" title="Stop">✕</button>
     </div>
     <div class="loader" hidden aria-label="Bringing in the crowd"><div class="bar"><i></i></div></div>
     <div class="hud-bottom glass" hidden>
@@ -271,7 +269,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     $<HTMLElement>('.now-track .title').textContent = 'Pick a DJ from the music menu';
     $<HTMLElement>('.now-track .artist').textContent = '';
   };
-  // the DJ's music plays in YouTube's own small player at the bottom; the show runs on its own beat
+  // the DJ's music plays in SoundCloud's slim audio player at the bottom; the show runs on its own beat
   const openSpotify = (a: SpotifyArtist) => {
     audio.stopAll();
     spotifyOn = true;
@@ -279,15 +277,16 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     void engine.setAct({ name: a.name, look: a.look });
     $<HTMLElement>('.now-dj b').textContent = a.name;
     $<HTMLElement>('.dj-genre-hud').textContent = a.genre;
-    $<HTMLElement>('.now-track .title').textContent = 'Playing on YouTube';
+    $<HTMLElement>('.now-track .title').textContent = 'Playing on SoundCloud';
     $<HTMLElement>('.now-track .artist').textContent = 'Original performer';
-    $<HTMLElement>('.dock-label').textContent = `Playing ${a.name} on YouTube`;
+    $<HTMLElement>('.dock-label').textContent = a.name;
     dockFrame.innerHTML = '';
     const frame = document.createElement('iframe');
-    frame.src = youtubeEmbedUrl(a);
-    frame.title = `${a.name} on YouTube`;
-    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    frame.src = soundcloudEmbedUrl(a);
+    frame.title = `${a.name} on SoundCloud`;
+    frame.allow = 'autoplay; encrypted-media';
+    frame.scrolling = 'no';
+    frame.height = '20';
     dockFrame.append(frame);
     dock.hidden = false;
     toggleMusic(false);
@@ -295,15 +294,15 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   };
   // where a viewer blocks other sites' players, offer the video on YouTube instead
   const onCsp = (e: SecurityPolicyViolationEvent) => {
-    if (spotifyOn && /youtube/.test(e.blockedURI)) {
+    if (spotifyOn && /soundcloud/.test(e.blockedURI)) {
       dockFrame.querySelector('iframe')?.remove();
       const a = SPOTIFY_ARTISTS.find((x) => x.name === $<HTMLElement>('.now-dj b').textContent);
       const link = document.createElement('a');
       link.className = 'dock-link';
       link.target = '_blank';
       link.rel = 'noopener';
-      link.href = a ? youtubeWatchUrl(a) : 'https://www.youtube.com';
-      link.textContent = `Watch ${a ? a.name : 'the set'} on YouTube`;
+      link.href = a ? a.soundcloud : 'https://soundcloud.com';
+      link.textContent = `Listen to ${a ? a.name : 'the set'} on SoundCloud`;
       dockFrame.append(link);
     }
   };

@@ -77,3 +77,8 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Opens with a random DJ on Enter | ✅ | |
 | 11 new original performers (ara3d, CC0), each with own face, body, skin, hair and outfit, styled on the genre; loaded when picked | ✅ | not lookalikes; no real photos used. Tested: hands reach the decks for all 11 |
 | Own audio file kept in the Music menu | ✅ | |
+
+## Round 6 (21 Dec 2026)
+| Feature | Status | Notes |
+|---|---|---|
+| Audio only: SoundCloud's slim 20 px player in a one-line bar at the bottom, replacing YouTube | ✅ | each DJ's own SoundCloud profile or a full set they uploaded. SoundCloud says some embedded tracks start with an audio ad (when the uploader has ads on), and SoundCloud Go tracks play as 30-second previews in embeds |
