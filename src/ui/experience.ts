@@ -68,15 +68,23 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <button class="src" data-src="file"><b>Play your own track</b><span>A file from your device. The lights follow its beat.</span></button>
     </div>
     <div class="spotify-dock" hidden>
+      <div class="dock-main">
+      <img class="dock-art" alt="" hidden>
+      <div class="dock-info">
+        <b class="dock-title">Loading…</b>
+        <span class="dock-artist"></span>
+        <div class="dock-seek"><input type="range" min="0" max="1000" value="0" aria-label="Seek"><span class="dock-time">0:00 / 0:00</span></div>
+      </div>
       <div class="dock-ctl">
         <button data-mc="prev" aria-label="Previous track" title="Previous track"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
         <button data-mc="play" class="mc-play" aria-label="Play or pause" title="Play or pause"><svg viewBox="0 0 24 24"><path class="i-play" d="M7 5v14l12-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
         <button data-mc="next" aria-label="Next track" title="Next track"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
         <button data-mc="shuffle" aria-label="Random DJ" title="Random DJ"><svg viewBox="0 0 24 24"><path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
       </div>
-      <span class="dock-label"></span>
-      <div class="dock-frame"></div>
       <button class="dock-close" data-act="spotify-close" aria-label="Stop the music" title="Stop">✕</button>
+      </div>
+      <span class="dock-label" hidden></span>
+      <div class="dock-frame"></div>
     </div>
     <div class="loader" hidden aria-label="Bringing in the crowd"><div class="bar"><i></i></div></div>
     <div class="hud-bottom glass" hidden>
@@ -306,7 +314,24 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     toggle(): void; play(): void; prev(): void; next(): void;
     getCurrentSoundIndex(cb: (i: number) => void): void;
     getSounds(cb: (s: unknown[]) => void): void;
+    getCurrentSound(cb: (s: { title?: string; user?: { username?: string }; artwork_url?: string | null; duration?: number } | null) => void): void;
+    seekTo(ms: number): void;
   };
+  const fmt = (ms: number) => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  const seek = $<HTMLInputElement>('.dock-seek input');
+  let duration = 0;
+  let dragging = false;
+  const showSound = (w: SCWidget) =>
+    w.getCurrentSound((snd) => {
+      if (!snd) return;
+      $<HTMLElement>('.dock-title').textContent = snd.title ?? '';
+      $<HTMLElement>('.dock-artist').textContent = snd.user?.username ?? '';
+      duration = snd.duration ?? 0;
+      const art = $<HTMLImageElement>('.dock-art');
+      if (snd.artwork_url) { art.src = snd.artwork_url; art.hidden = false; } else art.hidden = true;
+    });
+  seek.addEventListener('input', () => { dragging = true; $<HTMLElement>('.dock-time').textContent = `${fmt((+seek.value / 1000) * duration)} / ${fmt(duration)}`; });
+  seek.addEventListener('change', () => { dragging = false; widget?.seekTo((+seek.value / 1000) * duration); });
   let widget: SCWidget | null = null;
   let current = -1;
   let scApi: Promise<void> | null = null;
@@ -322,13 +347,24 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const attachWidget = (frame: HTMLIFrameElement) => {
     widget = null;
     setPlaying(false);
+    $<HTMLElement>('.dock-title').textContent = 'Loading…';
+    $<HTMLElement>('.dock-artist').textContent = '';
+    $<HTMLElement>('.dock-time').textContent = '0:00 / 0:00';
+    seek.value = '0';
+    duration = 0;
     loadScApi()
       .then(() => {
         const SC = (window as unknown as { SC?: { Widget: ((f: HTMLIFrameElement) => SCWidget) & { Events: Record<string, string> } } }).SC;
         if (!SC || !frame.isConnected) return;
         const w = SC.Widget(frame);
         widget = w;
-        w.bind(SC.Widget.Events.PLAY, () => setPlaying(true));
+        w.bind(SC.Widget.Events.READY, () => showSound(w));
+        w.bind(SC.Widget.Events.PLAY, () => { setPlaying(true); showSound(w); });
+        w.bind(SC.Widget.Events.PLAY_PROGRESS, ((e: { currentPosition: number }) => {
+          if (dragging || !duration) return;
+          seek.value = String(Math.round((e.currentPosition / duration) * 1000));
+          $<HTMLElement>('.dock-time').textContent = `${fmt(e.currentPosition)} / ${fmt(duration)}`;
+        }) as unknown as () => void);
         w.bind(SC.Widget.Events.PAUSE, () => setPlaying(false));
         // when the DJ's last track ends, carry on with the next DJ
         w.bind(SC.Widget.Events.FINISH, () => w.getCurrentSoundIndex((i) => w.getSounds((all) => { if (i >= all.length - 1) nextDj(1); })));
