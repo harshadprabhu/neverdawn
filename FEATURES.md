@@ -104,3 +104,13 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | TV link no longer hangs | opening the #tv link without a tap no longer waits forever for sound permission |
 | Cast button | opens the device picker only when a Cast device is reachable, else the how-to |
 | One show at a time | tapping Enter and then a DJ quickly no longer starts two shows |
+
+## Homepage and entrance (21 Dec 2026, late)
+| Feature | Status | Notes |
+|---|---|---|
+| 3D homepage: the Sun Gate half sunk below the horizon, a field of dancers and phone lights, searchlights, all on the beat | ✅ | three.js, loaded on the homepage; the 2D night sky stays as the fallback without WebGL |
+| Wordmark stands on the crowd's back row, measured from the 3D camera on every screen size | ✅ | |
+| Scrolling lifts the camera over the crowd; hovering a DJ re-lights the gate in their stage colours | ✅ | |
+| Enter: the page falls away and the camera flies through the gate | ✅ | skipped with reduced motion |
+| Doors (loading): the gate's sunrise arc fills from both ends of the horizon and names who plays first; it meets at the top only when the show is ready | ✅ | |
+| The gate opens as an iris onto the stage | ✅ | |

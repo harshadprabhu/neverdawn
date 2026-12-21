@@ -40,7 +40,7 @@ src/
     Particles.ts      haze, CO2 jets on drops, confetti
     Speakers.ts       original unbranded PA (line arrays, subs with moving cones, side fills)
     CameraRig.ts      free look around your spot, cinematic beat-cut shots, booth view
-  ui/  home.ts, experience.ts (HUD), heroCanvas.ts, prefs.ts
+  ui/  home.ts, heroScene.ts (3D Sun Gate homepage), heroCanvas.ts (2D fallback), experience.ts (HUD), prefs.ts
 ```
 
 ## Rules this build follows

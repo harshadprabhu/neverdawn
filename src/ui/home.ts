@@ -1,25 +1,27 @@
 import { startHeroCanvas } from './heroCanvas';
+import { startHeroScene, type HeroScene } from './heroScene';
 
 import { SPOTIFY_ARTISTS } from '../config/spotify';
 
 export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void }) {
   root.innerHTML = `
   <div class="home nd">
+    <div class="nd-sky" aria-hidden="true"><canvas class="nd-gl"></canvas></div>
     <section class="nd-hero">
-      <canvas class="hero-canvas" aria-hidden="true"></canvas>
       <header class="nd-top">
         <span class="nd-mark">Neverdawn</span>
         <nav><a href="#lineup">Lineup</a><a href="#views">Views</a></nav>
       </header>
       <div class="nd-copy">
-        <p class="nd-kicker">A festival in your browser</p>
         <h1 class="nd-word" aria-label="Neverdawn">NEVER<span>DAWN</span></h1>
-        <p class="nd-lede">The sun never comes up here. Pick a DJ, step into a crowd of thousands, and dance until you close the tab.</p>
-        <div class="nd-actions">
-          <button class="nd-enter" data-enter>Enter the festival</button>
-          <a class="nd-pick" href="#lineup">Or choose who plays first</a>
+        <div class="nd-below">
+          <p class="nd-lede">The sun never comes up here. Pick a DJ, step into a crowd of thousands, and dance until you close the tab.</p>
+          <div class="nd-actions">
+            <button class="nd-enter" data-enter>Enter the festival</button>
+            <a class="nd-pick" href="#lineup">Or choose who plays first</a>
+          </div>
+          <p class="nd-fine">A festival in your browser · free · no sign&#8209;up · phones, laptops and TVs · sound on</p>
         </div>
-        <p class="nd-fine">Free · no sign-up · works on phones, laptops and TVs · sound on</p>
       </div>
     </section>
 
@@ -54,7 +56,42 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     </footer>
   </div>`;
 
-  const stopCanvas = startHeroCanvas(root.querySelector('.hero-canvas') as HTMLCanvasElement);
+  // the 3D gate; the 2D night sky stands in where WebGL isn't available
+  const sky = root.querySelector<HTMLDivElement>('.nd-sky')!;
+  const gl = sky.querySelector<HTMLCanvasElement>('.nd-gl')!;
+  let scene: HeroScene | null = null;
+  let stop2d: (() => void) | null = null;
+  let gone = false;
+  const hero = root.querySelector<HTMLElement>('.nd-hero')!;
+  void startHeroScene(gl, (f) => hero.style.setProperty('--hz', f.toFixed(4))).then((s) => {
+    if (gone) return s?.dispose();
+    if (s) { scene = s; sky.classList.add('is-on'); return; }
+    gl.remove();
+    const c = document.createElement('canvas');
+    c.className = 'hero-canvas';
+    sky.append(c);
+    sky.classList.add('is-on');
+    stop2d = startHeroCanvas(c);
+  });
+  // the page darkens over the gate as you scroll down to the lineup, so the names stay readable
+  const onScroll = () => sky.style.setProperty('--scrim', String(Math.min(1, scrollY / innerHeight) * 0.5));
+  addEventListener('scroll', onScroll, { passive: true });
+  // hovering a DJ re-lights the gate in their stage colours
+  const rows = root.querySelector<HTMLOListElement>('.nd-rows')!;
+  const lightFor = (b: HTMLElement | null) => {
+    const a = b?.dataset.dj !== undefined ? SPOTIFY_ARTISTS[+b.dataset.dj!] : null;
+    scene?.setPalette(a ? (a.tribute ? ['#fff1d6', '#f5c26b', '#3fd0c9'] : a.look.palette) : null);
+  };
+  rows.addEventListener('pointerover', (e) => lightFor((e.target as HTMLElement).closest<HTMLElement>('[data-dj]')));
+  rows.addEventListener('pointerleave', () => lightFor(null));
+  rows.addEventListener('focusin', (e) => lightFor((e.target as HTMLElement).closest<HTMLElement>('[data-dj]')));
+  rows.addEventListener('focusout', () => lightFor(null));
+  // Enter: the page falls away and the camera flies through the gate
+  leave = () => {
+    root.querySelector('.nd')?.classList.add('is-leaving');
+    return scene ? scene.dive() : new Promise<void>((r) => window.setTimeout(r, 350));
+  };
+
   root.querySelectorAll<HTMLButtonElement>('[data-enter]').forEach((b) => {
     b.addEventListener('click', () => opts.onEnter(b.dataset.enter || undefined), { once: true });
   });
@@ -73,7 +110,17 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     }),
   );
   return () => {
-    stopCanvas();
+    gone = true;
+    leave = null;
+    removeEventListener('scroll', onScroll);
+    scene?.dispose();
+    stop2d?.();
     root.innerHTML = '';
   };
+}
+
+let leave: (() => Promise<void>) | null = null;
+/** Play the homepage's exit (the dive through the gate); resolves when it's done. */
+export function leaveHome(): Promise<void> {
+  return leave ? leave() : Promise.resolve();
 }
