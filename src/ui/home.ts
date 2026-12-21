@@ -73,7 +73,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
             </div>
           </article>`,
         ).join('')}
-        <aside class="lineup-note"><p>${PERFORMERS[0].name} is an original, fictional performer created for this festival. More original performers, each with their own look, moves and stage show, join the lineup in phase 2.</p></aside>
+        <aside class="lineup-note"><p>${PERFORMERS[0].name} is an original, fictional performer created for this festival. Inside, every DJ you pick brings their own original performer, with their own look, moves and stage colours.</p></aside>
       </div>
     </section>
 
@@ -87,8 +87,8 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     <section id="sound" class="band sound">
       <div>
         <h2>The music</h2>
-        <p>The set you hear, <b>Neon Horizon</b>, is original music generated live in your browser, so it's free to play anywhere. It builds, drops and breaks down like a real festival set, and the whole show reacts to what's actually playing.</p>
-        <p>Inside, you can also play your own audio file. It stays on your device and drives the same lights and crowd.</p><p>Or pick one of eleven top DJs to listen to on Spotify. Spotify's rules don't allow the lights to follow its songs, so the show runs on its own beat while Spotify plays.</p>
+        <p>Pick from eleven top DJs. Their music plays from their own SoundCloud in a slim player at the bottom, and each pick brings its own original performer and stage colours.</p>
+        <p>You can also play your own audio file. It stays on your device, and the lights and crowd follow its beat.</p>
       </div>
       <div>
         <h2>The sound</h2>
