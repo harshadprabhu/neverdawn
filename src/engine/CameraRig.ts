@@ -42,10 +42,12 @@ const SHOTS: Shot[] = [
   { beats: 8, fov: 62, pos: (t, o) => o.set(2.5 - 5 * t, 1.65, 3.5), look: (t, o) => o.set(0, 8 + 2 * t, -18) },
   // drone flyover: low over the crowd, rising toward the stage
   { beats: 16, fov: 62, pos: (t, o) => o.set(4 * Math.sin(t * 3), 5 + 9 * t, 90 - 70 * t), look: (t, o) => o.set(0, 10 + 6 * t, -30) },
-  // zoom out: starts tight on the DJ from the middle of the field, pulls out to the full stage
-  { beats: 16, fov: (t) => 9 + 51 * t * t, pos: (t, o) => o.set(1.5, 3.2 + 2 * t, 45 + 6 * t), look: (t, o) => o.set(0, STAGE.floorY + 1.5 + 18 * t * t, STAGE.djZ - 12 * t) },
+  // zoom out: starts tight on the DJ from just in front of the sound desk tower (FOH, z 36.5 to 43.5),
+  // pulls out to the full stage. Behind the tower its back wall fills the frame.
+  { beats: 16, fov: (t) => 9 + 51 * t * t, pos: (t, o) => o.set(1.5, 4.6 + 1.2 * t, 35.6 - 1.5 * t), look: (t, o) => o.set(0, STAGE.floorY + 1.5 + 18 * t * t, STAGE.djZ - 12 * t) },
   // zoom in: from the back of the field all the way in to the DJ
-  { beats: 16, fov: (t) => 58 - 48 * t * t, pos: (t, o) => o.set(-3, 9 - 4 * t, 110), look: (t, o) => o.set(0, 18 - (16.5 - STAGE.floorY) * t, -26 + (26 + STAGE.djZ) * t) },
+  // (off to the side, so the line to the DJ clears the sound desk tower)
+  { beats: 16, fov: (t) => 58 - 48 * t * t, pos: (t, o) => o.set(-14, 10 - 2 * t, 110), look: (t, o) => o.set(0, 18 - (16.5 - STAGE.floorY) * t, -26 + (26 + STAGE.djZ) * t) },
   // high side sweep past the towers
   { beats: 16, fov: 55, pos: (t, o) => o.set(75 - 35 * t, 26 - 6 * t, 25 + 20 * t), look: (t, o) => o.set(10 - 10 * t, 16, -24) },
   // drone: straight over the crowd, high, drifting toward the stage while looking down
