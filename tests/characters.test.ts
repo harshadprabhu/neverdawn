@@ -11,8 +11,8 @@ const { bakeVariant, CLIPS } = await import('../src/engine/characters.ts');
 
 async function load(file: string) {
   // strip textures (no image decoding in Node)
-  const { NodeIO } = await import('/home/user/tools/node_modules/@gltf-transform/core/dist/index.js' as any);
-  const { ALL_EXTENSIONS } = await import('/home/user/tools/node_modules/@gltf-transform/extensions/dist/index.js' as any);
+  const { NodeIO } = await import('@gltf-transform/core');
+  const { ALL_EXTENSIONS } = await import('@gltf-transform/extensions');
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const doc = await io.read(file);
   for (const t of doc.getRoot().listTextures()) t.dispose();
