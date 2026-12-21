@@ -48,6 +48,10 @@ const SHOTS: Shot[] = [
   { beats: 16, fov: (t) => 58 - 48 * t * t, pos: (t, o) => o.set(-3, 9 - 4 * t, 110), look: (t, o) => o.set(0, 18 - (16.5 - STAGE.floorY) * t, -26 + (26 + STAGE.djZ) * t) },
   // high side sweep past the towers
   { beats: 16, fov: 55, pos: (t, o) => o.set(75 - 35 * t, 26 - 6 * t, 25 + 20 * t), look: (t, o) => o.set(10 - 10 * t, 16, -24) },
+  // drone: straight over the crowd, high, drifting toward the stage while looking down
+  { beats: 16, fov: 58, pos: (t, o) => o.set(10 * Math.sin(t * 2), 95 - 15 * t, 110 - 55 * t), look: (t, o) => o.set(0, 0, 40 - 50 * t) },
+  // drone: a slow high orbit around the whole festival
+  { beats: 16, fov: 55, pos: (t, o) => { const a = -0.9 + 1.8 * t; return o.set(Math.sin(a) * 110, 70, 30 + Math.cos(a) * 110); }, look: (_t, o) => o.set(0, 10, -10) },
   // the DJ, medium shot from the barrier
   { beats: 8, fov: 30, pos: (t, o) => o.set(-1.5 + 3 * t, 3.2, -8.3), look: (_t, o) => o.copy(DJ) },
 ];

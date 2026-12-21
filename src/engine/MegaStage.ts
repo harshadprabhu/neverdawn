@@ -205,7 +205,11 @@ export class MegaStage {
           // glowing outline on face edges
           float ex = min(vUv.x, 1.0 - vUv.x), ey = min(vUv.y, 1.0 - vUv.y);
           float edge = smoothstep(0.02 + aa*0.3, 0.0, min(ex, ey));
-          vec3 col = base + lit * (stripCol * strip * sk + winCol) + uColC * edge * (0.35 + 0.9*uBass) + vec3(uFlash * 0.15 * lit);
+          // edges are strung with warm bulbs, like festival string lights, twinkling in a chase
+          float bulbs = smoothstep(0.5, 0.15, abs(fract((vW.x + vW.y + vW.z) * 1.4) - 0.5) * 2.0);
+          float tw = 0.6 + 0.4 * sin((vW.x + vW.y) * 0.8 - uTime * (2.0 + 3.0*uEnergy));
+          vec3 bulbCol = mix(vec3(1.0, 0.68, 0.32), uColC, 0.25 + 0.5*uDrop);
+          vec3 col = base + lit * (stripCol * strip * sk + winCol) + bulbCol * edge * mix(1.0, bulbs, smoothstep(30.0, 90.0, dist) < 0.5 ? 1.0 : 0.0) * tw * (0.6 + 0.9*uBass) + vec3(uFlash * 0.15 * lit);
           col = applyFog(col, dist * 0.75);
           gl_FragColor = vec4(col, 1.0);
         }`,

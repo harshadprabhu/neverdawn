@@ -47,3 +47,16 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Sign-in, profiles, private parties, multiplayer | 🔜 | phase 4 |
 | Casting, phone-as-remote | 🔜 | phase 5 |
 | Spotify: 10 top-artist picks in the Music panel | 🟡 | official Spotify embed player. Inside claude.ai the embed is blocked by the page rules, so it falls back to an Open in Spotify link; the in-page player needs the festival on its own website. While Spotify plays, the show runs on its own beat clock: Spotify's rules forbid analysing or syncing to its audio |
+
+## Round 3 (Neverdawn, 21 Dec 2026)
+| Feature | Status | Notes |
+|---|---|---|
+| Renamed to NEVERDAWN, hosted on GitHub Pages | ✅ | harshadprabhu.github.io/neverdawn; Spotify player works in-page there |
+| Festival-scale mainstage (Sun Gate ring, halo arcs, 8 facade towers, spires) | ✅ | about 150 m wide, 64 m tall; original design |
+| Festival-size speaker hangs on masts, subwoofer walls | ✅ | unbranded |
+| Live camera feed of the DJ/crowd on the side screens | ✅ | off on Low quality |
+| Beam fans (up, cross, V, sweep patterns) along the stage line and towers | ✅ | beams stay ≥35° above the horizon |
+| Laser sheets crossing into a lattice | ✅ | lowest edge over the crowd ≈7.6 m (tested) |
+| Giant original figure on the main screen | ✅ | faceless "Dawnkeeper" silhouette, not a real person |
+| Phone lights in the crowd, LED edge lines, string lights on towers, flags | ✅ | |
+| Cinematic: wide, zoom in/out, flyover, drone top-down and orbit shots | ✅ | |

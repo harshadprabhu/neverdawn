@@ -22,6 +22,7 @@ import { Speakers } from './Speakers';
 import { Stage } from './Stage';
 import { MegaStage } from './MegaStage';
 import { LiveFeed } from './LiveFeed';
+import { ShowFx } from './ShowFx';
 import { Pyro } from './Pyro';
 import { RealCrowd } from './RealCrowd';
 import { RealPerformer } from './RealPerformer';
@@ -76,6 +77,7 @@ export class FestivalEngine {
   private bloom: UnrealBloomPass | null = null;
   private stage!: Stage;
   private mega!: MegaStage;
+  private fx!: ShowFx;
   private feed: LiveFeed | null = null;
   private booth!: Booth;
   private performer!: Performer | RealPerformer;
@@ -153,11 +155,12 @@ export class FestivalEngine {
     this.booth = new Booth(this.show, this.performerCfg.ledText);
     this.buildCharacters();
     this.mega = new MegaStage(this.show, { flags: q.flags, towerLasers: q.towerLasers });
+    this.fx = new ShowFx(this.show, { fixtures: q.beamFans, sheets: q.laserSheets, phones: q.phones });
     this.pyro = new Pyro(this.show);
     this.lighting = new Lighting(this.show, q.beams, q.lasers);
     this.particles = new Particles(this.show, q.haze);
     this.speakers = new Speakers();
-    this.scene.add(this.stage.group, this.mega.group, this.booth.group, this.lighting.group, this.particles.group, this.speakers.group, this.pyro.group);
+    this.scene.add(this.stage.group, this.mega.group, this.fx.group, this.booth.group, this.lighting.group, this.particles.group, this.speakers.group, this.pyro.group);
     if (q.imag > 0) {
       this.feed = new LiveFeed(q.imag, this.stage.videoScreens);
       this.stage.videoOn = true;
@@ -236,6 +239,7 @@ export class FestivalEngine {
     // point sprites are sized in pixels: keep them consistent across screen sizes
     this.particles?.setScale((h * pr) / 900);
     this.pyro?.setScale((h * pr) / 900);
+    this.fx?.setScale((h * pr) / 900);
   }
 
   get quality() {
@@ -291,6 +295,7 @@ export class FestivalEngine {
     this.show.update(dt, f, this.time);
     this.stage.update(dt, f);
     this.mega.update(dt, f, this.time);
+    this.fx.update(dt, f, this.time, this.show.reduceFlashing);
     this.booth.update(dt, f, this.show.u.uColA.value, this.show.u.uColC.value);
     this.performer.update(dt, f, this.time);
     this.lighting.update(dt, f, this.time);
@@ -336,7 +341,7 @@ export class FestivalEngine {
   private disposeScene() {
     this.feed?.dispose();
     this.feed = null;
-    for (const part of [this.stage, this.mega, this.booth, this.performer, this.crowd, this.lighting, this.particles, this.speakers, this.pyro]) {
+    for (const part of [this.stage, this.mega, this.fx, this.booth, this.performer, this.crowd, this.lighting, this.particles, this.speakers, this.pyro]) {
       if (!part) continue;
       this.scene.remove(part.group);
       part.dispose();
