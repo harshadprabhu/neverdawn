@@ -1,93 +1,114 @@
 /**
- * Lightweight 2D homepage background: stage glow, sweeping beams, drifting haze and a crowd
- * silhouette bouncing at 126 BPM. Kept 2D so the homepage loads instantly on any phone;
- * the real 3D scene loads only after "Enter".
+ * Homepage background: the last hour of a night that never ends. An indigo sky with stars,
+ * a horizon that glows amber and rose as if the sun were about to rise (it never does),
+ * searchlights sweeping up from the stage below the horizon, and a crowd's raised hands
+ * in silhouette, all pulsing at 124 BPM. 2D canvas, so the page opens instantly on phones;
+ * the 3D festival loads only after Enter.
  */
 export function startHeroCanvas(c: HTMLCanvasElement) {
   const g = c.getContext('2d')!;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let raf = 0;
   let w = 0, h = 0, dpr = 1;
-  const people = Array.from({ length: 70 }, (_, i) => ({ x: (i + Math.random() * 0.8) / 70, s: 0.75 + Math.random() * 0.5, ph: Math.random() * 0.25, arms: Math.random() }));
-  const motes = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), r: 0.5 + Math.random() * 2, v: 0.002 + Math.random() * 0.006 }));
+  const stars = Array.from({ length: 160 }, () => ({ x: Math.random(), y: Math.random() * 0.62, r: 0.4 + Math.random() * 1.1, tw: Math.random() * 6.28 }));
+  const people = Array.from({ length: 90 }, (_, i) => ({ x: (i + Math.random() * 0.7) / 90, s: 0.7 + Math.random() * 0.6, ph: Math.random(), up: Math.random() }));
+  const beams = Array.from({ length: 9 }, (_, i) => ({ x: 0.18 + (i / 8) * 0.64, sp: 0.15 + Math.random() * 0.25, off: Math.random() * 6.28, col: i % 3 }));
+  const COLS = ['255,179,92', '255,93,143', '236,233,255'];
   const resize = () => {
     dpr = Math.min(devicePixelRatio || 1, 2);
     w = c.clientWidth;
     h = c.clientHeight;
-    c.width = w * dpr;
-    c.height = h * dpr;
+    c.width = Math.round(w * dpr);
+    c.height = Math.round(h * dpr);
   };
   resize();
   const ro = new ResizeObserver(resize);
   ro.observe(c);
-  const beatLen = 60 / 126;
-  const cols = ['79,125,255', '154,77,255', '255,63,191', '56,232,255'];
+  const beatLen = 60 / 124;
+
   const draw = (now: number) => {
-    const t = now / 1000;
+    const t = reduce ? 0 : now / 1000;
     const beat = (t / beatLen) % 1;
-    const pulse = Math.pow(1 - beat, 3);
+    const kick = reduce ? 0.3 : Math.pow(1 - beat, 4);
+    const hy = h * 0.74; // the horizon
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.globalCompositeOperation = 'source-over';
-    g.fillStyle = '#05050a';
-    g.fillRect(0, 0, w, h);
-    const sx = w / 2, sy = h * 0.62;
-    const glow = g.createRadialGradient(sx, sy, 0, sx, sy, Math.max(w, h) * 0.7);
-    glow.addColorStop(0, `rgba(123,44,255,${0.35 + 0.15 * pulse})`);
-    glow.addColorStop(0.35, 'rgba(31,107,255,0.12)');
-    glow.addColorStop(1, 'rgba(5,5,10,0)');
-    g.fillStyle = glow;
-    g.fillRect(0, 0, w, h);
+
+    // sky: ink overhead, ultramarine lower down, a warm bruise just above the horizon
+    const sky = g.createLinearGradient(0, 0, 0, hy);
+    sky.addColorStop(0, '#07061a');
+    sky.addColorStop(0.55, '#16154a');
+    sky.addColorStop(0.86, '#3a1b4f');
+    sky.addColorStop(1, '#7a2c55');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, hy + 1);
+
+    // stars, twinkling slowly
+    for (const s of stars) {
+      const a = 0.35 + 0.35 * Math.sin(t * 0.8 + s.tw);
+      g.fillStyle = `rgba(236,233,255,${a * (1 - s.y)})`;
+      g.fillRect(s.x * w, s.y * h, s.r, s.r);
+    }
+
+    // the dawn that never comes: a glow from below the horizon that breathes with the kick
     g.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 10; i++) {
-      const base = sx + (i - 4.5) * (w * 0.06);
-      const a = Math.sin(t * 0.6 + i * 0.7) * 0.6 - Math.PI / 2;
-      const len = h * 1.2, spread = 0.06;
-      const grd = g.createLinearGradient(base, sy, base + Math.cos(a) * len, sy + Math.sin(a) * len);
-      grd.addColorStop(0, `rgba(${cols[i % 4]},${0.28 + 0.25 * pulse})`);
-      grd.addColorStop(1, `rgba(${cols[i % 4]},0)`);
+    const sun = g.createRadialGradient(w * 0.5, hy + h * 0.08, 0, w * 0.5, hy + h * 0.08, Math.max(w, h) * 0.75);
+    sun.addColorStop(0, `rgba(255,179,92,${0.55 + 0.2 * kick})`);
+    sun.addColorStop(0.18, `rgba(255,93,143,${0.28 + 0.12 * kick})`);
+    sun.addColorStop(0.5, 'rgba(90,40,140,0.12)');
+    sun.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = sun;
+    g.fillRect(0, 0, w, h);
+
+    // searchlights rising from the stage behind the horizon
+    for (const b of beams) {
+      const ang = Math.sin(t * b.sp + b.off) * 0.55;
+      const len = h * 1.1;
+      const x0 = b.x * w, y0 = hy + 8;
+      const x1 = x0 + Math.sin(ang) * len, y1 = y0 - Math.cos(ang) * len;
+      const spread = 26 + 10 * kick;
+      const grd = g.createLinearGradient(x0, y0, x1, y1);
+      grd.addColorStop(0, `rgba(${COLS[b.col]},${0.22 + 0.25 * kick})`);
+      grd.addColorStop(1, `rgba(${COLS[b.col]},0)`);
       g.fillStyle = grd;
       g.beginPath();
-      g.moveTo(base, sy);
-      g.lineTo(base + Math.cos(a - spread) * len, sy + Math.sin(a - spread) * len);
-      g.lineTo(base + Math.cos(a + spread) * len, sy + Math.sin(a + spread) * len);
-      g.closePath();
+      g.moveTo(x0 - 2, y0);
+      g.lineTo(x1 - spread * 2, y1);
+      g.lineTo(x1 + spread * 2, y1);
+      g.lineTo(x0 + 2, y0);
       g.fill();
     }
-    for (const m of motes) {
-      if (!reduce) m.y -= m.v * 0.016;
-      if (m.y < 0) m.y = 1;
-      g.fillStyle = `rgba(190,170,255,${0.15 + 0.2 * pulse})`;
-      g.beginPath();
-      g.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2);
-      g.fill();
-    }
+
+    // a thin bright horizon line
     g.globalCompositeOperation = 'source-over';
-    g.fillStyle = '#020204';
-    g.strokeStyle = '#020204';
-    g.lineCap = 'round';
+    const line = g.createLinearGradient(0, 0, w, 0);
+    line.addColorStop(0, 'rgba(255,93,143,0)');
+    line.addColorStop(0.5, `rgba(255,210,150,${0.75 + 0.25 * kick})`);
+    line.addColorStop(1, 'rgba(255,93,143,0)');
+    g.fillStyle = line;
+    g.fillRect(0, hy, w, 1.5);
+
+    // ground and the crowd's raised hands, bouncing on the beat
+    g.fillStyle = '#050412';
+    g.fillRect(0, hy + 1.5, w, h - hy);
+    g.beginPath();
     for (const p of people) {
-      const b = Math.pow(Math.max(0, Math.cos(((t / beatLen + p.ph) % 1) * Math.PI * 2)), 2);
-      const scale = (h / 900) * 70 * p.s;
-      const x = p.x * w;
-      const y = h - (reduce ? 0 : b * 6 * p.s);
-      g.beginPath();
-      g.ellipse(x, y - scale * 1.55, scale * 0.16, scale * 0.19, 0, 0, Math.PI * 2);
-      g.fill();
-      g.beginPath();
-      if (g.roundRect) g.roundRect(x - scale * 0.28, y - scale * 1.35, scale * 0.56, scale * 1.4, scale * 0.18);
-      else g.rect(x - scale * 0.28, y - scale * 1.35, scale * 0.56, scale * 1.4);
-      g.fill();
-      if (p.arms > 0.45) {
-        g.lineWidth = scale * 0.13;
-        const raise = p.arms > 0.75 ? 1 : 0.6 + 0.4 * b;
-        g.beginPath();
-        g.moveTo(x - scale * 0.22, y - scale * 1.25);
-        g.lineTo(x - scale * 0.38, y - scale * (1.25 + 0.8 * raise));
-        g.moveTo(x + scale * 0.22, y - scale * 1.25);
-        g.lineTo(x + scale * (p.arms > 0.6 ? 0.38 : 0.3), y - scale * (p.arms > 0.6 ? 1.25 + 0.8 * raise : 0.7));
-        g.stroke();
+      const bounce = reduce ? 0 : Math.max(0, Math.sin((t / beatLen + p.ph) * Math.PI)) * 6 * p.s;
+      const x = p.x * w, base = h - 2, head = h - (38 + 30 * p.s) - bounce;
+      g.moveTo(x - 9 * p.s, base);
+      g.quadraticCurveTo(x - 10 * p.s, head + 18 * p.s, x, head + 9 * p.s);
+      g.quadraticCurveTo(x + 10 * p.s, head + 18 * p.s, x + 9 * p.s, base);
+      g.moveTo(x + 5 * p.s, head);
+      g.arc(x, head, 5 * p.s, 0, Math.PI * 2);
+      if (p.up > 0.55) {
+        const lift = 18 + 8 * kick * p.s;
+        g.moveTo(x + 4 * p.s, head + 12 * p.s);
+        g.lineTo(x + 9 * p.s, head - lift);
+        g.lineTo(x + 12 * p.s, head - lift + 2);
+        g.lineTo(x + 7 * p.s, head + 14 * p.s);
       }
     }
+    g.fill();
     if (!reduce) raf = requestAnimationFrame(draw);
   };
   raf = requestAnimationFrame(draw);

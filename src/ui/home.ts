@@ -1,92 +1,54 @@
-import { PERFORMERS, type PerformerConfig } from '../config/performers';
 import { startHeroCanvas } from './heroCanvas';
 
-/** Illustrated portrait of the original performer (an illustration, not a real person). */
-function portrait(p: PerformerConfig) {
-  const w = p.wardrobe;
-  return `
-  <svg viewBox="0 0 320 240" class="portrait" role="img" aria-label="Illustration of ${p.name}">
-    <defs>
-      <radialGradient id="pg-${p.id}" cx="50%" cy="30%" r="80%">
-        <stop offset="0" stop-color="${p.palette.primary}" stop-opacity="0.9"/>
-        <stop offset="0.6" stop-color="${p.palette.secondary}" stop-opacity="0.25"/>
-        <stop offset="1" stop-color="#05050a"/>
-      </radialGradient>
-      <linearGradient id="bm-${p.id}" x1="0" y1="1" x2="0" y2="0">
-        <stop offset="0" stop-color="${p.palette.accent}" stop-opacity="0.7"/>
-        <stop offset="1" stop-color="${p.palette.accent}" stop-opacity="0"/>
-      </linearGradient>
-    </defs>
-    <rect width="320" height="240" fill="url(#pg-${p.id})"/>
-    <polygon points="60,240 20,0 50,0" fill="url(#bm-${p.id})" opacity="0.5"/>
-    <polygon points="260,240 300,0 270,0" fill="url(#bm-${p.id})" opacity="0.5"/>
-    <path d="M62 240 C 70 172, 116 158, 160 156 C 204 158, 250 172, 258 240 Z" fill="${w.jacket}"/>
-    <path d="M124 166 Q160 214 196 166" stroke="${w.jacketTrim}" stroke-width="4" fill="none"/>
-    <rect x="146" y="128" width="28" height="34" rx="10" fill="${w.skin}"/>
-    <path d="M114 150 C 122 176, 198 176, 206 150" stroke="#0b0b0e" stroke-width="9" fill="none"/>
-    <circle cx="114" cy="146" r="14" fill="#0b0b0e"/>
-    <circle cx="206" cy="146" r="14" fill="#0b0b0e"/>
-    <circle cx="160" cy="80" r="52" fill="${w.hair}"/>
-    <ellipse cx="160" cy="102" rx="33" ry="40" fill="${w.skin}"/>
-    <path d="M128 84 C 140 62, 182 62, 192 84 C 178 74, 142 74, 128 84 Z" fill="${w.hair}"/>
-    <ellipse cx="147" cy="102" rx="4" ry="3" fill="#120c08"/>
-    <ellipse cx="173" cy="102" rx="4" ry="3" fill="#120c08"/>
-    <path d="M150 124 Q160 130 170 124" stroke="#3a2016" stroke-width="2.5" fill="none"/>
-  </svg>`;
-}
-
-const MODES = [
-  { name: 'Concert', status: 'Live now', live: true, text: 'Stand in the crowd in front of the main stage. Lights, lasers, LED walls and dancers all move with the music.' },
-  { name: 'DJ booth', status: 'Booth view live', live: true, text: 'Watch from just behind the decks. The full DJ mode, with closer equipment interaction, comes in phase 2.' },
-  { name: 'Music', status: 'Phase 2', live: false, text: 'Abstract 3D visualisers without the club around you, with themes you can switch mid-track.' },
-];
-
-import { lineupCards } from './lineup';
+import { SPOTIFY_ARTISTS } from '../config/spotify';
 
 export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void }) {
   root.innerHTML = `
-  <div class="home">
-    <section class="hero">
+  <div class="home nd">
+    <section class="nd-hero">
       <canvas class="hero-canvas" aria-hidden="true"></canvas>
-      <header class="topbar">
-        <div class="logo">NEVERDAWN<span>virtual festival</span></div>
-        <nav><a href="#lineup">Lineup</a><a href="#modes">Experiences</a><a href="#sound">Sound</a></nav>
+      <header class="nd-top">
+        <span class="nd-mark">Neverdawn</span>
+        <nav><a href="#lineup">Lineup</a><a href="#views">Views</a></nav>
       </header>
-      <div class="hero-copy">
-        <h1>Feel the music.<br>Live the moment.</h1>
-        <p>A free festival in your browser. No app and no sign-up: step into a crowd of thousands.</p>
-        <button class="cta" data-enter>Enter the experience</button>
-        <small>Sound on, headphones for the best experience. Works on phones, laptops and TV browsers.</small>
+      <div class="nd-copy">
+        <p class="nd-kicker">A festival in your browser</p>
+        <h1 class="nd-word" aria-label="Neverdawn">NEVER<span>DAWN</span></h1>
+        <p class="nd-lede">The sun never comes up here. Pick a DJ, step into a crowd of thousands, and dance until you close the tab.</p>
+        <div class="nd-actions">
+          <button class="nd-enter" data-enter>Enter the festival</button>
+          <a class="nd-pick" href="#lineup">Or choose who plays first</a>
+        </div>
+        <p class="nd-fine">Free · no sign-up · works on phones, laptops and TVs · sound on</p>
       </div>
     </section>
 
-
-    <section id="modes" class="band">
-      <h2>Three ways in</h2>
-      <div class="modes">
-        ${MODES.map((m) => `<div class="mode ${m.live ? 'live' : ''}"><span class="chip">${m.status}</span><h3>${m.name}</h3><p>${m.text}</p></div>`).join('')}
-      </div>
+    <section id="lineup" class="nd-lineup" aria-label="Tonight's lineup">
+      <header class="nd-head">
+        <h2>Tonight</h2>
+        <p>Tap a name to start the show with their set. Music plays from each DJ's own SoundCloud.</p>
+      </header>
+      <ol class="nd-rows">${SPOTIFY_ARTISTS.map((a, i) => `
+        <li><button class="nd-row${a.tribute ? ' is-tribute' : ''}" data-dj="${i}" style="--c1:${a.look.palette[0]};--c2:${a.look.palette[1]};--c3:${a.look.palette[2]}">
+          <span class="nd-name">${a.name}</span>
+          <span class="nd-meta"><span class="nd-genre">${a.genre}</span><span class="nd-bpm">${a.bpm} BPM</span>${a.tribute ? '<span class="nd-trib">Tribute · Tim Bergling, 1989–2018</span>' : `<span class="nd-set">${a.set}</span>`}</span>
+          <span class="nd-go" aria-hidden="true">Play</span>
+        </button></li>`).join('')}
+      </ol>
     </section>
 
-    <section class="band home-lineup" aria-label="Tonight's lineup">
-      <h2>Tonight's lineup</h2>
-      <p class="muted">Tap a DJ to start the show with their set.</p>
-      <div class="lineup">${lineupCards('button')}</div>
+    <section id="views" class="nd-views">
+      <h2>Where you stand</h2>
+      <dl>
+        <div><dt>In the crowd</dt><dd>Your spot is twenty metres from the barrier, with forty kinds of people dancing around you.</dd></div>
+        <div><dt>Behind the decks</dt><dd>The booth view puts you over the DJ's shoulder, looking out at the field.</dd></div>
+        <div><dt>Eagle view</dt><dd>Rise over the whole festival: stage, speakers, sound desk, bars and the Ferris wheel.</dd></div>
+        <div><dt>Cinematic</dt><dd>A camera crew cuts between wide shots, fly-overs and close-ups on the drop.</dd></div>
+      </dl>
     </section>
 
-    <section id="sound" class="band sound">
-      <div>
-        <h2>The music</h2>
-        <p>Pick from eleven top DJs. Their music plays from their own SoundCloud in a slim player at the bottom, and each pick brings its own original performer and stage colours.</p>
-      </div>
-      <div>
-        <h2>The sound</h2>
-        <p>Six listening presets (Festival, Club, Deep Bass, Crystal Clear, Cinematic, Original) really change the EQ, compression, stereo width and ambience. This is standard stereo through your device, not Dolby Atmos or a certified surround format.</p>
-      </div>
-    </section>
-
-    <footer class="foot">
-      <span>NEVERDAWN · free preview</span>
+    <footer class="foot nd-foot">
+      <span>Neverdawn · free</span>
       <span>Music from each DJ's own SoundCloud · original 3D performers · unbranded sound system</span>
       <span class="credits">Crowd people: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>) · Performers: ara3d and MakeHuman (CC0) · Engine: three.js</span>
     </footer>
@@ -96,15 +58,15 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
   root.querySelectorAll<HTMLButtonElement>('[data-enter]').forEach((b) => {
     b.addEventListener('click', () => opts.onEnter(b.dataset.enter || undefined), { once: true });
   });
-  root.querySelectorAll<HTMLButtonElement>('.home-lineup .lineup-card').forEach((b) => {
+  root.querySelectorAll<HTMLButtonElement>('[data-dj]').forEach((b) => {
     b.addEventListener('click', () => {
-      sessionStorage.setItem('neverdawn-dj', b.dataset.artist!);
+      sessionStorage.setItem('neverdawn-dj', b.dataset.dj!);
       opts.onEnter();
     }, { once: true });
     b.addEventListener('pointerenter', opts.onPreload, { once: true });
     b.addEventListener('focus', opts.onPreload, { once: true });
   });
-  root.querySelectorAll<HTMLAnchorElement>('.topbar a').forEach((a) =>
+  root.querySelectorAll<HTMLAnchorElement>('.nd-top a, .nd-pick').forEach((a) =>
     a.addEventListener('click', (e) => {
       e.preventDefault();
       root.querySelector(a.getAttribute('href')!)?.scrollIntoView({ behavior: 'smooth' });
