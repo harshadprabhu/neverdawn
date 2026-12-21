@@ -128,3 +128,7 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 
 ## Visits and here-now counters (homepage)
 - Under the Enter button: "N here now" with a live dot, and "N visits so far". No server of our own: the free Abacus counting service (abacus.jasoncameron.dev), no account or key. A visit is counted once per browser session; each open tab pings a per-minute counter once a minute, and here now is the larger of the last complete minute and this one. The dev server counts under its own name (`neverdawn-dev`), the live site under `neverdawn-live`. If the service is unreachable the line stays hidden. Code: `src/ui/counters.ts`.
+
+## Hosting (21 Dec 2026)
+- Live at **neverdawn.live** on Cloudflare Pages (project `neverdawn`, also neverdawn.pages.dev). Cloudflare builds from this repo's `main` branch on every push (`npm run build`, output `dist`, Node 22 from `.nvmrc`), so the repo can be private.
+- GitHub Pages and its deploy workflow are retired.
