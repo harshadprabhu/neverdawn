@@ -9,7 +9,7 @@ import { detectQuality, type QualityLevel } from '../config/quality';
 import type { CameraMode } from '../engine/CameraRig';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { loadPrefs, savePrefs } from './prefs';
-import { isPhone } from './device';
+import { isPhone, isTablet } from './device';
 import { SPOTIFY_ARTISTS, soundcloudEmbedUrl, type SpotifyArtist } from '../config/spotify';
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
@@ -63,6 +63,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     <div class="rotate-tip glass" hidden>${ICON.rotate}<span>Turn your phone sideways for the full view</span><button aria-label="Close tip">✕</button></div>
     <div class="hint glass">${isPhone() ? '<b>Swipe</b> to look around, <b>pinch</b> to zoom.' : '<b>Look around:</b> drag, or swipe with one finger. <b>Zoom:</b> scroll or pinch. Zoom out to rise above the crowd.'}</div>
     <div class="toast glass" hidden></div>
+    <button class="tap-start" hidden><span class="tap-ring"></span><b>Tap to start the show</b><small>Your browser waits for a tap before it plays sound</small></button>
     <div class="panel glass" role="dialog" aria-label="Settings" hidden>
       <h4>Sound</h4>
       <div class="presets">${PRESETS.map((p) => `<button data-preset="${p.id}"><b>${p.label}</b><span>${p.blurb}</span></button>`).join('')}</div>
@@ -362,7 +363,34 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       el.onerror = () => rej(new Error('SoundCloud controls could not load'));
       document.head.append(el);
     }));
-  const setPlaying = (on: boolean) => dock.classList.toggle('playing', on);
+  let isPlaying = false;
+  let userPaused = false;
+  const setPlaying = (on: boolean) => {
+    isPlaying = on;
+    dock.classList.toggle('playing', on);
+    if (on) { tapStart.hidden = true; dock.classList.remove('nudge'); }
+  };
+  // Browsers only start sound after a tap. If the player hasn't started by itself, ask for
+  // one tap and start it inside that tap; if the phone still holds it back, point to the
+  // play button in SoundCloud's own strip, which always works.
+  const tapStart = $<HTMLButtonElement>('.tap-start');
+  const startFromTap = () => {
+    tapStart.hidden = true;
+    if (!widget || isPlaying) return;
+    widget.play();
+    window.setTimeout(() => {
+      if (isPlaying || userPaused) return;
+      dock.classList.add('nudge');
+      showToast('Tap the play button in the SoundCloud strip at the bottom to start the sound.', 7000);
+    }, 2000);
+  };
+  tapStart.addEventListener('click', (e) => { e.stopPropagation(); startFromTap(); });
+  let firstTap = true;
+  exp.addEventListener('pointerdown', () => {
+    if (!firstTap) return;
+    firstTap = false;
+    if (widget && !isPlaying && !userPaused) widget.play();
+  }, { capture: true });
   const attachWidget = (frame: HTMLIFrameElement) => {
     widget = null;
     setPlaying(false);
@@ -377,7 +405,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         if (!SC || !frame.isConnected) return;
         const w = SC.Widget(frame);
         widget = w;
-        w.bind(SC.Widget.Events.READY, () => showSound(w));
+        w.bind(SC.Widget.Events.READY, () => {
+          showSound(w);
+          window.setTimeout(() => { if (!isPlaying && !userPaused && widget === w) tapStart.hidden = false; }, 1500);
+        });
         w.bind(SC.Widget.Events.PLAY, () => { setPlaying(true); showSound(w); w.getPosition((ms) => engine.autopilot.setPlayback(true, ms / 1000)); });
         w.bind(SC.Widget.Events.PLAY_PROGRESS, ((e: { currentPosition: number }) => {
           engine.autopilot.setPlayback(true, e.currentPosition / 1000);
@@ -404,7 +435,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       if (act === 'shuffle') return randomDj();
       if (!widget) return act === 'next' ? nextDj(1) : act === 'prev' ? nextDj(-1) : undefined;
       const w = widget;
-      if (act === 'play') w.toggle();
+      if (act === 'play') { if (isPlaying) userPaused = true; else userPaused = false; w.toggle(); }
       // within the DJ's tracks; past either end, move on to the next or previous DJ
       else w.getCurrentSoundIndex((i) =>
         w.getSounds((all) => {
@@ -476,7 +507,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const layout = () => {
     const phone = isPhone();
     exp.classList.toggle('phone', phone);
-    exp.classList.toggle('landscape', phone && window.innerWidth > window.innerHeight);
+    exp.classList.toggle('tablet', isTablet());
+    exp.classList.toggle('landscape', window.innerWidth > window.innerHeight);
     if (!phone) sheet.hidden = true;
     if (phone && window.innerWidth > window.innerHeight) rotateTip.hidden = true;
   };

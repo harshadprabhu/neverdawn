@@ -216,3 +216,27 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .experience.phone.landscape .dock-frame iframe { height: 20px; }
 .experience.phone.landscape .panel, .experience.phone.landscape .phone-sheet { left: auto; width: min(380px, 60%); max-height: 100%; border-radius: 20px 0 0 0; }
 .experience.phone.landscape .hint { top: auto; bottom: 80px; }
+
+/* ---------- tap to start (browsers hold sound until a tap) ---------- */
+.tap-start { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 28; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 26px; border-radius: 22px; border: 1px solid rgba(255,255,255,0.18); background: rgba(14,8,22,0.66); backdrop-filter: blur(12px); color: #fff; cursor: pointer; max-width: calc(100% - 40px); }
+.tap-start[hidden] { display: none; }
+.tap-start b { font: 700 18px var(--display); letter-spacing: 0.03em; }
+.tap-start small { font-size: 12px; color: var(--muted); }
+.tap-ring { width: 54px; height: 54px; border-radius: 50%; background: linear-gradient(135deg, var(--blue), var(--pink)); box-shadow: 0 0 0 0 rgba(255,47,179,0.6); animation: tap-pulse 1.6s infinite; position: relative; }
+.tap-ring::after { content: ''; position: absolute; left: 21px; top: 16px; border-left: 16px solid #fff; border-top: 11px solid transparent; border-bottom: 11px solid transparent; }
+@keyframes tap-pulse { 70% { box-shadow: 0 0 0 18px rgba(255,47,179,0); } 100% { box-shadow: 0 0 0 0 rgba(255,47,179,0); } }
+.spotify-dock.nudge .dock-frame { opacity: 1; outline: 2px solid var(--pink); outline-offset: 2px; border-radius: 4px; animation: pulse 1.2s infinite; }
+
+/* ---------- tablet layout: same controls, sized for a touch screen ---------- */
+.experience.tablet .now { max-width: min(340px, 46vw); padding: 8px 12px; }
+.experience.tablet .now-meta { display: none; }
+.experience.tablet .hud-top { flex-direction: row; }
+.experience.tablet .top-actions { flex-wrap: nowrap; }
+.experience.tablet .seg button { padding: 8px 11px; font-size: 13px; }
+.experience.tablet .icon { width: 46px; height: 46px; }
+.experience.tablet .panel { width: min(400px, calc(100% - 24px)); max-height: calc(100% - 170px); }
+.experience.tablet .spotify-dock { max-width: 600px; }
+.experience.tablet .dock-ctl button { width: 40px; height: 40px; }
+.experience.tablet .dock-ctl .mc-play { width: 46px; height: 46px; }
+.experience.tablet:not(.landscape) .top-actions { flex-wrap: wrap; max-width: 52vw; }
+.experience.tablet:not(.landscape) .now { max-width: 50vw; }

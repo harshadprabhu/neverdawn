@@ -74,6 +74,9 @@ export class RealPerformer {
 
   private readonly cfg: PerformerConfig;
 
+  /** set by the engine from the GPU, so textures stay sharp at glancing angles */
+  static anisotropy = 4;
+
   constructor(gltf: GLTF, cfg: PerformerConfig, private readonly booth: Booth, look?: ActLook | null) {
     this.cfg = look ? { ...cfg, gestures: { ...cfg.gestures, hype: look.hype, scratch: look.scratch } } : cfg;
     // each performer is its own copy, so outfits can be recoloured without touching the shared model
@@ -84,8 +87,9 @@ export class RealPerformer {
       const m = o as THREE.Mesh;
       if (m.isMesh) {
         m.frustumCulled = false;
-        const mat = (m.material as THREE.MeshStandardMaterial).clone();
+        let mat = (m.material as THREE.MeshStandardMaterial).clone();
         mat.envMapIntensity = 0.8;
+        mat = hdMaterial(mat);
         if (look) {
           const n = mat.name.toLowerCase();
           if (look.tee && (n.includes('tee'))) mat.color.set(look.tee);
@@ -314,4 +318,49 @@ export class RealPerformer {
     this.mixer.stopAllAction();
     this.disposables.forEach((d) => d.dispose());
   }
+}
+
+/**
+ * Lift the exported materials toward a filmed look: soft-sheen skin instead of matte plastic,
+ * glossy eyes, anti-aliased hair cards and sharper textures.
+ */
+function hdMaterial(src: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const n = src.name.toLowerCase();
+  const sharpen = (m: THREE.MeshStandardMaterial) => {
+    for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) { t.anisotropy = RealPerformer.anisotropy; t.needsUpdate = true; }
+  };
+  if (n === 'skin' || n.startsWith('skin')) {
+    const p = new THREE.MeshPhysicalMaterial();
+    THREE.MeshStandardMaterial.prototype.copy.call(p, src);
+    p.name = src.name;
+    p.roughness = n === 'skin' ? 0.52 : 0.6;
+    p.sheen = 0.35;
+    p.sheenRoughness = 0.55;
+    p.sheenColor = new THREE.Color('#ffb59a');
+    p.specularIntensity = 0.45;
+    p.envMapIntensity = 0.7;
+    src.dispose();
+    sharpen(p);
+    return p;
+  }
+  if (n.includes('eye') && !n.includes('brow') && !n.includes('lash')) {
+    const p = new THREE.MeshPhysicalMaterial();
+    THREE.MeshStandardMaterial.prototype.copy.call(p, src);
+    p.name = src.name;
+    p.roughness = 0.08;
+    p.clearcoat = 1;
+    p.clearcoatRoughness = 0.04;
+    src.dispose();
+    sharpen(p);
+    return p;
+  }
+  if (n.includes('hair') || n.includes('brow') || n.includes('lash')) {
+    src.alphaTest = 0.4;
+    src.transparent = false;
+    src.side = THREE.DoubleSide;
+    src.alphaToCoverage = true;
+    src.roughness = 0.55;
+  }
+  sharpen(src);
+  return src;
 }
