@@ -89,7 +89,7 @@ export class FestivalEngine {
   private crowd!: Crowd | RealCrowd;
   private pyro!: Pyro;
   private assets: { dj: GLTF; crowd: GLTF[] } | null = null;
-  private readonly autopilot = new AutoPilot();
+  readonly autopilot = new AutoPilot();
   /** 'audio' = analyse what's playing; 'autopilot' = generic clock (used while Spotify plays) */
   featureSource: 'audio' | 'autopilot' = 'audio';
   /** true once the realistic characters are on stage */

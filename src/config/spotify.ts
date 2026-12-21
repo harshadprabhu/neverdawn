@@ -36,31 +36,35 @@ export interface SpotifyArtist {
   videos: string[];
   /** the artist's own SoundCloud profile, or one of their full sets uploaded there */
   soundcloud: string;
+  /** usual tempo for this DJ's style; the light show uses it when SoundCloud lists no tempo */
+  bpm: number;
+  /** known drop times (seconds) for particular SoundCloud tracks, by track id */
+  drops?: Record<string, number[]>;
 }
 
 export const SPOTIFY_ARTISTS: SpotifyArtist[] = [
   { name: 'Martin Garrix', genre: 'Big room / progressive house', id: '60d24wfXkVzDSfLS6hyCjZ',
-    look: { body: 'models/acts/garrix.json', accessory: 'none', accent: '#38e8ff', palette: ['#1f6bff', '#38e8ff', '#ffffff'], hype: 0.7, scratch: 0.3 }, videos: ['sqxFW3RXGdo', '67auoS0oMzU', 'G00dmXhboaw', 'Sf9NZF5qBak', 'ZBB5gESCsZI'], soundcloud: 'https://soundcloud.com/martingarrix' },
+    look: { body: 'models/acts/garrix.json', accessory: 'none', accent: '#38e8ff', palette: ['#1f6bff', '#38e8ff', '#ffffff'], hype: 0.7, scratch: 0.3 }, videos: ['sqxFW3RXGdo', '67auoS0oMzU', 'G00dmXhboaw', 'Sf9NZF5qBak', 'ZBB5gESCsZI'], soundcloud: 'https://soundcloud.com/martingarrix', bpm: 128 },
   { name: 'David Guetta', genre: 'EDM / dance pop', id: '1Cs0zKBU1kc0i8ypK3B9ai',
-    look: { body: 'models/acts/guetta.json', accessory: 'none', accent: '#ffb02e', palette: ['#ff7a00', '#ffcf33', '#ff2fb3'], hype: 0.9, scratch: 0.2 }, videos: ['P-Z5iJ2WW1o', 'SJSsfWgtFAk', 'R2ZeYn8x2fg', 'TPN7jk0YBDQ', 'EHDeGSTNCcI'], soundcloud: 'https://soundcloud.com/davidguetta' },
+    look: { body: 'models/acts/guetta.json', accessory: 'none', accent: '#ffb02e', palette: ['#ff7a00', '#ffcf33', '#ff2fb3'], hype: 0.9, scratch: 0.2 }, videos: ['P-Z5iJ2WW1o', 'SJSsfWgtFAk', 'R2ZeYn8x2fg', 'TPN7jk0YBDQ', 'EHDeGSTNCcI'], soundcloud: 'https://soundcloud.com/davidguetta', bpm: 126 },
   { name: 'Tiësto', genre: 'House / trance', id: '2o5jDhtHVPhrJdv3cEQ99Z',
-    look: { body: 'models/acts/tiesto.json', accessory: 'none', accent: '#ffffff', palette: ['#c42bff', '#ff2fb3', '#38e8ff'], hype: 0.6, scratch: 0.3 }, videos: ['NV8dSDnnTYA', 'w3Rfg7boBLM', 'dh8fKVhBiEk'], soundcloud: 'https://soundcloud.com/tiesto/ultra2018' },
+    look: { body: 'models/acts/tiesto.json', accessory: 'none', accent: '#ffffff', palette: ['#c42bff', '#ff2fb3', '#38e8ff'], hype: 0.6, scratch: 0.3 }, videos: ['NV8dSDnnTYA', 'w3Rfg7boBLM', 'dh8fKVhBiEk'], soundcloud: 'https://soundcloud.com/tiesto/ultra2018', bpm: 128 },
   { name: 'Armin van Buuren', genre: 'Trance', id: '0SfsnGyD8FpIN4U4WCkBZ5',
-    look: { body: 'models/acts/armin.json', accessory: 'none', accent: '#7fd4ff', palette: ['#1a3cff', '#18d4c8', '#d8f4ff'], hype: 0.5, scratch: 0.1 }, videos: ['_MbTDC_2-Yo', 'mdn4vKFq3DE', 'pmf3I-ZBCVQ', '4h8-9X_JTJI', 'FkbkVbL6a6Y'], soundcloud: 'https://soundcloud.com/arminvanbuuren' },
+    look: { body: 'models/acts/armin.json', accessory: 'none', accent: '#7fd4ff', palette: ['#1a3cff', '#18d4c8', '#d8f4ff'], hype: 0.5, scratch: 0.1 }, videos: ['_MbTDC_2-Yo', 'mdn4vKFq3DE', 'pmf3I-ZBCVQ', '4h8-9X_JTJI', 'FkbkVbL6a6Y'], soundcloud: 'https://soundcloud.com/arminvanbuuren', bpm: 138 },
   { name: 'Charlotte de Witte', genre: 'Techno', id: '1lJhME1ZpzsEa5M0wW6Mso',
-    look: { body: 'models/acts/witte.json', accessory: 'none', accent: '#ff1a2e', palette: ['#ff1a2e', '#3a0008', '#ffffff'], hype: 0.25, scratch: 0.2 }, videos: ['LokGuI6R4Bg'], soundcloud: 'https://soundcloud.com/charlottedewittemusic/tomorrowland2025closing' },
+    look: { body: 'models/acts/witte.json', accessory: 'none', accent: '#ff1a2e', palette: ['#ff1a2e', '#3a0008', '#ffffff'], hype: 0.25, scratch: 0.2 }, videos: ['LokGuI6R4Bg'], soundcloud: 'https://soundcloud.com/charlottedewittemusic/tomorrowland2025closing', bpm: 135 },
   { name: 'Alok', genre: 'Brazilian bass / house', id: '0NGAZxHanS9e0iNHpR8f2W',
-    look: { body: 'models/acts/alok.json', accessory: 'none', accent: '#1fe07a', palette: ['#0fbf5a', '#ffd21f', '#12d8d0'], hype: 0.8, scratch: 0.3 }, videos: ['s5hYsovkg9k', 'KfZyV1VOvZA', 'ZcMB0MbZ1L8', '07yl3_zj1Dw'], soundcloud: 'https://soundcloud.com/livealok' },
+    look: { body: 'models/acts/alok.json', accessory: 'none', accent: '#1fe07a', palette: ['#0fbf5a', '#ffd21f', '#12d8d0'], hype: 0.8, scratch: 0.3 }, videos: ['s5hYsovkg9k', 'KfZyV1VOvZA', 'ZcMB0MbZ1L8', '07yl3_zj1Dw'], soundcloud: 'https://soundcloud.com/livealok', bpm: 124 },
   { name: 'Calvin Harris', genre: 'Dance pop / house', id: '7CajNmpbOovFoOoasH2HaY',
-    look: { body: 'models/acts/harris.json', accessory: 'none', accent: '#ff7b54', palette: ['#ff6b4a', '#ffb36b', '#39b7ff'], hype: 0.6, scratch: 0.2 }, videos: ['GEqcQnf05cw', 'Tz8ullZfVvo', '8NCvtqKmKHI', '0ylnK2stNKs'], soundcloud: 'https://soundcloud.com/calvinharris' },
+    look: { body: 'models/acts/harris.json', accessory: 'none', accent: '#ff7b54', palette: ['#ff6b4a', '#ffb36b', '#39b7ff'], hype: 0.6, scratch: 0.2 }, videos: ['GEqcQnf05cw', 'Tz8ullZfVvo', '8NCvtqKmKHI', '0ylnK2stNKs'], soundcloud: 'https://soundcloud.com/calvinharris', bpm: 126 },
   { name: 'Peggy Gou', genre: 'House', id: '2mLA48B366zkELXYx7hcDN',
-    look: { body: 'models/acts/gou.json', accessory: 'none', accent: '#ff7ad9', palette: ['#ff5fc8', '#ffb38a', '#b48cff'], hype: 0.5, scratch: 0.3 }, videos: ['2XF_xFujFjo', '63AIpRUren0', 'sCz5y84dwuA', 'kD0en6bbJPI', 'XKJgVg7Eux0'], soundcloud: 'https://soundcloud.com/peggygou/play-gou-mix' },
+    look: { body: 'models/acts/gou.json', accessory: 'none', accent: '#ff7ad9', palette: ['#ff5fc8', '#ffb38a', '#b48cff'], hype: 0.5, scratch: 0.3 }, videos: ['2XF_xFujFjo', '63AIpRUren0', 'sCz5y84dwuA', 'kD0en6bbJPI', 'XKJgVg7Eux0'], soundcloud: 'https://soundcloud.com/peggygou/play-gou-mix', bpm: 122 },
   { name: 'Fred again..', genre: 'UK electronic', id: '4oLeXFyACqeem2VImYeBFe',
-    look: { body: 'models/acts/fred.json', accessory: 'none', accent: '#ffcc66', palette: ['#ffaa33', '#f2f2f2', '#6b7cff'], hype: 0.6, scratch: 0.4 }, videos: ['c0-hvjV2A5Y', 'i8Vgo5S-_NM'], soundcloud: 'https://soundcloud.com/fredagain' },
+    look: { body: 'models/acts/fred.json', accessory: 'none', accent: '#ffcc66', palette: ['#ffaa33', '#f2f2f2', '#6b7cff'], hype: 0.6, scratch: 0.4 }, videos: ['c0-hvjV2A5Y', 'i8Vgo5S-_NM'], soundcloud: 'https://soundcloud.com/fredagain', bpm: 130 },
   { name: 'Skrillex', genre: 'Dubstep / bass', id: '5he5w2lnU9x7JFhnwcekXX',
-    look: { body: 'models/acts/skrillex.json', accessory: 'none', accent: '#9dff00', palette: ['#9dff00', '#ff00b8', '#00e5ff'], hype: 1, scratch: 0.7 }, videos: ['ni2pGkTPLDo', '0GzAJrz9T4s', 'T7SvN0dkQps', 'i8Vgo5S-_NM'], soundcloud: 'https://soundcloud.com/skrillex' },
+    look: { body: 'models/acts/skrillex.json', accessory: 'none', accent: '#9dff00', palette: ['#9dff00', '#ff00b8', '#00e5ff'], hype: 1, scratch: 0.7 }, videos: ['ni2pGkTPLDo', '0GzAJrz9T4s', 'T7SvN0dkQps', 'i8Vgo5S-_NM'], soundcloud: 'https://soundcloud.com/skrillex', bpm: 140 },
   { name: 'Marshmello', genre: 'Future bass / EDM', id: '64KEffDW9EtZ1y2vBYgq8T',
-    look: { body: 'models/acts/mello.json', accessory: 'none', accent: '#ffb8ea', palette: ['#ff8ad8', '#7fe8ff', '#ffffff'], hype: 0.9, scratch: 0.2 }, videos: ['5YpSezDdpyE', '5M5UiAxHGaQ', 'Mkk9-CVu1qg', 'CbGuNX8Z1XQ'], soundcloud: 'https://soundcloud.com/marshmellomusic' },
+    look: { body: 'models/acts/mello.json', accessory: 'none', accent: '#ffb8ea', palette: ['#ff8ad8', '#7fe8ff', '#ffffff'], hype: 0.9, scratch: 0.2 }, videos: ['5YpSezDdpyE', '5M5UiAxHGaQ', 'Mkk9-CVu1qg', 'CbGuNX8Z1XQ'], soundcloud: 'https://soundcloud.com/marshmellomusic', bpm: 128 },
 ];
 
 export const spotifyArtistUrl = (a: SpotifyArtist) => `https://open.spotify.com/artist/${a.id}`;

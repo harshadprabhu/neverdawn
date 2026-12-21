@@ -159,7 +159,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .dock-ctl button { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: #fff; cursor: pointer; display: grid; place-items: center; }
 .dock-ctl button:hover { background: rgba(255,255,255,0.1); }
 .dock-ctl svg { width: 16px; height: 16px; fill: currentColor; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.dock-ctl [data-mc="shuffle"] svg { fill: none; }
+.dock-ctl [data-mc="shuffle"] svg { stroke: none; width: 18px; height: 18px; }
 .dock-ctl .mc-play { background: #fff; color: #120c18; width: 38px; height: 38px; }
 .spotify-dock .i-pause { display: none; } .spotify-dock.playing .i-pause { display: inline; } .spotify-dock.playing .i-play { display: none; }
 .dock-frame { margin-top: 4px; opacity: 0.55; }
@@ -167,4 +167,15 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .dock-close { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06); color: #fff; font-size: 13px; cursor: pointer; }
 .dock-link { display: block; font-size: 13px; color: #fff; text-decoration: underline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-@media (max-width: 480px) { .dock-ctl [data-mc="shuffle"] { display: none; } .dock-art { width: 38px; height: 38px; } }
+@media (max-width: 480px) {
+  .spotify-dock { padding: 7px 8px 4px; }
+  .dock-main { gap: 7px; }
+  .dock-art { width: 34px; height: 34px; }
+  .dock-ctl { gap: 0; }
+  .dock-ctl button { width: 30px; height: 30px; }
+  .dock-ctl .mc-play { width: 36px; height: 36px; }
+  .dock-close { width: 26px; height: 26px; font-size: 12px; }
+  .dock-time { font-size: 9px; }
+}
+@media (max-width: 360px) { .dock-art { display: none !important; } }
+.build-tag { position: fixed; right: 6px; top: 4px; z-index: 50; font: 10px/1 ui-monospace, monospace; color: rgba(255,255,255,0.4); pointer-events: none; }
