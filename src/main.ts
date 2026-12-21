@@ -47,7 +47,9 @@ function exit() {
   showHome();
 }
 
-showHome();
+// a TV that the show was cast to opens straight into the festival in TV mode
+if (location.hash === '#tv') void enter();
+else showHome();
 
 // ---- build tag and stale-copy check ---------------------------------------------------
 // A small corner tag shows which build this is. If the live site has a newer build than the

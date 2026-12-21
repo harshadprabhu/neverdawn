@@ -26,6 +26,7 @@ const ICON = {
   play: '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
   music: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+  cast: '<svg viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/><path d="M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/></svg>',
   menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
   rotate: '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 14a9 9 0 0 0 6 6M21 10a9 9 0 0 0-6-6"/></svg>',
   vol: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9c1.5 1.5 1.5 4.5 0 6"/></svg>',
@@ -47,6 +48,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         <div class="seg glass cams" role="group" aria-label="Camera">
           ${CAMS.map(([m, l]) => `<button data-cam="${m}">${l}</button>`).join('')}
         </div>
+        <button class="icon glass" data-act="cast" aria-label="Cast to TV" title="Cast to TV">${ICON.cast}</button>
         <button class="icon glass" data-act="full" aria-label="Full screen" title="Full screen (F)">${ICON.full}</button>
         <button class="icon glass" data-act="music" aria-label="Music" title="Music">${ICON.music}</button>
         <button class="icon glass" data-act="settings" aria-label="Settings" title="Settings">${ICON.gear}</button>
@@ -61,6 +63,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <h4>Crowd shout-out</h4>
       <div class="shout-row">${SHOUTS.map(([k, l]) => `<button class="shout-btn" data-shout="${k}">${l}</button>`).join('')}</div>
       <button class="sheet-row" data-proxy="music">${ICON.music}<span>Pick a DJ</span></button>
+      <button class="sheet-row" data-proxy="cast">${ICON.cast}<span>Cast to TV</span></button>
       <button class="sheet-row" data-proxy="full">${ICON.full}<span>Full screen</span></button>
       <button class="sheet-row" data-proxy="settings">${ICON.gear}<span>Sound and graphics</span></button>
       <button class="sheet-row" data-proxy="exit">${ICON.close}<span>Leave the festival</span></button>
@@ -70,6 +73,21 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     <div class="toast glass" hidden></div>
     <button class="tap-start" hidden><span class="tap-ring"></span><b>Tap to start the show</b><small>Your browser waits for a tap before it plays sound</small></button>
     <div class="scrim" hidden></div>
+    <div class="panel glass cast-panel" role="dialog" aria-label="Cast to TV" hidden>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="panel-head"><h4>Cast to TV</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
+      <button class="cast-main" data-cast="tv">Start TV mode</button>
+      <p class="fine">TV mode fills the screen with the show, runs the camera crew by itself and shows who is playing along the bottom. Turn it on, then send this screen to your TV:</p>
+      <ul class="cast-steps">
+        <li><b>Android phone:</b> pull down quick settings and tap <b>Cast</b> or <b>Screen cast</b>, then pick your TV.</li>
+        <li><b>Chrome on a computer:</b> menu ⋮, then <b>Cast, save and share</b>, then <b>Cast</b>, and pick your TV.</li>
+        <li><b>iPhone or iPad:</b> Control Centre, then <b>Screen Mirroring</b>, and pick your Apple TV or AirPlay TV.</li>
+        <li><b>Smart TV with a browser:</b> open this site on the TV itself and press Enter.</li>
+      </ul>
+      <button class="ghost small cast-direct" data-cast="direct" hidden>Send straight to a Cast device</button>
+    </div>
+    <div class="tv-third" aria-live="polite"><span class="tv-live">Live</span><b class="tv-dj"></b><span class="tv-track"></span><span class="tv-brand">Neverdawn</span></div>
+    <button class="tv-exit" hidden>Exit TV mode</button>
     <div class="panel glass" role="dialog" aria-label="Settings" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
       <h4 class="shout-title">Crowd shout-out</h4>
@@ -549,6 +567,59 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   };
   drawSpec();
 
+  // ---- cast to TV and TV mode ----------------------------------------------------------
+  const castPanel = $<HTMLDivElement>('.cast-panel');
+  const tvExit = $<HTMLButtonElement>('.tv-exit');
+  const tvDj = $<HTMLElement>('.tv-dj');
+  const tvTrack = $<HTMLElement>('.tv-track');
+  const toggleCast = (open: boolean = castPanel.hidden === true) => {
+    castPanel.hidden = !open;
+    if (open) { togglePanel(false); toggleMusic(false); }
+  };
+  let tvCamBefore: CameraMode | null = null;
+  const setTv = (on: boolean) => {
+    exp.classList.toggle('tv', on);
+    if (on) {
+      tvCamBefore = engine.rig.mode;
+      setCam('cinematic');
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => undefined);
+    } else {
+      if (tvCamBefore) setCam(tvCamBefore);
+      tvExit.hidden = true;
+    }
+  };
+  const updateThird = () => {
+    tvDj.textContent = SPOTIFY_ARTISTS[current]?.name ?? '';
+    const t = $<HTMLElement>('.dock-title').textContent ?? '';
+    tvTrack.textContent = t && t !== 'Loading…' ? t : '';
+  };
+  window.setInterval(updateThird, 1500);
+  let castReq: { start(): Promise<unknown> } | null = null;
+  // one tap: open the browser's own device picker where it has one, else the how-to
+  $<HTMLButtonElement>('[data-act="cast"]').addEventListener('click', () => {
+    if (castReq && castPanel.hidden) castReq.start().then(() => showToast('Casting started. The TV runs the show in TV mode.', 4000)).catch(() => toggleCast(true));
+    else toggleCast();
+  });
+  root.querySelector<HTMLButtonElement>('[data-cast="tv"]')!.addEventListener('click', () => { toggleCast(false); updateThird(); setTv(true); });
+  // where the browser can talk to a Cast device itself, offer that too; the TV then runs its own copy
+  const PR = (window as unknown as { PresentationRequest?: new (urls: string[]) => { start(): Promise<unknown>; getAvailability?(): Promise<{ value: boolean }> } }).PresentationRequest;
+  const direct = root.querySelector<HTMLButtonElement>('[data-cast="direct"]')!;
+  if (PR) {
+    try {
+      const req = new PR([location.href.split('#')[0] + '#tv']);
+      castReq = req;
+      req.getAvailability?.().then((a) => { direct.hidden = !a.value; }).catch(() => undefined);
+      direct.addEventListener('click', () => req.start().catch(() => showToast('That device did not accept the show. Use the screen-cast steps above instead.', 5000)));
+    } catch { /* not supported */ }
+  }
+  exp.addEventListener('pointerdown', () => {
+    if (!exp.classList.contains('tv')) return;
+    tvExit.hidden = false;
+    window.setTimeout(() => (tvExit.hidden = true), 3500);
+  });
+  tvExit.addEventListener('click', (e) => { e.stopPropagation(); setTv(false); });
+  if (location.hash === '#tv') window.setTimeout(() => { updateThird(); setTv(true); }, 600);
+
   // ---- crowd shout-outs ----
   root.querySelectorAll<HTMLButtonElement>('[data-shout]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -590,9 +661,9 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
 
   // ---- closing menus: Close button, tap outside, swipe down, Esc, and the phone's Back --
   const scrim = $<HTMLDivElement>('.scrim');
-  const overlays = [panel, musicPanel, sheet];
+  const overlays = [panel, musicPanel, sheet, castPanel];
   const anyOpen = () => overlays.some((o) => !o.hidden);
-  const closeAll = () => { togglePanel(false); toggleMusic(false); openSheet(false); };
+  const closeAll = () => { togglePanel(false); toggleMusic(false); openSheet(false); toggleCast(false); };
   closeMenusForShow = closeAll;
   let backEntry = false;
   const syncOverlays = () => {
@@ -642,6 +713,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     if (tag === 'INPUT' || tag === 'SELECT') return;
     wake();
     if (e.key === 'Escape' && anyOpen()) { closeAll(); return; }
+    if (e.key === 'Escape' && exp.classList.contains('tv')) { setTv(false); return; }
     const k = e.key.toLowerCase();
     if (e.key === ' ') {
       e.preventDefault();
