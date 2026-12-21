@@ -292,3 +292,12 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .home-lineup .lineup { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
 .home-lineup .lc-text b { font-size: 16px; }
 .foot .credits { flex-basis: 100%; font-size: 12px; } .foot .credits a { color: inherit; }
+
+/* ---------- crowd shout-outs and tap along ---------- */
+.shout-title { margin-top: 2px; }
+.shout-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
+.shout-btn { min-height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: linear-gradient(135deg, rgba(255,47,179,0.22), rgba(61,107,255,0.22)); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; }
+.shout-btn:active { transform: scale(0.97); }
+.dock-ctl .mc-tap { font: 800 10px var(--display); letter-spacing: 0.06em; border: 1px solid rgba(255,255,255,0.25); }
+.dock-ctl .mc-tap.hit { animation: tap-hit 0.25s ease-out; }
+@keyframes tap-hit { 0% { background: #fff; color: #120c18; } 100% { background: transparent; color: #fff; } }

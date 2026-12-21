@@ -53,6 +53,8 @@ export interface BakedVariant {
   hairMap: THREE.Texture | null;
   /** photo texture of a scanned-style body, when the model has one (else vertex colours) */
   bodyMap: THREE.Texture | null;
+  /** beats each loop was cut to (0 = not beat-cut; fit it to the tempo) */
+  clipBeats: number[];
   boneTex: THREE.DataTexture;
   boneCount: number;
   frameStart: number[];
@@ -78,7 +80,10 @@ export function bakeVariant(gltf: GLTF): BakedVariant {
   const nb = skeleton.bones.length;
   const mixer = new THREE.AnimationMixer(root);
 
-  const clips = CLIPS.map((n) => gltf.animations.find((a) => a.name === n) ?? gltf.animations.find((a) => a.name === 'Dance (groove)') ?? gltf.animations[0]);
+  // a clip named "Dance (groove)|8" loops over exactly eight beats of its own dance
+  const byName = (n: string) => gltf.animations.find((a) => a.name === n || a.name.startsWith(n + '|'));
+  const clips = CLIPS.map((n) => byName(n) ?? byName('Dance (groove)') ?? gltf.animations[0]);
+  const clipBeats = clips.map((c) => +(c.name.split('|')[1] ?? 0));
   const frameStart: number[] = [];
   const frameCount: number[] = [];
   const clipDuration: number[] = [];
@@ -124,6 +129,7 @@ export function bakeVariant(gltf: GLTF): BakedVariant {
     hair: hairMesh?.geometry ?? null,
     hairMap: hairMat?.map ?? null,
     bodyMap: (bodyMesh.material as THREE.MeshStandardMaterial).map ?? null,
+    clipBeats,
     boneTex,
     boneCount: nb,
     frameStart,

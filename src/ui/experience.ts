@@ -14,6 +14,7 @@ import { lineupCards } from './lineup';
 import { SPOTIFY_ARTISTS, soundcloudEmbedUrl, type SpotifyArtist } from '../config/spotify';
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
+const SHOUTS: [string, string][] = [['cheer', 'Cheer'], ['scream', 'Scream'], ['clap', 'Clap along'], ['countdown', 'Countdown']];
 const CAMS: [CameraMode, string][] = [['free', 'Free look'], ['cinematic', 'Cinematic'], ['eagle', 'Eagle view'], ['booth', 'Booth']];
 const QUALS: (QualityLevel | 'auto')[] = ['auto', 'low', 'medium', 'high', 'ultra'];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -57,6 +58,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <div class="sheet-grip" aria-hidden="true"></div>
       <div class="panel-head"><h4>Camera</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       <div class="seg wide">${CAMS.map(([m, l]) => `<button data-proxy-cam="${m}">${l}</button>`).join('')}</div>
+      <h4>Crowd shout-out</h4>
+      <div class="shout-row">${SHOUTS.map(([k, l]) => `<button class="shout-btn" data-shout="${k}">${l}</button>`).join('')}</div>
       <button class="sheet-row" data-proxy="music">${ICON.music}<span>Pick a DJ</span></button>
       <button class="sheet-row" data-proxy="full">${ICON.full}<span>Full screen</span></button>
       <button class="sheet-row" data-proxy="settings">${ICON.gear}<span>Sound and graphics</span></button>
@@ -69,6 +72,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     <div class="scrim" hidden></div>
     <div class="panel glass" role="dialog" aria-label="Settings" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
+      <h4 class="shout-title">Crowd shout-out</h4>
+      <div class="shout-row">${SHOUTS.map(([k, l]) => `<button class="shout-btn" data-shout="${k}">${l}</button>`).join('')}</div>
       <div class="panel-head"><h4>Sound</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       <div class="presets">${PRESETS.map((p) => `<button data-preset="${p.id}"><b>${p.label}</b><span>${p.blurb}</span></button>`).join('')}</div>
       <p class="fine">Stereo processing in your browser. Not Dolby Atmos or certified surround.</p>
@@ -99,6 +104,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         <button data-mc="prev" aria-label="Previous track" title="Previous track"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
         <button data-mc="play" class="mc-play" aria-label="Play or pause" title="Play or pause"><svg viewBox="0 0 24 24"><path class="i-play" d="M7 5v14l12-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
         <button data-mc="next" aria-label="Next track" title="Next track"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+        <button data-mc="tap" class="mc-tap" aria-label="Tap along to the beat" title="Tap along to the beat">TAP</button>
         <button data-mc="shuffle" aria-label="Shuffle" title="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>
       </div>
       <button class="dock-close" data-act="spotify-close" aria-label="Stop the music" title="Stop">✕</button>
@@ -377,6 +383,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       el.onerror = () => rej(new Error('SoundCloud controls could not load'));
       document.head.append(el);
     }));
+  let closeMenusForShow = () => {};
   let isPlaying = false;
   let userPaused = false;
   const setPlaying = (on: boolean) => {
@@ -450,6 +457,12 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     b.addEventListener('click', () => {
       const act = b.dataset.mc;
       if (act === 'shuffle') return randomDj();
+      if (act === 'tap') {
+        const bpm = engine.autopilot.tap();
+        b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');
+        if (bpm) showToast(`Locked to your taps: ${Math.round(bpm)} BPM`, 1600);
+        return;
+      }
       if (!widget) return act === 'next' ? nextDj(1) : act === 'prev' ? nextDj(-1) : undefined;
       const w = widget;
       if (act === 'play') { if (isPlaying) userPaused = true; else userPaused = false; w.toggle(); }
@@ -522,6 +535,13 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   };
   drawSpec();
 
+  // ---- crowd shout-outs ----
+  root.querySelectorAll<HTMLButtonElement>('[data-shout]').forEach((b) =>
+    b.addEventListener('click', () => {
+      engine.shout(b.dataset.shout as 'cheer' | 'scream' | 'clap' | 'countdown');
+      closeMenusForShow();
+    }));
+
   // ---- phone layout -------------------------------------------------------------------
   const sheet = $<HTMLDivElement>('.phone-sheet');
   const rotateTip = $<HTMLDivElement>('.rotate-tip');
@@ -559,6 +579,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const overlays = [panel, musicPanel, sheet];
   const anyOpen = () => overlays.some((o) => !o.hidden);
   const closeAll = () => { togglePanel(false); toggleMusic(false); openSheet(false); };
+  closeMenusForShow = closeAll;
   let backEntry = false;
   const syncOverlays = () => {
     const open = anyOpen();

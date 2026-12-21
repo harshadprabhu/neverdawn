@@ -229,8 +229,10 @@ export class RealPerformer {
     this.play(clipName);
     if (this.current) {
       const d = this.current.getClip().duration;
-      // half-time outside drops, so the body moves at a relaxed, human speed
-      const beats = Math.max(2, Math.round(d / beatLen)) * (f.state === 'drop' ? 1 : 2);
+      // loop over a whole number of beats, picking the count closest to the clip's own speed,
+      // so moves land on the beat without being sped up or slowed down much
+      const nat = Math.max(1, Math.round(d / beatLen));
+      const beats = [nat, nat * 2, Math.max(1, Math.round(nat / 2))].reduce((b, n) => (Math.abs(Math.log(d / (n * beatLen))) < Math.abs(Math.log(d / (b * beatLen))) ? n : b), nat);
       this.current.timeScale = d / (beats * beatLen);
     }
     this.mixer.update(dt);

@@ -31,6 +31,7 @@ import { RealPerformer } from './RealPerformer';
 import { CROWD_FILES, DJ_FILE, loadGLTF } from './characters';
 import { AutoPilot } from '../audio/AutoPilot';
 import { LensPass } from './LensPass';
+import { playShout, type ShoutKind } from '../audio/crowdShout';
 import { STAGE } from './Stage';
 const STAGE_DJ = { y: STAGE.floorY + 1.6, z: STAGE.djZ };
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -297,9 +298,9 @@ export class FestivalEngine {
     this.composer.addPass(new OutputPass());
     // a camera-like finish after tone mapping: soft vignette and fine film grain, so it reads less like a game
     this.grade = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.035 }, uVig: { value: 0.32 }, uTexel: { value: new THREE.Vector2(1 / size.x, 1 / size.y) } },
+      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.035 }, uVig: { value: 0.32 }, uTexel: { value: new THREE.Vector2(1 / size.x, 1 / size.y) }, uStreak: { value: dof ? 1 : 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uGrain, uVig; uniform vec2 uTexel; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uGrain, uVig, uStreak; uniform vec2 uTexel; varying vec2 vUv;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main(){
           vec2 d = vUv - 0.5;
@@ -310,7 +311,7 @@ export class FestivalEngine {
           c.b = texture2D(tDiffuse, vUv - ca).b;
           // anamorphic streaks: very bright lights smear sideways
           vec3 streak = vec3(0.0);
-          for (int i = 1; i <= 6; i++) {
+          if (uStreak > 0.5) for (int i = 1; i <= 6; i++) {
             float o = float(i) * 9.0 * uTexel.x;
             vec3 s1 = texture2D(tDiffuse, vUv + vec2(o, 0.0)).rgb, s2 = texture2D(tDiffuse, vUv - vec2(o, 0.0)).rgb;
             streak += (max(s1 - 0.85, 0.0) + max(s2 - 0.85, 0.0)) * (1.0 - float(i) / 7.0);
@@ -361,6 +362,26 @@ export class FestivalEngine {
     if (level === this.qualityLevel) return;
     this.qualityLevel = level;
     this.build();
+  }
+
+  private shoutTimers: number[] = [];
+  /** Crowd shout-out: the crowd's roar, hands up and a full burst of light. */
+  shout(kind: ShoutKind) {
+    this.shoutTimers.forEach((t) => window.clearTimeout(t));
+    this.shoutTimers = [];
+    const bpm = this.autopilot.features.bpm;
+    const beat = 60 / Math.max(80, bpm || 126);
+    const dur = playShout(this.audio.ctx, kind, bpm);
+    const name = (this.act?.name ?? this.performerCfg.ledText).toUpperCase();
+    const say = (t: string) => { this.stage.setText(t); this.mega.setScreenText(t); };
+    if (kind === 'countdown') {
+      ['3', '2', '1'].forEach((n, i) => this.shoutTimers.push(window.setTimeout(() => say(n), i * beat * 2000)));
+      this.shoutTimers.push(window.setTimeout(() => { say(name); this.autopilot.shout(4.5); }, 6 * beat * 1000));
+    } else if (kind === 'clap') {
+      this.shoutTimers.push(window.setTimeout(() => this.autopilot.shout(3), 8 * beat * 1000));
+    } else {
+      this.autopilot.shout(Math.min(dur, 4.5));
+    }
   }
 
   setCameraMode(m: CameraMode) {
