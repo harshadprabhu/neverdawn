@@ -21,6 +21,7 @@ import { Particles } from './Particles';
 import { Performer } from './Performer';
 import { Show } from './show';
 import { Speakers } from './Speakers';
+import { Grounds } from './Grounds';
 import { Stage } from './Stage';
 import { MegaStage } from './MegaStage';
 import { LiveFeed } from './LiveFeed';
@@ -102,6 +103,7 @@ export class FestivalEngine {
   private lighting!: Lighting;
   private particles!: Particles;
   private speakers!: Speakers;
+  private grounds!: Grounds;
   private envRT: THREE.WebGLRenderTarget | null = null;
   private raf = 0;
   private last = 0;
@@ -171,6 +173,8 @@ export class FestivalEngine {
     this.lighting = new Lighting(this.show, q.beams, q.lasers);
     this.particles = new Particles(this.show, q.haze);
     this.speakers = new Speakers();
+    this.grounds = new Grounds();
+    this.scene.add(this.grounds.group);
     this.scene.add(this.stage.group, this.mega.group, this.fx.group, this.booth.group, this.lighting.group, this.particles.group, this.speakers.group, this.pyro.group);
     if (this.act) {
       this.stage.setText(this.act.name.toUpperCase());
@@ -444,6 +448,7 @@ export class FestivalEngine {
     this.pyro.update(dt, f, this.time, this.show.reduceFlashing);
     this.crowd.update(dt, f);
     this.speakers.update(f.bass, f.beatPulse);
+    this.grounds.update(dt, f.beatPulse);
     this.rig.update(dt, f, this.time);
     if (this.bloom) this.bloom.strength = 0.8 + 0.5 * f.bass * f.energy + 0.6 * this.show.u.uFlash.value;
     if (this.grade) this.grade.uniforms.uTime.value = this.time;
@@ -493,7 +498,7 @@ export class FestivalEngine {
   private disposeScene() {
     this.feed?.dispose();
     this.feed = null;
-    for (const part of [this.stage, this.mega, this.fx, this.booth, this.performer, this.crowd, this.lighting, this.particles, this.speakers, this.pyro]) {
+    for (const part of [this.stage, this.mega, this.fx, this.booth, this.performer, this.crowd, this.lighting, this.particles, this.speakers, this.grounds, this.pyro]) {
       if (!part) continue;
       this.scene.remove(part.group);
       part.dispose();

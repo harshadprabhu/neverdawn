@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import type { AudioFeatures } from '../audio/Analyzer';
 import { bakeVariant, CLIPS, type BakedVariant } from './characters';
+import { FOH } from './Grounds';
 import { GLSL_FOG, GLSL_POOLS, type Show } from './show';
 import { STAGE } from './Stage';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -212,6 +213,8 @@ function layoutField(seed: number) {
       const pz = z + (rnd() - 0.5) * sp * 0.75;
       if (Math.hypot(px - user.x, pz - user.z) < 1.0) continue;
       if (Math.hypot(Math.abs(px) - 16, pz - 14) < 1.8) continue;
+      // keep clear of the sound desk tower
+      if (Math.abs(px - FOH.x) < FOH.w / 2 + 1 && Math.abs(pz - FOH.z) < FOH.d / 2 + 1) continue;
       // fewer people in the far corners, so the edge of the crowd is ragged, not square
       const edge = Math.abs(px) / half;
       if (rnd() < edge * edge * 0.6) continue;

@@ -137,13 +137,28 @@ export class Stage {
         varying vec3 vW; varying vec2 vUv;
         ${GLSL_FOG}
         ${GLSL_POOLS}
+        float gh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(gh(i), gh(i+vec2(1,0)), f.x), mix(gh(i+vec2(0,1)), gh(i+vec2(1,1)), f.x), f.y); }
         void main(){
-          vec3 base = texture2D(uMap, vUv).rgb;
+          // a festival field after a day of dancing: trampled grass, worn to mud where the
+          // crowd stands thickest, with wet patches that catch the stage light
+          vec2 p = vW.xz;
+          float n = gn(p * 0.08) * 0.55 + gn(p * 0.31) * 0.3 + gn(p * 1.7) * 0.15;
+          float worn = smoothstep(60.0, 0.0, abs(p.x) * 0.9 + max(p.y, 0.0) * 0.35) * 0.7 + 0.3;
+          float mud = smoothstep(0.38, 0.62, n * 0.7 + worn * 0.45);
+          vec3 grass = mix(vec3(0.018, 0.03, 0.014), vec3(0.03, 0.045, 0.02), gn(p * 3.1));
+          vec3 dirt = mix(vec3(0.035, 0.026, 0.02), vec3(0.05, 0.038, 0.028), gn(p * 2.3));
+          vec3 base = mix(grass, dirt, mud) * (0.85 + 0.3 * gn(p * 9.0));
+          float wet = smoothstep(0.62, 0.72, gn(p * 0.17 + 7.0)) * mud;
+          // under the stage and in the photo pit: flat black ground cover
+          if (p.y < -7.0) base = vec3(0.012, 0.012, 0.016);
+          base = mix(base, texture2D(uMap, vUv).rgb * 0.6, 0.0);
           // glossy reflection of the stage glow: brighter toward the stage, streaked
           float toStage = smoothstep(40.0, -12.0, vW.z) * smoothstep(30.0, 0.0, abs(vW.x));
-          vec3 glow = mix(uColA, uColB, 0.5+0.5*sin(vW.x*0.15)) * toStage * (0.10 + 0.25*uBass + 0.2*uFlash);
+          vec3 glow = mix(uColA, uColB, 0.5+0.5*sin(vW.x*0.15)) * toStage * (0.10 + 0.25*uBass + 0.2*uFlash) * (0.5 + 1.6 * wet);
           vec3 pools = poolLight(vW.xz);
-          vec3 col = base*0.6 + glow + pools*(0.55 + base*2.0);
+          vec3 col = base*0.9 + glow + pools*(0.45 + base*3.0 + wet*0.6);
           col = applyFog(col, length(vW - cameraPosition));
           gl_FragColor = vec4(col, 1.0);
         }`,
