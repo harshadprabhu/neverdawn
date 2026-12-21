@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import type { AudioFeatures } from '../audio/Analyzer';
-import { STAGE } from './Stage';
+import { FOCUS, STAGE } from './Stage';
 
 export type CameraMode = 'free' | 'cinematic' | 'booth' | 'eagle';
 
@@ -23,7 +23,6 @@ interface Shot {
   fov: number | ((t: number) => number);
 }
 
-const DJ = new THREE.Vector3(0, STAGE.floorY + 1.55, STAGE.djZ);
 
 const SHOTS: Shot[] = [
   // the whole mainstage from far back, high, sweeping across (also the drop shot)
@@ -35,7 +34,7 @@ const SHOTS: Shot[] = [
   // over the DJ's shoulder to the crowd
   { beats: 8, fov: 48, pos: (t, o) => o.set(0.9 - 0.6 * t, STAGE.floorY + 2.1, STAGE.djZ - 1.6), look: (t, o) => o.set(-2 + 4 * t, 2, 12) },
   // close on the decks and hands
-  { beats: 8, fov: 38, pos: (t, o) => o.set(1.4 - 2.8 * t, STAGE.floorY + 1.65, STAGE.boothZ + 1.2), look: (_t, o) => o.set(0, STAGE.floorY + 1.2, STAGE.boothZ - 0.3) },
+  { beats: 8, fov: 38, pos: (t, o) => o.set(FOCUS.hands.x + 1.4 - 2.8 * t, FOCUS.hands.y + 0.6, FOCUS.hands.z + 1.4), look: (_t, o) => o.set(FOCUS.hands.x, FOCUS.hands.y + 0.15, FOCUS.hands.z - 0.1) },
   // high side angle through the lasers
   { beats: 16, fov: 60, pos: (t, o) => o.set(26 - 4 * t, 10 - 3 * t, 4 + 6 * t), look: (_t, o) => o.set(-2, 5, -10) },
   // in the crowd, looking up at the arches
@@ -44,10 +43,10 @@ const SHOTS: Shot[] = [
   { beats: 16, fov: 62, pos: (t, o) => o.set(4 * Math.sin(t * 3), 5 + 9 * t, 90 - 70 * t), look: (t, o) => o.set(0, 10 + 6 * t, -30) },
   // zoom out: starts tight on the DJ from just in front of the sound desk tower (FOH, z 36.5 to 43.5),
   // pulls out to the full stage. Behind the tower its back wall fills the frame.
-  { beats: 16, fov: (t) => 9 + 51 * t * t, pos: (t, o) => o.set(1.5, 4.6 + 1.2 * t, 35.6 - 1.5 * t), look: (t, o) => o.set(0, STAGE.floorY + 1.5 + 18 * t * t, STAGE.djZ - 12 * t) },
+  { beats: 16, fov: (t) => 9 + 51 * t * t, pos: (t, o) => o.set(1.5, 4.6 + 1.2 * t, 35.6 - 1.5 * t), look: (t, o) => o.set(FOCUS.head.x * (1 - t * t), FOCUS.head.y - 0.05 + 18 * t * t, FOCUS.head.z - 12 * t) },
   // zoom in: from the back of the field all the way in to the DJ
   // (off to the side, so the line to the DJ clears the sound desk tower)
-  { beats: 16, fov: (t) => 58 - 48 * t * t, pos: (t, o) => o.set(-14, 10 - 2 * t, 110), look: (t, o) => o.set(0, 18 - (16.5 - STAGE.floorY) * t, -26 + (26 + STAGE.djZ) * t) },
+  { beats: 16, fov: (t) => 58 - 48 * t * t, pos: (t, o) => o.set(-14, 10 - 2 * t, 110), look: (t, o) => o.set(FOCUS.head.x * t * t, 18 - (16.55 - FOCUS.head.y + 1.5) * t, -26 + (26 + FOCUS.head.z) * t) },
   // high side sweep past the towers
   { beats: 16, fov: 55, pos: (t, o) => o.set(75 - 35 * t, 26 - 6 * t, 25 + 20 * t), look: (t, o) => o.set(10 - 10 * t, 16, -24) },
   // drone: straight over the crowd, high, drifting toward the stage while looking down
@@ -55,7 +54,7 @@ const SHOTS: Shot[] = [
   // drone: a slow high orbit around the whole festival
   { beats: 16, fov: 55, pos: (t, o) => { const a = -0.9 + 1.8 * t; return o.set(Math.sin(a) * 110, 70, 30 + Math.cos(a) * 110); }, look: (_t, o) => o.set(0, 10, -10) },
   // the DJ, medium shot from the barrier
-  { beats: 8, fov: 30, pos: (t, o) => o.set(-1.5 + 3 * t, 3.2, -8.3), look: (_t, o) => o.copy(DJ) },
+  { beats: 8, fov: 30, pos: (t, o) => o.set(-1.5 + 3 * t, 3.2, -8.3), look: (_t, o) => o.copy(FOCUS.head) },
 ];
 const DROP_SHOT = 0;
 

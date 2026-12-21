@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 // Stored as JSON-wrapped GLB (see scripts/pack-models.mjs): the page host serves .json, not .glb.
 // photo-textured people from Microsoft Rocketbox (MIT licence), men and women alternating
@@ -36,11 +37,44 @@ export const CLIP = { idle: 0, groove: 1, bounce: 2, cheer: 3, clap: 4, wave: 5 
 const BAKE_FPS = 30;
 
 const loader = new GLTFLoader();
+// band members are meshopt-compressed (scripts/slim-character.mjs)
+loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map<string, Promise<GLTF>>();
 
+const MODEL_CACHE = 'neverdawn-models';
+
+/**
+ * Download a model once and keep it in the browser (Cache Storage), keyed by a fingerprint of its
+ * bytes: the next visit, or the next time that act is picked, it loads from the device. A model
+ * that changes gets a new fingerprint, and the old copy is dropped.
+ */
+async function cachedFetch(url: string): Promise<Response> {
+  if (url.startsWith('file:')) return fetch(url);
+  const rel = url.replace(/^\.?\//, '').replace(/^models\//, '');
+  const hashes = typeof __MODEL_HASHES__ !== 'undefined' ? __MODEL_HASHES__ : {};
+  const version = hashes[rel] ? `h=${hashes[rel]}` : typeof __BUILD_ID__ !== 'undefined' ? `v=${__BUILD_ID__}` : '';
+  const full = version ? `${url}${url.includes('?') ? '&' : '?'}${version}` : url;
+  if (typeof caches === 'undefined' || !version) return fetch(full);
+  try {
+    const cache = await caches.open(MODEL_CACHE);
+    const hit = await cache.match(full);
+    if (hit) return hit;
+    const res = await fetch(full);
+    if (res.ok) {
+      await cache.put(full, res.clone());
+      // forget older copies of the same model
+      const base = new URL(url, location.href).href.split('?')[0];
+      const now = new URL(full, location.href).href;
+      for (const req of await cache.keys()) if (req.url.split('?')[0] === base && req.url !== now) void cache.delete(req);
+    }
+    return res;
+  } catch {
+    return fetch(full);
+  }
+}
+
 async function fetchGLB(url: string): Promise<ArrayBuffer> {
-  const bust = typeof __BUILD_ID__ !== 'undefined' && !url.startsWith('file:') ? `${url.includes('?') ? '&' : '?'}v=${__BUILD_ID__}` : '';
-  const res = await fetch(url + bust);
+  const res = await cachedFetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   if (!url.endsWith('.json')) return res.arrayBuffer();
   const { glb } = (await res.json()) as { glb: string };

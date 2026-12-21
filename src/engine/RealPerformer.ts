@@ -44,7 +44,7 @@ const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vect
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 
 /** rotate `bone` (in world space) so that the direction from it to `child` points at `goal` */
-function aimBone(bone: THREE.Object3D, child: THREE.Object3D, goal: THREE.Vector3, weight: number) {
+export function aimBone(bone: THREE.Object3D, child: THREE.Object3D, goal: THREE.Vector3, weight: number) {
   const p = bone.getWorldPosition(_v1);
   const c = child.getWorldPosition(_v2);
   const from = _v3.subVectors(c, p).normalize();
@@ -342,7 +342,7 @@ export class RealPerformer {
  * Lift the exported materials toward a filmed look: soft-sheen skin instead of matte plastic,
  * glossy eyes, anti-aliased hair cards and sharper textures.
  */
-function hdMaterial(src: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+export function hdMaterial(src: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   const n = src.name.toLowerCase();
   const sharpen = (m: THREE.MeshStandardMaterial) => {
     for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) { t.anisotropy = RealPerformer.anisotropy; t.needsUpdate = true; }

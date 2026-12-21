@@ -1,0 +1,34 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 1144,
+  "gender": 1,
+  "ageYears": 57,
+  "caucasian": 1,
+  "asian": 0,
+  "african": 0,
+  "weight": 0.4,
+  "hair": "short02",
+  "hairTint": "#3a2c22",
+  "top": "oversized_tee",
+  "bottom": "trousers",
+  "shoes": "sneakers",
+  "garmentStyles": {
+   "oversized_tee": {
+    "color": "#26262c"
+   },
+   "trousers": {
+    "color": "#141418",
+    "pattern": "solid"
+   }
+  },
+  "name": "ff-bass",
+  "outfit": "none"
+ }
+}

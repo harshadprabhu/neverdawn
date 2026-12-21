@@ -19,6 +19,19 @@ export const STAGE = {
   userSpot: new THREE.Vector3(0, 0, 9),
 };
 
+/**
+ * Where the cameras look: the performer's head and hands. The DJ booth leaves these at the decks;
+ * a live band moves them with the singer.
+ */
+export const FOCUS = {
+  head: new THREE.Vector3(0, STAGE.floorY + 1.55, STAGE.djZ),
+  hands: new THREE.Vector3(0, STAGE.floorY + 1.05, STAGE.boothZ - 0.2),
+  reset() {
+    this.head.set(0, STAGE.floorY + 1.55, STAGE.djZ);
+    this.hands.set(0, STAGE.floorY + 1.05, STAGE.boothZ - 0.2);
+  },
+};
+
 /** 1×1 black texture: a screen's video input when no live feed is connected (and while the feed itself renders). */
 export const NO_VIDEO = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 NO_VIDEO.needsUpdate = true;

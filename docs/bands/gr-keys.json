@@ -1,0 +1,34 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 1055,
+  "gender": 1,
+  "ageYears": 61,
+  "caucasian": 1,
+  "asian": 0,
+  "african": 0,
+  "weight": 0.55,
+  "hair": "short04",
+  "hairTint": "#3a3a3a",
+  "top": "camp_shirt",
+  "bottom": "trousers",
+  "shoes": "shoes03",
+  "garmentStyles": {
+   "camp_shirt": {
+    "color": "#3b2a4a"
+   },
+   "trousers": {
+    "color": "#18181c",
+    "pattern": "solid"
+   }
+  },
+  "name": "gr-keys",
+  "outfit": "none"
+ }
+}

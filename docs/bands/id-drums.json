@@ -1,0 +1,35 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 444,
+  "gender": 1,
+  "ageYears": 35,
+  "caucasian": 1,
+  "asian": 0,
+  "african": 0,
+  "weight": 0.5,
+  "muscle": 0.6,
+  "hair": "short04",
+  "hairTint": "#1d1712",
+  "top": "tank_top",
+  "bottom": "trousers",
+  "shoes": "sneakers",
+  "garmentStyles": {
+   "tank_top": {
+    "color": "#2a2a30"
+   },
+   "trousers": {
+    "color": "#151519",
+    "pattern": "solid"
+   }
+  },
+  "name": "id-drums",
+  "outfit": "none"
+ }
+}

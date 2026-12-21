@@ -4,7 +4,7 @@
  * small portrait (9:16) texture every few frames, which the LED screens show through their pixels.
  */
 import * as THREE from 'three';
-import { NO_VIDEO, STAGE } from './Stage';
+import { FOCUS, NO_VIDEO, STAGE } from './Stage';
 import type { AudioFeatures } from '../audio/Analyzer';
 
 interface FeedShot {
@@ -13,17 +13,16 @@ interface FeedShot {
   look: (t: number, o: THREE.Vector3) => THREE.Vector3;
 }
 
-const HEAD_Y = STAGE.floorY + 1.45;
 
 const SHOTS: FeedShot[] = [
   // DJ, medium shot from the front of the booth
-  { fov: 30, pos: (t, o) => o.set(Math.sin(t * 0.25) * 0.8, HEAD_Y + 0.2, STAGE.djZ + 3.4), look: (_t, o) => o.set(0, HEAD_Y - 0.1, STAGE.djZ) },
+  { fov: 30, pos: (t, o) => o.set(FOCUS.head.x + Math.sin(t * 0.25) * 0.8, FOCUS.head.y + 0.1, FOCUS.head.z + 3.4), look: (_t, o) => o.set(FOCUS.head.x, FOCUS.head.y - 0.2, FOCUS.head.z) },
   // hands on the decks, close
-  { fov: 34, pos: (t, o) => o.set(0.9 - Math.sin(t * 0.3) * 0.5, STAGE.floorY + 1.8, STAGE.boothZ + 1.0), look: (_t, o) => o.set(0, STAGE.floorY + 1.05, STAGE.boothZ - 0.2) },
+  { fov: 34, pos: (t, o) => o.set(FOCUS.hands.x + 0.9 - Math.sin(t * 0.3) * 0.5, FOCUS.hands.y + 0.75, FOCUS.hands.z + 1.2), look: (_t, o) => o.copy(FOCUS.hands) },
   // the crowd, from behind the DJ
   { fov: 48, pos: (_t, o) => o.set(0.6, STAGE.floorY + 3.6, STAGE.djZ - 1.0), look: (t, o) => o.set(Math.sin(t * 0.15) * 12, 1.6, 26) },
   // low angle up at the DJ
-  { fov: 40, pos: (t, o) => o.set(-1.6 + Math.sin(t * 0.2) * 0.4, STAGE.floorY + 0.5, STAGE.boothZ + 2.0), look: (_t, o) => o.set(0, HEAD_Y, STAGE.djZ) },
+  { fov: 40, pos: (t, o) => o.set(FOCUS.head.x - 1.6 + Math.sin(t * 0.2) * 0.4, STAGE.floorY + 0.5, FOCUS.head.z + 2.6), look: (_t, o) => o.set(FOCUS.head.x, FOCUS.head.y - 0.1, FOCUS.head.z) },
   // the crowd, from the side of the stage
   { fov: 42, pos: (_t, o) => o.set(18, STAGE.floorY + 5, -10), look: (t, o) => o.set(-6 + Math.sin(t * 0.2) * 6, 1.5, 18) },
 ];

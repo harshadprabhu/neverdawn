@@ -1,0 +1,34 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 1133,
+  "gender": 1,
+  "ageYears": 66,
+  "caucasian": 1,
+  "asian": 0,
+  "african": 0,
+  "weight": 0.4,
+  "hair": "short01",
+  "hairTint": "#9a948c",
+  "top": "camp_shirt",
+  "bottom": "trousers",
+  "shoes": "shoes03",
+  "garmentStyles": {
+   "camp_shirt": {
+    "color": "#101012"
+   },
+   "trousers": {
+    "color": "#0f0f12",
+    "pattern": "solid"
+   }
+  },
+  "name": "ff-gtr2",
+  "outfit": "none"
+ }
+}

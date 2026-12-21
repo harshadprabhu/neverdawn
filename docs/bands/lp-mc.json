@@ -1,0 +1,36 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 322,
+  "gender": 1,
+  "ageYears": 47,
+  "caucasian": 0.3,
+  "asian": 0.7,
+  "african": 0,
+  "weight": 0.45,
+  "hair": "short02",
+  "hairTint": "#141110",
+  "facialHair": "stubble",
+  "beardColor": "#1a1512",
+  "top": "oversized_tee",
+  "bottom": "trousers",
+  "shoes": "sneakers",
+  "garmentStyles": {
+   "oversized_tee": {
+    "color": "#2b2d33"
+   },
+   "trousers": {
+    "color": "#1b1c21",
+    "pattern": "solid"
+   }
+  },
+  "name": "lp-mc",
+  "outfit": "none"
+ }
+}

@@ -1,0 +1,35 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 1211,
+  "gender": 1,
+  "ageYears": 60,
+  "caucasian": 1,
+  "asian": 0,
+  "african": 0,
+  "weight": 0.35,
+  "muscle": 0.85,
+  "hair": "short02",
+  "hairTint": "#2a2018",
+  "top": "tank_top",
+  "bottom": "trousers",
+  "shoes": "combat_boots",
+  "garmentStyles": {
+   "tank_top": {
+    "color": "#e8e4dc"
+   },
+   "trousers": {
+    "color": "#202028",
+    "pattern": "solid"
+   }
+  },
+  "name": "rh-vox",
+  "outfit": "none"
+ }
+}

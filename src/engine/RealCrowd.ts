@@ -254,6 +254,8 @@ export class RealCrowd {
   private moodB = 1;
   private mix = 0;
   private wall = 0;
+  /** a mood the show asks for (the crowd answering a singer's call), instead of the music's */
+  override: number | null = null;
   nearCount = 0;
   farCount = 0;
 
@@ -645,7 +647,7 @@ export class RealCrowd {
     const beat = 60 / Math.max(80, f.bpm || 126);
     this.wall += dt;
     // mood cross-fades: no music → everyone idles; with music the calmest mood is still a groove
-    const want = f.playing ? Math.max(1, moodOf(f.state)) : 0;
+    const want = f.playing ? (this.override ?? Math.max(1, moodOf(f.state))) : 0;
     if (this.mix === 0 && want !== this.moodA) {
       this.moodB = want;
       this.mix = 0.0001;

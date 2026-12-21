@@ -36,7 +36,9 @@ import { LensPass } from './LensPass';
 import { playShout, type ShoutKind } from '../audio/crowdShout';
 import { STAGE } from './Stage';
 import { Snow } from './Snow';
-const STAGE_DJ = { y: STAGE.floorY + 1.6, z: STAGE.djZ };
+import { Band } from './Band';
+import { bandModel, type BandSpec } from '../config/bands';
+import { FOCUS } from './Stage';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export interface EngineStats {
@@ -89,7 +91,11 @@ export class FestivalEngine {
   private grade: ShaderPass | null = null;
   private fx!: ShowFx;
   /** the act on stage while an artist's music plays from Spotify; null = the house performer */
-  private act: { name: string; look: ActLook } | null = null;
+  private act: { name: string; look: ActLook; band?: BandSpec } | null = null;
+  /** a live band on stage in place of the DJ booth (rock acts) */
+  private band: Band | null = null;
+  /** band members' models, loaded the first time their band is picked */
+  private readonly bandModels = new Map<string, GLTF>();
   private feed: LiveFeed | null = null;
   private snow: Snow | null = null;
   private screenMessage: string | null = null;
@@ -192,6 +198,7 @@ export class FestivalEngine {
       this.mega.setScreenText(this.act.name.toUpperCase());
     } else this.mega.setScreenText(this.performerCfg.ledText);
     if (this.screenMessage) this.setScreenMessage(this.screenMessage);
+    if (this.act?.band && this.realistic) void this.mountBand(this.act.band, this.act.look.accent);
     if (q.imag > 0) {
       this.feed = new LiveFeed(q.imag, [...this.stage.videoScreens, this.mega.gateScreen]);
       this.stage.videoOn = true;
@@ -261,16 +268,75 @@ export class FestivalEngine {
       this.act = null;
       this.performer = this.makeRealPerformer();
     }
+    this.performer.group.visible = !this.band;
     this.scene.add(this.performer.group);
+  }
+
+  /** Put a band on stage (their models must be loaded): the DJ and booth step aside. */
+  private async mountBand(spec: BandSpec, accent: string) {
+    const req = this.actRequest;
+    this.unmountBand();
+    const band = new Band(spec, this.bandModels, this.show, accent);
+    // compile its shaders off the main thread before it appears
+    await this.renderer.compileAsync(band.group, this.camera, this.scene).catch(() => undefined);
+    if (req !== this.actRequest || this.act?.band !== spec) {
+      band.dispose();
+      return;
+    }
+    this.unmountBand();
+    this.band = band;
+    this.scene.add(band.group);
+    this.booth.group.visible = false;
+    this.performer.group.visible = false;
+    this.fx.wristbands = spec.wristbands ? 1 : 0;
+    this.lighting.setBand(true);
+  }
+
+  private unmountBand() {
+    if (!this.band) return;
+    this.scene.remove(this.band.group);
+    this.band.dispose();
+    this.band = null;
+    this.booth.group.visible = true;
+    if (this.performer) this.performer.group.visible = true;
+    this.fx.wristbands = 0;
+    this.lighting.setBand(false);
+    if (this.crowd instanceof RealCrowd) this.crowd.override = null;
   }
 
   /**
    * Put the original performer made for this artist's music on stage (loading their model the first
    * time), with the artist's name on the screens and the act's stage colours.
    */
-  async setAct(act: { name: string; look: ActLook } | null) {
+  async setAct(act: { name: string; look: ActLook; band?: BandSpec } | null) {
     const req = ++this.actRequest;
     this.act = act;
+    if (act?.band) {
+      const band = act.band;
+      this.show.setColors(...act.look.palette);
+      const text = act.name.toUpperCase();
+      this.stage.setText(text);
+      this.mega.setScreenText(text);
+      // only this band's members download (once; the browser keeps them)
+      const missing = band.members.map((m) => m.id).filter((id) => !this.bandModels.has(id));
+      try {
+        const loaded = await Promise.all(missing.map((id) => loadGLTF(bandModel(id))));
+        missing.forEach((id, i) => this.bandModels.set(id, loaded[i]));
+      } catch (e) {
+        console.error(e);
+        this.onError?.(`This band could not load: ${(e as Error).message}`);
+        return;
+      }
+      if (req !== this.actRequest) return;
+      // the band needs the realistic characters' lighting set-up; wait for them if they're still coming
+      if (!this.realistic) {
+        this.pendingBand = true;
+        return;
+      }
+      await this.mountBand(band, act.look.accent);
+      return;
+    }
+    this.unmountBand();
     if (act) this.show.setColors(...act.look.palette);
     else this.show.setPerformer(this.performerCfg);
     const text = act ? act.name.toUpperCase() : this.performerCfg.ledText;
@@ -289,6 +355,8 @@ export class FestivalEngine {
     this.swapPerformer();
   }
 
+  private pendingBand = false;
+
   async loadCharacters(onProgress?: (done: number, total: number) => void) {
     const files = [DJ_FILE, ...CROWD_FILES.slice(0, QUALITY[this.qualityLevel].crowdModels)];
     let done = 0;
@@ -303,6 +371,11 @@ export class FestivalEngine {
     await this.renderer.compileAsync(holder, this.camera, this.scene).catch(() => undefined);
     holder.remove(next.performer.group, next.crowd.group);
     this.swapCharacters(next);
+    if (this.band) this.performer.group.visible = false;
+    if (this.pendingBand && this.act?.band) {
+      this.pendingBand = false;
+      await this.mountBand(this.act.band, this.act.look.accent);
+    }
   }
 
   private setupPost() {
@@ -517,7 +590,10 @@ export class FestivalEngine {
     this.mega.update(dt, f, this.time);
     this.fx.update(dt, f, this.time, this.show.reduceFlashing);
     this.booth.update(dt, f, this.show.u.uColA.value, this.show.u.uColC.value);
-    this.performer.update(dt, f, this.time);
+    if (this.band) {
+      this.band.update(dt, f, this.time);
+      if (this.crowd instanceof RealCrowd) this.crowd.override = this.band.crowdMood;
+    } else this.performer.update(dt, f, this.time);
     this.lighting.update(dt, f, this.time);
     this.particles.update(f, this.time);
     this.snow?.update(this.time, this.camera);
@@ -535,7 +611,7 @@ export class FestivalEngine {
       const want = mode === 'booth' ? 0.55 : mode === 'cinematic' && this.camera.fov < 42 ? 1 : 0;
       const u = this.lens.uniforms;
       u.uAmount.value += (want - u.uAmount.value) * (1 - Math.exp(-dt * 3));
-      const djDist = this.camera.position.distanceTo(new THREE.Vector3(0, STAGE_DJ.y, STAGE_DJ.z));
+      const djDist = this.camera.position.distanceTo(FOCUS.head);
       u.uFocus.value = mode === 'booth' ? 1.6 : djDist;
       this.lens.enabled = u.uAmount.value > 0.01;
     }
@@ -573,6 +649,11 @@ export class FestivalEngine {
   }
 
   private disposeScene() {
+    if (this.band) {
+      this.scene.remove(this.band.group);
+      this.band.dispose();
+      this.band = null;
+    }
     this.feed?.dispose();
     this.feed = null;
     for (const part of [this.stage, this.mega, this.fx, this.booth, this.performer, this.crowd, this.lighting, this.particles, this.speakers, this.grounds, this.pyro]) {

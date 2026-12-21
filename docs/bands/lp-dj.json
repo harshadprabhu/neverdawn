@@ -1,0 +1,37 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 366,
+  "gender": 1,
+  "ageYears": 47,
+  "caucasian": 0,
+  "asian": 1,
+  "african": 0,
+  "weight": 0.45,
+  "hair": "short03",
+  "hairTint": "#121010",
+  "hat": "baseball_cap",
+  "top": "oversized_tee",
+  "bottom": "baggy_jeans",
+  "shoes": "sneakers",
+  "accessories": [
+   "headphones"
+  ],
+  "garmentStyles": {
+   "oversized_tee": {
+    "color": "#5a1414"
+   },
+   "baggy_jeans": {
+    "color": "#1d2230"
+   }
+  },
+  "name": "lp-dj",
+  "outfit": "none"
+ }
+}

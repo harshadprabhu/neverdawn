@@ -1,0 +1,35 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 1033,
+  "gender": 1,
+  "ageYears": 61,
+  "caucasian": 1,
+  "asian": 0,
+  "african": 0,
+  "height": 0.95,
+  "weight": 0.3,
+  "hair": "short03",
+  "hairTint": "#d8c8a0",
+  "top": "oversized_tee",
+  "bottom": "trousers",
+  "shoes": "combat_boots",
+  "garmentStyles": {
+   "oversized_tee": {
+    "color": "#18181c"
+   },
+   "trousers": {
+    "color": "#101014",
+    "pattern": "solid"
+   }
+  },
+  "name": "gr-bass",
+  "outfit": "none"
+ }
+}

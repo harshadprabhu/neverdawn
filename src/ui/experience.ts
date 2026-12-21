@@ -362,6 +362,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     current = SPOTIFY_ARTISTS.indexOf(a);
     userPaused = false;
     previewSkips = 0;
+    medley = false;
     root.querySelectorAll<HTMLButtonElement>('.lineup-card').forEach((c) => {
       const on = +c.dataset.artist! === current;
       c.classList.toggle('on', on);
@@ -370,7 +371,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     audio.stopAll();
     spotifyOn = true;
     engine.featureSource = 'autopilot';
-    void engine.setAct({ name: a.name, look: a.look });
+    void engine.setAct({ name: a.name, look: a.look, band: a.band });
     $<HTMLElement>('.now-dj b').textContent = a.name;
     $<HTMLElement>('.dj-genre-hud').textContent = a.genre;
     $<HTMLElement>('.now-track .title').textContent = 'Playing on SoundCloud';
@@ -392,7 +393,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   // ---- player buttons, through SoundCloud's own widget API ----------------------------
   type SCWidget = {
     bind(ev: string, fn: () => void): void;
-    toggle(): void; play(): void; prev(): void; next(): void;
+    toggle(): void; play(): void; prev(): void; next(): void; skip(i: number): void;
     getCurrentSoundIndex(cb: (i: number) => void): void;
     getSounds(cb: (s: unknown[]) => void): void;
     getPosition(cb: (ms: number) => void): void;
@@ -412,13 +413,23 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       // SoundCloud only lets some tracks play as 30-second previews in players like this one:
       // skip those, and move on to the next DJ if every track they have is a preview
       const preview = snd.policy === 'SNIP' || (!!snd.full_duration && !!snd.duration && snd.full_duration - snd.duration > 5000);
-      if (preview) {
+      if (preview && !medley) {
         previewSkips++;
+        const a = SPOTIFY_ARTISTS[current];
+        // a band whose label only allows previews here: rather than skip the band, play their
+        // previews one after another, a medley of the songs
+        const toMedley = () => {
+          medley = true;
+          showToast(`SoundCloud only lets most of ${a?.name ?? 'this band'}'s songs play as 30-second previews here, so this is a medley of them.`, 6000);
+          w.skip(0);
+          w.play();
+        };
         if (previewSkips > 30) {
           previewSkips = 0;
-          showToast(`${SPOTIFY_ARTISTS[current]?.name ?? 'This DJ'} only has previews on SoundCloud right now, so here's the next DJ.`, 4000);
+          if (a?.band) return toMedley();
+          showToast(`${a?.name ?? 'This DJ'} only has previews on SoundCloud right now, so here's the next DJ.`, 4000);
           nextDj(1);
-        } else w.getCurrentSoundIndex((i) => w.getSounds((all) => (i >= all.length - 1 ? nextDj(1) : (w.next(), w.play()))));
+        } else w.getCurrentSoundIndex((i) => w.getSounds((all) => (i >= all.length - 1 ? (a?.band ? toMedley() : nextDj(1)) : (w.next(), w.play()))));
         return;
       }
       // the show's beat grid: the track's own tempo if SoundCloud lists one, else the DJ's usual tempo
@@ -435,6 +446,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   let widget: SCWidget | null = null;
   let gridTrack: number | undefined;
   let previewSkips = 0;
+  /** playing a band's previews as a medley (their full songs aren't available here) */
+  let medley = false;
   let current = -1;
   let scApi: Promise<void> | null = null;
   const loadScApi = () =>

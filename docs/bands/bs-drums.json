@@ -1,0 +1,34 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 744,
+  "gender": 1,
+  "ageYears": 58,
+  "caucasian": 1,
+  "asian": 0,
+  "african": 0,
+  "weight": 0.55,
+  "muscle": 0.6,
+  "hair": "buzz",
+  "hairColor": "#2a2420",
+  "top": "tank_top",
+  "bottom": "cargo_shorts",
+  "shoes": "sneakers",
+  "garmentStyles": {
+   "tank_top": {
+    "color": "#1a1a1e"
+   },
+   "cargo_shorts": {
+    "color": "#22222a"
+   }
+  },
+  "name": "bs-drums",
+  "outfit": "none"
+ }
+}

@@ -1,0 +1,36 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 611,
+  "gender": 1,
+  "ageYears": 47,
+  "caucasian": 1,
+  "asian": 0,
+  "african": 0,
+  "height": 0.8,
+  "weight": 0.35,
+  "hair": "short02",
+  "hairTint": "#5a4630",
+  "facialHair": "stubble",
+  "beardColor": "#5a4630",
+  "top": "oversized_tee",
+  "bottom": "baggy_jeans",
+  "shoes": "sneakers",
+  "garmentStyles": {
+   "oversized_tee": {
+    "color": "#e85a8a"
+   },
+   "baggy_jeans": {
+    "color": "#2d3a55"
+   }
+  },
+  "name": "cp-vox",
+  "outfit": "none"
+ }
+}

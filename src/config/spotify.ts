@@ -6,6 +6,8 @@
  * Their names appear only as a music choice. The on-stage performer stays an original
  * character; nothing here implies these artists are performing or endorse the festival.
  */
+import { BANDS, type BandSpec } from './bands';
+
 export type Accessory = 'none' | 'visor' | 'cap' | 'halo' | 'shades' | 'band';
 
 /**
@@ -30,7 +32,8 @@ export interface ActLook {
 export interface SpotifyArtist {
   name: string;
   genre: string;
-  id: string;
+  /** Spotify artist id (DJs only) */
+  id?: string;
   look: ActLook;
   /** official YouTube uploads (the artist's own channel, or the festival/venue that filmed the set) */
   videos: string[];
@@ -42,6 +45,10 @@ export interface SpotifyArtist {
   set: string;
   /** shown as a tribute on the lineup card */
   tribute?: boolean;
+  /** who the tribute remembers, as shown on the card */
+  tributeTo?: string;
+  /** a live band (rock): its line-up and stage, in place of the DJ booth */
+  band?: BandSpec;
   /** known drop times (seconds) for particular SoundCloud tracks, by track id */
   drops?: Record<string, number[]>;
 }
@@ -58,7 +65,7 @@ export const SPOTIFY_ARTISTS: SpotifyArtist[] = [
   { name: 'Charlotte de Witte', genre: 'Techno', id: '1lJhME1ZpzsEa5M0wW6Mso',
     look: { body: 'models/acts/witte.json', accessory: 'none', accent: '#ff1a2e', palette: ['#ff1a2e', '#3a0008', '#ffffff'], hype: 0.25, scratch: 0.2 }, videos: ['LokGuI6R4Bg'], soundcloud: 'https://soundcloud.com/charlottedewittemusic/tomorrowland2025closing', bpm: 135, set: 'Tomorrowland 2025 closing set' },
   // tribute to Tim Bergling (1989-2018); the performer is an original character, not a likeness
-  { name: 'Avicii', genre: 'Progressive house', id: '1vCWHaC5f2uS3yhpwWbIA6', tribute: true,
+  { name: 'Avicii', genre: 'Progressive house', id: '1vCWHaC5f2uS3yhpwWbIA6', tribute: true, tributeTo: 'Tim Bergling, 1989–2018',
     look: { body: 'models/acts/avicii.json', accessory: 'none', accent: '#f5c26b', palette: ['#f5a623', '#3fd0c9', '#fff1d6'], hype: 0.7, scratch: 0.2 }, videos: [], soundcloud: 'https://soundcloud.com/aviciiofficial', bpm: 128, set: 'Tribute' },
   { name: 'Calvin Harris', genre: 'Dance pop / house', id: '7CajNmpbOovFoOoasH2HaY',
     look: { body: 'models/acts/harris.json', accessory: 'none', accent: '#ff7b54', palette: ['#ff6b4a', '#ffb36b', '#39b7ff'], hype: 0.6, scratch: 0.2 }, videos: ['GEqcQnf05cw', 'Tz8ullZfVvo', '8NCvtqKmKHI', '0ylnK2stNKs'], soundcloud: 'https://soundcloud.com/calvinharris', bpm: 126, set: 'Latest tracks' },
@@ -70,7 +77,37 @@ export const SPOTIFY_ARTISTS: SpotifyArtist[] = [
     look: { body: 'models/acts/skrillex.json', accessory: 'none', accent: '#9dff00', palette: ['#9dff00', '#ff00b8', '#00e5ff'], hype: 1, scratch: 0.7 }, videos: ['ni2pGkTPLDo', '0GzAJrz9T4s', 'T7SvN0dkQps', 'i8Vgo5S-_NM'], soundcloud: 'https://soundcloud.com/skrillex', bpm: 140, set: 'Latest tracks' },
   { name: 'Marshmello', genre: 'Future bass / EDM', id: '64KEffDW9EtZ1y2vBYgq8T',
     look: { body: 'models/acts/mello.json', accessory: 'none', accent: '#ffb8ea', palette: ['#ff8ad8', '#7fe8ff', '#ffffff'], hype: 0.9, scratch: 0.2 }, videos: ['5YpSezDdpyE', '5M5UiAxHGaQ', 'Mkk9-CVu1qg', 'CbGuNX8Z1XQ'], soundcloud: 'https://soundcloud.com/marshmellomusic', bpm: 128, set: 'Latest tracks' },
+  // ---- live rock bands: real line-ups and stage habits, original performers (see src/config/bands.ts)
+  { name: 'Linkin Park', genre: 'Nu metal / alternative rock', band: BANDS['Linkin Park'],
+    look: { body: 'dj', accessory: 'none', accent: '#ff3b30', palette: ['#ff3b30', '#f2f2f2', '#3a7bff'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/linkinpark', bpm: 105, set: BANDS['Linkin Park'].basis },
+  { name: 'Imagine Dragons', genre: 'Pop rock', band: BANDS['Imagine Dragons'],
+    look: { body: 'dj', accessory: 'none', accent: '#ff8a00', palette: ['#ff8a00', '#1fd1ff', '#ffffff'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/imaginedragons', bpm: 120, set: BANDS['Imagine Dragons'].basis },
+  { name: 'Queen', genre: 'Rock', band: BANDS['Queen'], tribute: true, tributeTo: 'Freddie Mercury, 1946–1991',
+    look: { body: 'dj', accessory: 'none', accent: '#ffd23f', palette: ['#ffd23f', '#ff2f4f', '#ffffff'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/queen-69312', bpm: 110, set: BANDS['Queen'].basis },
+  { name: 'Coldplay', genre: 'Pop rock', band: BANDS['Coldplay'],
+    look: { body: 'dj', accessory: 'none', accent: '#ff4fd8', palette: ['#ff4fd8', '#4dd2ff', '#ffd23f'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/coldplay', bpm: 125, set: BANDS['Coldplay'].basis },
+  { name: 'Black Sabbath', genre: 'Heavy metal', band: BANDS['Black Sabbath'], tribute: true, tributeTo: 'Ozzy Osbourne, 1948–2025',
+    look: { body: 'dj', accessory: 'none', accent: '#ff5a1f', palette: ['#8a0a14', '#ff5a1f', '#5a2a8a'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/blacksabbath', bpm: 100, set: BANDS['Black Sabbath'].basis },
+  { name: 'AC/DC', genre: 'Hard rock', band: BANDS['AC/DC'],
+    look: { body: 'dj', accessory: 'none', accent: '#ffcc33', palette: ['#ff2a1a', '#ffcc33', '#ffffff'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/acdcofficial', bpm: 125, set: BANDS['AC/DC'].basis },
+  { name: 'Metallica', genre: 'Heavy metal', band: BANDS['Metallica'],
+    look: { body: 'dj', accessory: 'none', accent: '#3aa8ff', palette: ['#3aa8ff', '#ffffff', '#ff3030'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/officialmetallica', bpm: 125, set: BANDS['Metallica'].basis },
+  { name: "Guns N' Roses", genre: 'Hard rock', band: BANDS["Guns N' Roses"],
+    look: { body: 'dj', accessory: 'none', accent: '#ff2a2a', palette: ['#ff2a2a', '#ffd23f', '#ff7a2f'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/guns-n-roses-official', bpm: 122, set: BANDS["Guns N' Roses"].basis },
+  { name: 'Foo Fighters', genre: 'Alternative rock', band: BANDS['Foo Fighters'],
+    look: { body: 'dj', accessory: 'none', accent: '#ff3b30', palette: ['#ff3b30', '#ffffff', '#ffd23f'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/foofighters', bpm: 130, set: BANDS['Foo Fighters'].basis },
+  { name: 'Red Hot Chili Peppers', genre: 'Funk rock', band: BANDS['Red Hot Chili Peppers'],
+    look: { body: 'dj', accessory: 'none', accent: '#ff6a1f', palette: ['#ff6a1f', '#ffd23f', '#3aff8a'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/red-hot-chili-peppers-official', bpm: 110, set: BANDS['Red Hot Chili Peppers'].basis },
 ];
+
+/** The show categories picked at the start: only the chosen kind of act downloads. */
+export type Category = 'dj' | 'rock';
+export const CATEGORIES: { id: Category; label: string; blurb: string }[] = [
+  { id: 'dj', label: 'DJ sets', blurb: 'Electronic headliners at the decks' },
+  { id: 'rock', label: 'Rock bands', blurb: 'Full bands live: drums, guitars, singer' },
+];
+export const categoryOf = (a: SpotifyArtist): Category => (a.band ? 'rock' : 'dj');
+export const actsIn = (c: Category) => SPOTIFY_ARTISTS.filter((a) => categoryOf(a) === c);
 
 export const spotifyArtistUrl = (a: SpotifyArtist) => `https://open.spotify.com/artist/${a.id}`;
 export const spotifyEmbedUrl = (a: SpotifyArtist) => `https://open.spotify.com/embed/artist/${a.id}?utm_source=generator&theme=0`;

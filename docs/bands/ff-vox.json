@@ -1,0 +1,35 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 1111,
+  "gender": 1,
+  "ageYears": 56,
+  "caucasian": 1,
+  "asian": 0,
+  "african": 0,
+  "weight": 0.45,
+  "hair": "short03",
+  "hairTint": "#2a2018",
+  "facialHair": "stubble",
+  "beardColor": "#1c1612",
+  "top": "oversized_tee",
+  "bottom": "baggy_jeans",
+  "shoes": "sneakers",
+  "garmentStyles": {
+   "oversized_tee": {
+    "color": "#16161a"
+   },
+   "baggy_jeans": {
+    "color": "#26314a"
+   }
+  },
+  "name": "ff-vox",
+  "outfit": "none"
+ }
+}

@@ -1,0 +1,4 @@
+# Cloudflare Pages: models are fetched as models/x.json?h=<fingerprint of their bytes>, so they never
+# change under the same address and browsers may keep them for a year.
+/models/*
+  Cache-Control: public, max-age=31536000, immutable

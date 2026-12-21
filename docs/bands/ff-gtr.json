@@ -1,0 +1,34 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 1122,
+  "gender": 1,
+  "ageYears": 54,
+  "caucasian": 1,
+  "asian": 0,
+  "african": 0,
+  "weight": 0.45,
+  "hair": "short03",
+  "hairTint": "#3a2a20",
+  "top": "oversized_tee",
+  "bottom": "trousers",
+  "shoes": "sneakers",
+  "garmentStyles": {
+   "oversized_tee": {
+    "color": "#3a3a44"
+   },
+   "trousers": {
+    "color": "#16161a",
+    "pattern": "solid"
+   }
+  },
+  "name": "ff-gtr",
+  "outfit": "none"
+ }
+}

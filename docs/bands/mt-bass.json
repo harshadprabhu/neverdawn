@@ -1,0 +1,34 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 933,
+  "gender": 1,
+  "ageYears": 60,
+  "caucasian": 0.4,
+  "asian": 0,
+  "african": 0.6,
+  "weight": 0.55,
+  "muscle": 0.8,
+  "hair": "short04",
+  "hairTint": "#0e0c0b",
+  "top": "singlet",
+  "bottom": "cargo_shorts",
+  "shoes": "combat_boots",
+  "garmentStyles": {
+   "singlet": {
+    "color": "#1c1c20"
+   },
+   "cargo_shorts": {
+    "color": "#1a1a1e"
+   }
+  },
+  "name": "mt-bass",
+  "outfit": "none"
+ }
+}

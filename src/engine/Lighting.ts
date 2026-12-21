@@ -85,6 +85,7 @@ export class Lighting {
   private sweepT = 0;
   private readonly tmp = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
+  private bandOn = false;
 
   constructor(private readonly show: Show, beamCount: number, laserCount: number) {
     // ---- real lights (few, so mobile GPUs cope) --------------------------------
@@ -324,8 +325,30 @@ export class Lighting {
       l.color.copy(i === 1 ? u.uColB.value : i === 0 ? u.uColA.value : u.uColC.value);
       l.intensity = 25 + 110 * f.bass * (0.4 + e) + 120 * flash;
     }
-    this.keyLight.intensity = 150 + 120 * f.beatPulse * e;
-    this.hemi.intensity = 0.45 + 0.6 * flash;
+    this.keyLight.intensity = this.bandOn ? 260 + 90 * f.beatPulse * e : 150 + 120 * f.beatPulse * e;
+    this.hemi.intensity = (this.bandOn ? 0.8 : 0.45) + 0.6 * flash;
+  }
+
+  /** A band on stage: the key light opens into a wide front wash over the whole band instead of a tight spot on the DJ. */
+  setBand(on: boolean) {
+    this.bandOn = on;
+    const k = this.keyLight;
+    if (on) {
+      k.position.set(0, 13, -3);
+      k.target.position.set(0, STAGE.floorY + 1.1, -16.2);
+      k.angle = 0.62;
+      k.penumbra = 0.45;
+      k.distance = 40;
+      k.decay = 1.1;
+    } else {
+      k.position.set(0, 12, -6);
+      k.target.position.set(0, STAGE.floorY + 1.4, STAGE.djZ);
+      k.angle = 0.22;
+      k.penumbra = 0.6;
+      k.distance = 30;
+      k.decay = 1.4;
+    }
+    k.target.updateMatrixWorld();
   }
 
   dispose() {

@@ -1,0 +1,34 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "detail": "medium",
+  "rig": "game",
+  "skin": "auto",
+  "faceShapes": false,
+  "underwear": true,
+  "seed": 533,
+  "gender": 1,
+  "ageYears": 33,
+  "caucasian": 1,
+  "asian": 0,
+  "african": 0,
+  "weight": 0.4,
+  "hair": "short02",
+  "hairTint": "#4a3a2a",
+  "top": "camp_shirt",
+  "bottom": "trousers",
+  "shoes": "shoes02",
+  "garmentStyles": {
+   "camp_shirt": {
+    "color": "#d9d9de"
+   },
+   "trousers": {
+    "color": "#3a3a40",
+    "pattern": "solid"
+   }
+  },
+  "name": "qn-bass",
+  "outfit": "none"
+ }
+}

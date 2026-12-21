@@ -194,12 +194,19 @@ export class ShowFx {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      uniforms: { ...this.show.u, uLevel: { value: 0 }, uPx: { value: 1 } },
+      uniforms: { ...this.show.u, uLevel: { value: 0 }, uPx: { value: 1 }, uBands: { value: 0 } },
       vertexShader: /* glsl */ `
-        uniform float uTime, uLevel, uPx; attribute float aSeed; varying float vA; varying vec3 vW;
+        uniform float uTime, uLevel, uPx, uBands, uBeatTime, uBeat; uniform vec3 uColA, uColB, uColC;
+        attribute float aSeed; varying float vA; varying vec3 vW; varying vec3 vC;
         void main(){
           // each phone is up for a while, then down; more of them are up when uLevel is high
           float up = step(aSeed, uLevel) * (0.6 + 0.4 * sin(uTime * (0.3 + aSeed) + aSeed * 40.0));
+          // LED wristbands (a show that hands them out): every one lit, colours sweeping through the
+          // crowd in waves on the beat
+          float wave = fract(uBeatTime * 0.25 - position.z * 0.012 + abs(position.x) * 0.006);
+          vec3 band = wave < 0.333 ? uColA : (wave < 0.666 ? uColB : uColC);
+          vC = mix(vec3(0.85, 0.9, 1.0), band * 1.3, uBands);
+          up = mix(up, 0.75 + 0.25 * uBeat, uBands);
           vec3 p = position + vec3(sin(uTime * 0.7 + aSeed * 30.0) * 0.05, 0.0, 0.0);
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           vA = up;
@@ -208,13 +215,13 @@ export class ShowFx {
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
-        varying float vA; varying vec3 vW;
+        varying float vA; varying vec3 vW; varying vec3 vC;
         ${GLSL_FOG}
         void main(){
           vec2 c = gl_PointCoord - 0.5;
           float a = smoothstep(0.5, 0.1, length(c)) * vA;
           if (a < 0.01) discard;
-          vec3 col = applyFog(vec3(0.85, 0.9, 1.0) * a * 1.6, length(vW - cameraPosition) * 0.5);
+          vec3 col = applyFog(vC * a * 1.6, length(vW - cameraPosition) * 0.5);
           gl_FragColor = vec4(col, a);
         }`,
     });
@@ -224,6 +231,9 @@ export class ShowFx {
     this.group.add(pts);
     this.disposables.push(geo, mat);
   }
+
+  /** LED wristbands for the whole crowd, lit in time with the music (0 = off, 1 = on) */
+  wristbands = 0;
 
   /** Point sprites are sized in device pixels, so they need the renderer's pixel ratio and height. */
   setScale(px: number) {
@@ -289,7 +299,11 @@ export class ShowFx {
     this.sheetLevel += (sheetTarget - this.sheetLevel) * k;
     const phoneTarget = f.state === 'breakdown' ? 0.85 : f.state === 'calm' ? 0.6 : f.state === 'build' ? 0.35 : f.state === 'groove' ? 0.12 : f.state === 'drop' ? 0.08 : 0.3;
     this.phoneLevel += (phoneTarget - this.phoneLevel) * (1 - Math.exp(-dt * 0.8));
-    if (this.phoneMat) this.phoneMat.uniforms.uLevel.value = this.phoneLevel;
+    if (this.phoneMat) {
+      this.phoneMat.uniforms.uLevel.value = this.phoneLevel;
+      const u = this.phoneMat.uniforms.uBands;
+      u.value += ((f.playing ? this.wristbands : 0) - u.value) * (1 - Math.exp(-dt * 1.5));
+    }
 
     this.updateBeams(f, time, reduceFlashing);
     this.updateSheets(f, time);
