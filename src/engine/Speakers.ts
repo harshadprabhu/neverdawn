@@ -36,14 +36,34 @@ export class Speakers {
     this.disposables.push(lineBody, lineFace, subBody, coneGeo, capGeo, rimGeo, chain);
 
     // Hanging line arrays, curved (J-shape) toward the audience
+    // [x, top y, z, turn toward the crowd, boxes, scale]: main hangs, then two festival-size outer hangs
+    const HANGS: [number, number, number, number, number, number][] = [
+      [18.3, 15.2, -11.8, 0.22, 11, 1],
+      [30, 27, -14, 0.34, 16, 1.55],
+      [43, 33, -19, 0.45, 18, 1.8],
+    ];
+    const mastParts: THREE.Mesh[] = [];
+    for (const [hx, hy, hz, turn, boxes, sc] of HANGS)
     for (const side of [-1, 1]) {
       const arr = new THREE.Group();
-      arr.position.set(side * 18.3, 15.2, -11.8);
-      arr.rotation.y = side * -0.22;
+      arr.position.set(side * hx, hy, hz);
+      arr.rotation.y = side * -turn;
+      arr.scale.setScalar(sc);
+      if (sc > 1) {
+        // steel mast and boom the outer arrays hang from
+        const mast = new THREE.Mesh(chain, rigMat);
+        mast.scale.set(14, hy + 2, 14);
+        mast.position.set(side * (hx + 2.6 * sc), (hy + 2) / 2, hz - 1.2);
+        const boom = new THREE.Mesh(chain, rigMat);
+        boom.scale.set(10, 3.4 * sc, 10);
+        boom.rotation.z = Math.PI / 2;
+        boom.position.set(side * (hx + 1.0 * sc), hy + 1.2, hz - 1.2);
+        mastParts.push(mast, boom);
+      }
       let y = 0, tilt = 0;
-      for (let i = 0; i < 11; i++) {
+      for (let i = 0; i < boxes; i++) {
         const box = new THREE.Group();
-        tilt += i < 5 ? 0.012 : 0.05;
+        tilt += i < boxes * 0.45 ? 0.012 : 0.05;
         y -= 0.44;
         box.position.set(0, y, Math.sin(tilt) * 0.6);
         box.rotation.x = tilt;
@@ -61,6 +81,7 @@ export class Speakers {
       }
       this.group.add(arr);
     }
+    for (const m of mastParts) this.group.add(m);
 
     // Ground subwoofer stacks in front of the stage, behind the barrier
     const cab = (w: THREE.Vector3, rotY: number) => {
@@ -83,6 +104,11 @@ export class Speakers {
     };
     for (const x of [-14, -9.5, 9.5, 14]) {
       for (let s = 0; s < 2; s++) cab(new THREE.Vector3(x, 0.38 + s * 0.76, -9.6), 0);
+    }
+    // a wall of subwoofers along both sides of the stage front, two high
+    for (const side of [-1, 1]) {
+      for (let k = 0; k < 4; k++)
+        for (let s = 0; s < 2; s++) cab(new THREE.Vector3(side * (24 + k * 1.45), 0.38 + s * 0.76, -10.2 - k * 0.35), side * -0.15);
     }
     // Side fills on the stage deck, angled toward the DJ booth and front rows
     for (const side of [-1, 1]) {

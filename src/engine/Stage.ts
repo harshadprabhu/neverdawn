@@ -19,6 +19,10 @@ export const STAGE = {
   userSpot: new THREE.Vector3(0, 0, 9),
 };
 
+/** 1×1 black texture: a screen's video input when no live feed is connected (and while the feed itself renders). */
+export const NO_VIDEO = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+NO_VIDEO.needsUpdate = true;
+
 /** LED screen material. mode weights: x tunnel, y spectrum bars, z text, w plasma */
 export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; aspect: number; text?: string; brightness?: number }) {
   const mat = new THREE.ShaderMaterial({
@@ -30,6 +34,8 @@ export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; 
       uText: { value: textMask(opts.text ?? 'NEVERDAWN') },
       uBright: { value: opts.brightness ?? 1 },
       uSeed: { value: Math.random() * 10 },
+      uVideo: { value: NO_VIDEO as THREE.Texture },
+      uVideoMix: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -37,7 +43,7 @@ export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; 
     fragmentShader: /* glsl */ `
       uniform float uTime,uBass,uMid,uHigh,uBeat,uPhase,uBeatTime,uEnergy,uDrop,uBuild,uAspect,uBright,uSeed,uFlash;
       uniform vec3 uColA,uColB,uColC; uniform vec2 uRes; uniform vec4 uMix;
-      uniform sampler2D uSpec; uniform sampler2D uText;
+      uniform sampler2D uSpec; uniform sampler2D uText; uniform sampler2D uVideo; uniform float uVideoMix;
       varying vec2 vUv;
       float spec(float x){ return texture2D(uSpec, vec2(clamp(x,0.0,1.0)*0.92+0.02, 0.5)).r; }
       void main(){
@@ -66,6 +72,10 @@ export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; 
         float pl = sin(p.x*2.1 + uTime*0.35) + sin(p.y*3.0 - uTime*0.25) + sin((p.x+p.y)*1.7 + uTime*0.2);
         vec3 plasma = mix(uColA, uColB, 0.5+0.5*sin(pl)) * (0.35+0.4*uMid);
         vec3 col = tunnel*uMix.x + bars*uMix.y + text*uMix.z + plasma*uMix.w;
+        // live camera feed (portrait 9:16), cropped to the screen's shape and shown through the LED pixels
+        vec2 vuv = vec2(0.5 + (cuv.x-0.5)*min(uAspect/0.5625, 1.0), cuv.y);
+        vec3 vid = pow(clamp(texture2D(uVideo, vuv).rgb, 0.0, 1.0), vec3(0.4545)) * 0.42;
+        col = mix(col, vid, uVideoMix);
         col += vec3(1.0)*uFlash*0.9;
         col *= led * uBright * 2.4;
         col += vec3(0.012,0.012,0.02); // unlit LED body
@@ -78,6 +88,9 @@ export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; 
 export class Stage {
   readonly group = new THREE.Group();
   readonly led: THREE.ShaderMaterial[] = [];
+  /** Screens that show the live camera feed when it is on. */
+  readonly videoScreens: THREE.ShaderMaterial[] = [];
+  videoOn = false;
   private readonly arches: { mat: THREE.ShaderMaterial; level: number; delay: number }[] = [];
   private readonly stripMat: THREE.ShaderMaterial;
   private archTrigger = 0;
@@ -157,7 +170,8 @@ export class Stage {
 
     // ---- angled side screens -------------------------------------------------
     for (const side of [-1, 1]) {
-      const m = makeLedMaterial(show, { cols: 48, rows: 96, aspect: 7 / 14, text: ledText, brightness: 0.9 });
+      const m = makeLedMaterial(show, { cols: 64, rows: 128, aspect: 7 / 14, text: ledText, brightness: 0.9 });
+      this.videoScreens.push(m);
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(7, 14), m);
       scr.position.set(side * 24.5, STAGE.floorY + 7.6, -16.5);
       scr.rotation.y = -side * 0.55;
@@ -173,7 +187,8 @@ export class Stage {
 
     // ---- outer wings: tall angled LED towers that widen the stage ---------------
     for (const side of [-1, 1]) {
-      const m = makeLedMaterial(show, { cols: 56, rows: 150, aspect: 9 / 24, text: ledText, brightness: 0.85 });
+      const m = makeLedMaterial(show, { cols: 64, rows: 170, aspect: 9 / 24, text: ledText, brightness: 0.85 });
+      this.videoScreens.push(m);
       m.uniforms.uSeed.value = side > 0 ? 3.3 : 7.1;
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(9, 24), m);
       scr.position.set(side * 34, 12.5, -12.5);
@@ -384,6 +399,13 @@ export class Stage {
       v.z += (target[2] - v.z) * k;
       v.w += (target[3] - v.w) * k;
     }
+    // live feed on the side screens: mostly camera in the groove and breakdown, mixed with graphics on drops
+    const vt = !this.videoOn ? 0
+      : f.state === 'drop' ? 0.7
+      : f.state === 'build' ? 0.5
+      : f.state === 'silent' ? 0
+      : 0.9;
+    for (const m of this.videoScreens) m.uniforms.uVideoMix.value += (vt - m.uniforms.uVideoMix.value) * k;
   }
 
   dispose() {

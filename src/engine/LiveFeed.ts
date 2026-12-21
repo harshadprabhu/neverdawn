@@ -1,0 +1,73 @@
+/**
+ * Live camera feed for the side screens, like the camera crews at a real festival: a second camera
+ * films the DJ, their hands on the decks and the crowd, cutting shots on the beat. It renders into a
+ * small portrait (9:16) texture every few frames, which the LED screens show through their pixels.
+ */
+import * as THREE from 'three';
+import { NO_VIDEO, STAGE } from './Stage';
+import type { AudioFeatures } from '../audio/Analyzer';
+
+interface FeedShot {
+  fov: number;
+  pos: (t: number, o: THREE.Vector3) => THREE.Vector3;
+  look: (t: number, o: THREE.Vector3) => THREE.Vector3;
+}
+
+const HEAD_Y = STAGE.floorY + 1.45;
+
+const SHOTS: FeedShot[] = [
+  // DJ, medium shot from the front of the booth
+  { fov: 30, pos: (t, o) => o.set(Math.sin(t * 0.25) * 0.8, HEAD_Y + 0.2, STAGE.djZ + 3.4), look: (_t, o) => o.set(0, HEAD_Y - 0.1, STAGE.djZ) },
+  // hands on the decks, close
+  { fov: 34, pos: (t, o) => o.set(0.9 - Math.sin(t * 0.3) * 0.5, STAGE.floorY + 1.8, STAGE.boothZ + 1.0), look: (_t, o) => o.set(0, STAGE.floorY + 1.05, STAGE.boothZ - 0.2) },
+  // the crowd, from behind the DJ
+  { fov: 48, pos: (_t, o) => o.set(0.6, STAGE.floorY + 3.6, STAGE.djZ - 1.0), look: (t, o) => o.set(Math.sin(t * 0.15) * 12, 1.6, 26) },
+  // low angle up at the DJ
+  { fov: 40, pos: (t, o) => o.set(-1.6 + Math.sin(t * 0.2) * 0.4, STAGE.floorY + 0.5, STAGE.boothZ + 2.0), look: (_t, o) => o.set(0, HEAD_Y, STAGE.djZ) },
+  // the crowd, from the side of the stage
+  { fov: 42, pos: (_t, o) => o.set(18, STAGE.floorY + 5, -10), look: (t, o) => o.set(-6 + Math.sin(t * 0.2) * 6, 1.5, 18) },
+];
+
+export class LiveFeed {
+  private readonly rt = new THREE.WebGLRenderTarget(288, 512, { depthBuffer: true });
+  private readonly cam = new THREE.PerspectiveCamera(32, 9 / 16, 0.1, 500);
+  private frame = 0;
+  private shot = 0;
+  private shotStart = 0;
+  private shotBeat = 0;
+  private readonly tmp = new THREE.Vector3();
+
+  constructor(private readonly every: number, private readonly screens: THREE.ShaderMaterial[]) {
+    for (const m of screens) m.uniforms.uVideo.value = this.rt.texture;
+  }
+
+  update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, f: AudioFeatures, time: number) {
+    // cut to a new shot every 8 beats (or every 5 s without beats)
+    if ((f.beat && f.beatCount - this.shotBeat >= 8) || time - this.shotStart > 5) {
+      this.shot = (this.shot + 1 + (f.beatCount % 3 === 0 ? 1 : 0)) % SHOTS.length;
+      this.shotStart = time;
+      this.shotBeat = f.beatCount;
+    }
+    if (++this.frame % this.every !== 0) return;
+    const s = SHOTS[this.shot];
+    const t = time - this.shotStart;
+    s.pos(t, this.cam.position);
+    this.cam.lookAt(s.look(t, this.tmp));
+    if (this.cam.fov !== s.fov) {
+      this.cam.fov = s.fov;
+      this.cam.updateProjectionMatrix();
+    }
+    // the screens must not sample the texture being drawn into
+    for (const m of this.screens) m.uniforms.uVideo.value = NO_VIDEO;
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.rt);
+    renderer.render(scene, this.cam);
+    renderer.setRenderTarget(prev);
+    for (const m of this.screens) m.uniforms.uVideo.value = this.rt.texture;
+  }
+
+  dispose() {
+    for (const m of this.screens) m.uniforms.uVideo.value = NO_VIDEO;
+    this.rt.dispose();
+  }
+}

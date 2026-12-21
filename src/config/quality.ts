@@ -15,14 +15,18 @@ export interface QualitySettings {
   lasers: number;
   haze: number;
   stars: number;
+  flags: number;
+  towerLasers: number;
+  /** Live camera feed on the side screens: render it every N frames (0 = off). */
+  imag: number;
   msaa: number;
 }
 
 export const QUALITY: Record<QualityLevel, QualitySettings> = {
-  low: { level: 'low', pixelRatioCap: 1, crowdCount: 320, crowdDetailRadius: 10, nearCrowd: 220, farCrowd: 3500, bloom: false, bloomResolution: 0.5, beams: 10, lasers: 8, haze: 120, stars: 500, msaa: 0 },
-  medium: { level: 'medium', pixelRatioCap: 1.25, crowdCount: 700, crowdDetailRadius: 16, nearCrowd: 600, farCrowd: 9000, bloom: true, bloomResolution: 0.5, beams: 14, lasers: 14, haze: 260, stars: 900, msaa: 0 },
-  high: { level: 'high', pixelRatioCap: 1.6, crowdCount: 1400, crowdDetailRadius: 24, nearCrowd: 1300, farCrowd: 18000, bloom: true, bloomResolution: 0.6, beams: 18, lasers: 20, haze: 420, stars: 1400, msaa: 4 },
-  ultra: { level: 'ultra', pixelRatioCap: 2, crowdCount: 2600, crowdDetailRadius: 34, nearCrowd: 2400, farCrowd: 32000, bloom: true, bloomResolution: 0.75, beams: 24, lasers: 26, haze: 650, stars: 2000, msaa: 4 },
+  low: { level: 'low', pixelRatioCap: 1, crowdCount: 320, crowdDetailRadius: 10, nearCrowd: 220, farCrowd: 3500, bloom: false, bloomResolution: 0.5, beams: 10, lasers: 8, haze: 120, stars: 500, flags: 30, towerLasers: 0, imag: 0, msaa: 0 },
+  medium: { level: 'medium', pixelRatioCap: 1.25, crowdCount: 700, crowdDetailRadius: 16, nearCrowd: 600, farCrowd: 9000, bloom: true, bloomResolution: 0.5, beams: 14, lasers: 14, haze: 260, stars: 900, flags: 90, towerLasers: 8, imag: 3, msaa: 0 },
+  high: { level: 'high', pixelRatioCap: 1.6, crowdCount: 1400, crowdDetailRadius: 24, nearCrowd: 1300, farCrowd: 18000, bloom: true, bloomResolution: 0.6, beams: 18, lasers: 20, haze: 420, stars: 1400, flags: 150, towerLasers: 12, imag: 2, msaa: 4 },
+  ultra: { level: 'ultra', pixelRatioCap: 2, crowdCount: 2600, crowdDetailRadius: 34, nearCrowd: 2400, farCrowd: 32000, bloom: true, bloomResolution: 0.75, beams: 24, lasers: 26, haze: 650, stars: 2000, flags: 220, towerLasers: 16, imag: 2, msaa: 4 },
 };
 
 export const QUALITY_ORDER: QualityLevel[] = ['low', 'medium', 'high', 'ultra'];

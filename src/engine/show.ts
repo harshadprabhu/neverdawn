@@ -67,7 +67,7 @@ export class Show {
       uColC: { value: new THREE.Color('#ff2fb3') },
       uSpec: { value: tex },
       uFogColor: { value: new THREE.Color('#05040b') },
-      uFogDensity: { value: 0.012 },
+      uFogDensity: { value: 0.0095 },
       uPools: { value: Array.from({ length: MAX_POOLS }, () => new THREE.Vector4(0, 0, 1, 0)) },
       uPoolCol: { value: Array.from({ length: MAX_POOLS }, () => new THREE.Color(0, 0, 0)) },
       uFlash: { value: 0 },

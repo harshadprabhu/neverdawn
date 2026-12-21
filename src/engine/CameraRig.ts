@@ -19,12 +19,15 @@ interface Shot {
   beats: number;
   pos: (t: number, out: THREE.Vector3) => THREE.Vector3;
   look: (t: number, out: THREE.Vector3) => THREE.Vector3;
-  fov: number;
+  /** fixed, or changing over the shot for zooms (t runs 0..1) */
+  fov: number | ((t: number) => number);
 }
 
 const DJ = new THREE.Vector3(0, STAGE.floorY + 1.55, STAGE.djZ);
 
 const SHOTS: Shot[] = [
+  // the whole mainstage from far back, high, sweeping across (also the drop shot)
+  { beats: 16, fov: 50, pos: (t, o) => o.set(-45 + 90 * t, 32 - 8 * t, 120 - 25 * t), look: (t, o) => o.set(-6 + 12 * t, 20, -28) },
   // wide crane rising over the crowd
   { beats: 16, fov: 55, pos: (t, o) => o.set(-6 + 12 * t, 7 + 6 * t, 34 - 4 * t), look: (_t, o) => o.set(0, 7, -16) },
   // low dolly along the front row
@@ -37,6 +40,14 @@ const SHOTS: Shot[] = [
   { beats: 16, fov: 60, pos: (t, o) => o.set(26 - 4 * t, 10 - 3 * t, 4 + 6 * t), look: (_t, o) => o.set(-2, 5, -10) },
   // in the crowd, looking up at the arches
   { beats: 8, fov: 62, pos: (t, o) => o.set(2.5 - 5 * t, 1.65, 3.5), look: (t, o) => o.set(0, 8 + 2 * t, -18) },
+  // drone flyover: low over the crowd, rising toward the stage
+  { beats: 16, fov: 62, pos: (t, o) => o.set(4 * Math.sin(t * 3), 5 + 9 * t, 90 - 70 * t), look: (t, o) => o.set(0, 10 + 6 * t, -30) },
+  // zoom out: starts tight on the DJ from the middle of the field, pulls out to the full stage
+  { beats: 16, fov: (t) => 9 + 51 * t * t, pos: (t, o) => o.set(1.5, 3.2 + 2 * t, 45 + 6 * t), look: (t, o) => o.set(0, STAGE.floorY + 1.5 + 18 * t * t, STAGE.djZ - 12 * t) },
+  // zoom in: from the back of the field all the way in to the DJ
+  { beats: 16, fov: (t) => 58 - 48 * t * t, pos: (t, o) => o.set(-3, 9 - 4 * t, 110), look: (t, o) => o.set(0, 18 - (16.5 - STAGE.floorY) * t, -26 + (26 + STAGE.djZ) * t) },
+  // high side sweep past the towers
+  { beats: 16, fov: 55, pos: (t, o) => o.set(75 - 35 * t, 26 - 6 * t, 25 + 20 * t), look: (t, o) => o.set(10 - 10 * t, 16, -24) },
   // the DJ, medium shot from the barrier
   { beats: 8, fov: 30, pos: (t, o) => o.set(-1.5 + 3 * t, 3.2, -8.3), look: (_t, o) => o.copy(DJ) },
 ];
@@ -183,7 +194,7 @@ export class CameraRig {
       // a touch of handheld movement that follows the bass
       this.pos.y += Math.sin(time * 1.7) * 0.03 + f.bass * 0.02;
       this.pos.x += Math.sin(time * 1.1) * 0.03;
-      targetFov = sh.fov;
+      targetFov = typeof sh.fov === 'number' ? sh.fov : sh.fov(ease);
     } else {
       const pivot = this.mode === 'booth' ? new THREE.Vector3(0, STAGE.floorY + 1.95, STAGE.djZ - 1.4) : new THREE.Vector3(STAGE.userSpot.x, 1.68, STAGE.userSpot.z);
       const dir = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
