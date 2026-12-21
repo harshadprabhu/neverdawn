@@ -113,8 +113,8 @@ export class ShowFx {
         varying vec2 vUv; varying vec3 vCol;
         void main(){
           float across = 1.0 - abs(vUv.x * 2.0 - 1.0);
-          float core = pow(across, 3.0);
-          float fade = pow(1.0 - vUv.y, 1.4) * (0.35 + 0.65 * smoothstep(0.0, 0.02, vUv.y));
+          float core = pow(clamp(across, 0.0, 1.0), 3.0);
+          float fade = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.4) * (0.35 + 0.65 * smoothstep(0.0, 0.02, vUv.y));
           float a = core * fade;
           gl_FragColor = vec4(vCol * a, a);
         }`,
@@ -153,10 +153,13 @@ export class ShowFx {
           uniform vec3 uColor; uniform float uIntensity, uTime; varying vec2 vUv;
           void main(){
             // u across the sheet, measured at this distance from the lamp
-            float u = vUv.y > 0.0001 ? (vUv.x - 0.5) / vUv.y + 0.5 : 0.5;
+            // (clamped: right at the lamp the division explodes, and sin() of a huge number can come
+            // back above 1 on some GPUs; raised to the 40th power that made pixels a billion times too
+            // bright, which overflowed the bloom buffer and blacked or whited out the picture from above)
+            float u = clamp(vUv.y > 0.0001 ? (vUv.x - 0.5) / vUv.y + 0.5 : 0.5, -0.5, 1.5);
             float edges = smoothstep(0.03, 0.0, u) + smoothstep(0.97, 1.0, u);
-            float scan = pow(abs(sin(u * 3.14159 * 9.0 + uTime * 0.7)), 40.0);
-            float a = (0.05 + 0.5 * edges + 0.25 * scan) * pow(1.0 - vUv.y, 0.8) * uIntensity;
+            float scan = pow(clamp(abs(sin(u * 3.14159 * 9.0 + uTime * 0.7)), 0.0, 1.0), 40.0);
+            float a = clamp((0.05 + 0.5 * edges + 0.25 * scan) * pow(clamp(1.0 - vUv.y, 0.0, 1.0), 0.8) * uIntensity, 0.0, 4.0);
             gl_FragColor = vec4(uColor * a * 2.0, a);
           }`,
       });

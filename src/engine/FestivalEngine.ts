@@ -457,6 +457,7 @@ export class FestivalEngine {
     this.lighting.update(dt, f, this.time);
     this.particles.update(f, this.time);
     this.pyro.update(dt, f, this.time, this.show.reduceFlashing);
+    if (this.crowd instanceof RealCrowd) this.crowd.setView(this.camera, dt);
     this.crowd.update(dt, f);
     this.speakers.update(f.bass, f.beatPulse);
     this.grounds.update(dt, f.beatPulse);

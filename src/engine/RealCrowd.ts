@@ -180,9 +180,12 @@ function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVar
           vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
           float face = max(dot(nW, toStage), 0.0);
           vec3 stageCol = mix(uColA, uColB, 0.5 + 0.5 * nW.x);
-          float rim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);
+          float rim = pow(clamp(1.0 - abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.5);
           totalEmissiveRadiance += diffuseColor.rgb * (stageCol * face * (0.18 + 0.55 * uBass * uEnergy + 0.8 * uFlash) + poolLight(vWorldP.xz) * 0.9);
           totalEmissiveRadiance += stageCol * rim * (0.12 + 0.35 * uBeat);
+          // light from above (sky glow, beams overhead), so heads and shoulders seen from a drone or
+          // crane match the sprite crowd around them instead of reading as a dark patch
+          totalEmissiveRadiance += diffuseColor.rgb * (0.1 + max(nW.y, 0.0) * (0.22 + stageCol * (0.25 + 0.4 * uBass * uEnergy)));
         }`,
       )
       .replace(
@@ -199,6 +202,10 @@ interface Tier {
   variant: BakedVariant;
   meshes: THREE.Mesh[];
   mats: THREE.MeshStandardMaterial[];
+  /** instance data, rewritten when the camera picks new 3D people */
+  iPos: THREE.InstancedBufferAttribute;
+  iAnim: THREE.InstancedBufferAttribute;
+  cap: number;
 }
 
 export interface CrowdSlot {
@@ -255,41 +262,54 @@ export class RealCrowd {
     private readonly groups: number[] = gltfs.map((_, i) => i),
   ) {
     const variants = gltfs.map((g) => bakeVariant(g));
-    const slots = layoutField(11).sort((a, b) => a.d - b.d);
-    const near = slots.slice(0, nearMax);
-    const far = slots.slice(nearMax, nearMax + farMax);
-    this.nearCount = near.length;
-    this.farCount = far.length;
+    const slots = layoutField(11).sort((a, b) => a.d - b.d).slice(0, nearMax + farMax);
+    const N = slots.length;
+    this.nearMax = Math.min(nearMax, N);
+    this.nearCount = this.nearMax;
+    this.farCount = N - this.nearMax;
 
     let s = 7;
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     const facing = (x: number, z: number) => Math.PI + Math.atan2(x * 0.55, z + 16) * 0.85 + (rnd() - 0.5) * 0.45;
 
-    // ---- near tier: real people --------------------------------------------------
-    const perVariant: CrowdSlot[][] = variants.map(() => []);
-    const nearPick = assignDistinct(near, variants.length, rnd, 3.2, groups);
-    near.forEach((p, i) => perVariant[nearPick[i]].push(p));
-    variants.forEach((v, vi) => {
-      const list = perVariant[vi];
-      if (!list.length) return;
-      const n = list.length;
-      const iPos = new Float32Array(n * 4);
-      const iAnim = new Float32Array(n * 4);
-      list.forEach((p, i) => {
-        iPos.set([p.x, p.z, facing(p.x, p.z), 0.88 + rnd() * 0.2], i * 4);
-        iAnim.set([rnd(), Math.floor(rnd() * 8) + (rnd() - 0.5) * 0.12, 1, 0.8 + rnd() * 0.4], i * 4);
-      });
-      if (v.bodyMap) { v.bodyMap.anisotropy = 4; v.bodyMap.needsUpdate = true; }
-      const tier: Tier = { variant: v, meshes: [], mats: [] };
+    // Every spot in the field gets one person (body, facing, size, dance phase). Which spots are
+    // drawn as full 3D people and which as sprite cards follows the camera (see setView): the
+    // people nearest the lens are always real 3D, wherever the camera is.
+    const pick = assignDistinct(slots, variants.length, rnd, 3.2, groups);
+    this.slotX = new Float32Array(N);
+    this.slotZ = new Float32Array(N);
+    this.slotVariant = new Uint16Array(N);
+    this.slotPos = new Float32Array(N * 4);
+    this.slotAnim = new Float32Array(N * 4);
+    const counts = new Array<number>(variants.length).fill(0);
+    slots.forEach((p, i) => {
+      this.slotX[i] = p.x;
+      this.slotZ[i] = p.z;
+      this.slotVariant[i] = pick[i];
+      counts[pick[i]]++;
+      this.slotPos.set([p.x, p.z, facing(p.x, p.z), 0.88 + rnd() * 0.2], i * 4);
+      this.slotAnim.set([rnd(), Math.floor(rnd() * 8) + (rnd() - 0.5) * 0.12, 1, 0.8 + rnd() * 0.4], i * 4);
+    });
+    this.isNear = new Uint8Array(N);
+
+    // ---- near tier: real people, one instanced draw per body (and its hair) ----------------
+    variants.forEach((v) => {
+      const cap = Math.min(counts[this.tiers.length], this.nearMax);
+      const iPos = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, cap) * 4), 4);
+      const iAnim = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, cap) * 4), 4);
+      iPos.setUsage(THREE.DynamicDrawUsage);
+      iAnim.setUsage(THREE.DynamicDrawUsage);
+      if (v.bodyMap) { v.bodyMap.anisotropy = 8; v.bodyMap.needsUpdate = true; }
+      const tier: Tier = { variant: v, meshes: [], mats: [], iPos, iAnim, cap };
       const parts: [THREE.BufferGeometry | null, 'body' | 'hair'][] = [[v.body, 'body'], [v.hair, 'hair']];
       for (const [src, kind] of parts) {
         if (!src) continue;
         const geo = new THREE.InstancedBufferGeometry();
         geo.index = src.index;
         for (const k of Object.keys(src.attributes)) geo.setAttribute(k, src.attributes[k]);
-        geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 4));
-        geo.setAttribute('iAnim', new THREE.InstancedBufferAttribute(iAnim, 4));
-        geo.instanceCount = n;
+        geo.setAttribute('iPos', iPos);
+        geo.setAttribute('iAnim', iAnim);
+        geo.instanceCount = 0;
         const base =
           kind === 'body'
             ? v.bodyMap
@@ -308,12 +328,100 @@ export class RealCrowd {
       this.disposables.push(v.boneTex);
     });
 
-    // ---- far tier: impostor cards ------------------------------------------------------
-    if (far.length) this.buildImpostors(renderer, far, rnd, facing);
+    // ---- far tier: impostor cards for every spot (hidden where a 3D person stands) ----------
+    if (N > this.nearMax) this.buildImpostors(renderer, rnd);
+    // start with the view from your own spot in the crowd
+    this.assignNear((i) => slots[i].d);
   }
 
+  private readonly nearMax: number;
+  private readonly slotX: Float32Array;
+  private readonly slotZ: Float32Array;
+  private readonly slotVariant: Uint16Array;
+  /** per spot: x, z, facing, scale (the same values both tiers draw with) */
+  private readonly slotPos: Float32Array;
+  private readonly slotAnim: Float32Array;
+  private readonly isNear: Uint8Array;
+  private farPos: THREE.InstancedBufferAttribute | null = null;
+  private viewT = 1e9;
+  private readonly lastCam = new THREE.Vector3(1e9, 0, 0);
+  private readonly lastDir = new THREE.Vector3();
+  private lastFov = 0;
+  private order: Uint32Array | null = null;
+  private score: Float32Array | null = null;
+
+  /** Make the given spots (the nearMax with the lowest score) the 3D people; the rest are cards. */
+  private assignNear(scoreOf: (i: number) => number) {
+    const N = this.slotX.length;
+    if (!this.order || this.order.length !== N) {
+      this.order = new Uint32Array(N);
+      this.score = new Float32Array(N);
+    }
+    const order = this.order, score = this.score!;
+    for (let i = 0; i < N; i++) { order[i] = i; score[i] = scoreOf(i); }
+    order.sort((a, b) => score[a] - score[b]);
+    this.isNear.fill(0);
+    const fill = new Array<number>(this.tiers.length).fill(0);
+    for (let k = 0; k < this.nearMax; k++) {
+      const i = order[k];
+      const v = this.slotVariant[i];
+      const t = this.tiers[v];
+      if (fill[v] >= t.cap) continue; // (can't happen: capacity covers every spot of that body)
+      this.isNear[i] = 1;
+      (t.iPos.array as Float32Array).set(this.slotPos.subarray(i * 4, i * 4 + 4), fill[v] * 4);
+      (t.iAnim.array as Float32Array).set(this.slotAnim.subarray(i * 4, i * 4 + 4), fill[v] * 4);
+      fill[v]++;
+    }
+    this.tiers.forEach((t, v) => {
+      t.iPos.needsUpdate = true;
+      t.iAnim.needsUpdate = true;
+      for (const m of t.meshes) (m.geometry as THREE.InstancedBufferGeometry).instanceCount = fill[v];
+    });
+    if (this.farPos) {
+      const fp = this.farPos.array as Float32Array;
+      for (let i = 0; i < N; i++) fp[i * 4 + 3] = this.isNear[i] ? 0 : this.slotPos[i * 4 + 3];
+      this.farPos.needsUpdate = true;
+    }
+  }
+
+  /**
+   * Re-pick the 3D people for this camera: the spots nearest the lens among those in view (and
+   * everyone within a few metres, so nobody next to you is ever a flat card when you turn).
+   * Runs at most a few times a second, and only when the camera has really moved, turned or zoomed.
+   */
+  setView(camera: THREE.PerspectiveCamera, dt: number) {
+    this.viewT += dt;
+    const cam = camera.position;
+    const dir = camera.getWorldDirection(this.tmpV);
+    const moved = cam.distanceTo(this.lastCam) > 3 || dir.angleTo(this.lastDir) > 0.12 || Math.abs(camera.fov - this.lastFov) > 4;
+    if (!moved || this.viewT < 0.3) return;
+    this.viewT = 0;
+    this.lastCam.copy(cam);
+    this.lastDir.copy(dir);
+    this.lastFov = camera.fov;
+    const half = THREE.MathUtils.degToRad(camera.fov) / 2;
+    const tanV = Math.tan(half) * 1.25, tanH = tanV * camera.aspect;
+    const cx = cam.x, cy = cam.y, cz = cam.z;
+    const fx = dir.x, fy = dir.y, fz = dir.z;
+    // camera right and up, for a quick in-view test
+    const rx = -fz, rz = fx, rl = Math.hypot(rx, rz) || 1;
+    const ux = -fy * fx * 1, uy = fx * fx + fz * fz, uz = -fy * fz;
+    const ul = Math.hypot(ux, uy, uz) || 1;
+    this.assignNear((i) => {
+      const dx = this.slotX[i] - cx, dy = 1.0 - cy, dz = this.slotZ[i] - cz;
+      const d = Math.hypot(dx, dy, dz);
+      if (d < 7) return d;
+      const along = dx * fx + dy * fy + dz * fz;
+      if (along <= 0) return d + 1e4;
+      const side = Math.abs((dx * rx + dz * rz) / rl) / along;
+      const up = Math.abs((dx * ux + dy * uy + dz * uz) / ul) / along;
+      return side < tanH + 0.05 && up < tanV + 0.05 ? d : d + 1e4;
+    });
+  }
+  private readonly tmpV = new THREE.Vector3();
+
   /** Render every character type into a sprite atlas, then draw far dancers as cards. */
-  private buildImpostors(renderer: THREE.WebGLRenderer, far: CrowdSlot[], rnd: () => number, facing: (x: number, z: number) => number) {
+  private buildImpostors(renderer: THREE.WebGLRenderer, rnd: () => number) {
     // one frame per beat over an 8-beat loop; the card shader blends neighbouring frames
     const FR = 8; // frames per clip
     const LOOP_BEATS = 8;
@@ -436,20 +544,25 @@ export class RealCrowd {
     copyQuad.geometry.dispose();
 
     // cards
-    const n = far.length;
+    const n = this.slotX.length;
     const quad = new THREE.PlaneGeometry(1, 2);
     quad.translate(0, 1, 0);
     const geo = new THREE.InstancedBufferGeometry();
     geo.index = quad.index;
     geo.setAttribute('position', quad.attributes.position);
     geo.setAttribute('uv', quad.attributes.uv);
-    const iPos = new Float32Array(n * 4), iAnim = new Float32Array(n * 4);
-    const farPick = assignDistinct(far, nv, rnd, 4, this.groups.slice(0, nv));
-    far.forEach((p, i) => {
-      iPos.set([p.x, p.z, facing(p.x, p.z), 0.88 + rnd() * 0.2], i * 4);
-      iAnim.set([farPick[i], Math.floor(rnd() * 8) + (rnd() - 0.5) * 0.12, 1, rnd()], i * 4);
-    });
-    geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 4));
+    const iPos = new Float32Array(this.slotPos), iAnim = new Float32Array(n * 4);
+    // the same person as their 3D self where that body has a sprite; others get a sprite body of
+    // their own, kept apart from look-alikes
+    const spots = Array.from({ length: n }, (_, i) => ({ x: this.slotX[i], z: this.slotZ[i] }));
+    const farPick = assignDistinct(spots, nv, rnd, 4, this.groups.slice(0, nv));
+    for (let i = 0; i < n; i++) {
+      const v = this.slotVariant[i];
+      iAnim.set([v < nv ? v : farPick[i], this.slotAnim[i * 4 + 1], 1, rnd()], i * 4);
+    }
+    this.farPos = new THREE.InstancedBufferAttribute(iPos, 4);
+    this.farPos.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('iPos', this.farPos);
     geo.setAttribute('iAnim', new THREE.InstancedBufferAttribute(iAnim, 4));
     geo.instanceCount = n;
     this.farMat = new THREE.ShaderMaterial({
@@ -472,10 +585,17 @@ export class RealCrowd {
         }
         void main(){
           vId = iPos.xy;
+          // a 3D person stands here right now: no card
+          if (iPos.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vUv = vUv2 = vec2(0.0); vBlend = 0.0; vW = vec3(0.0); vId = vec2(0.0); return; }
           vec3 c = vec3(iPos.x, 0.0, iPos.y);
-          vec3 toCam = cameraPosition - c; toCam.y = 0.0; toCam = normalize(toCam);
+          vec3 toCam3 = normalize(cameraPosition - (c + vec3(0.0, 1.0, 0.0)));
+          vec3 toCam = toCam3; toCam.y = 0.0; toCam = normalize(toCam + vec3(1e-5, 0.0, 0.0));
           vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
-          vec3 p = c + right * position.x * iPos.w + vec3(0.0, position.y * iPos.w, 0.0);
+          // seen from above, lean the card back toward the camera (pivoting on the feet), so the
+          // crowd doesn't turn into thin slivers under a drone or crane shot
+          vec3 upFace = normalize(cross(toCam3, right));
+          vec3 up = normalize(mix(vec3(0.0, 1.0, 0.0), upFace, smoothstep(0.25, 0.9, toCam3.y) * 0.75));
+          vec3 p = c + right * position.x * iPos.w + up * position.y * iPos.w;
           // front view if the camera is in front of the dancer
           vec3 fwd = vec3(sin(iPos.z), 0.0, cos(iPos.z));
           float view = dot(fwd, toCam) > 0.0 ? 1.0 : 0.0;
