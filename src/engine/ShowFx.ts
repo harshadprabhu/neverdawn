@@ -296,7 +296,11 @@ export class ShowFx {
     const mesh = this.beams;
     if (!mesh) return;
     const u = this.show.u;
-    const strobe = f.state === 'drop' && !reduceFlashing ? 0.55 + 0.45 * f.beatPulse : 1;
+    // fans hit on every beat: hard in a drop, a lighter pulse in the groove and build
+    const strobe =
+      f.state === 'drop' ? (reduceFlashing ? 0.85 + 0.15 * f.beatPulse : 0.45 + 0.55 * f.beatPulse)
+      : f.state === 'groove' || f.state === 'build' ? 0.7 + 0.3 * f.beatPulse
+      : 1;
     const level = this.beamLevel * strobe;
     mesh.visible = level > 0.01;
     if (!mesh.visible) return;

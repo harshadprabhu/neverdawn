@@ -15,7 +15,19 @@ function showHome() {
   disposeView = renderHome(root, { onEnter: enter, onPreload: () => void loadExperience() });
 }
 
+let entering = false;
 async function enter(performerId?: string) {
+  // one show at a time: a second tap (Enter, then a DJ row) while the first is starting is ignored
+  if (entering) return;
+  entering = true;
+  try {
+    await enterShow(performerId);
+  } finally {
+    entering = false;
+  }
+}
+
+async function enterShow(performerId?: string) {
   const performer = PERFORMERS.find((p) => p.id === performerId) ?? PERFORMERS[0];
   // on phones, go full screen inside the Enter tap so the show gets the whole screen
   if (isPhone() && !document.fullscreenElement) {
@@ -26,9 +38,10 @@ async function enter(performerId?: string) {
   const prefs = loadPrefs();
   audio.applyPreset(prefs.preset);
   audio.setVolume(prefs.volume);
-  const resumed = audio.resume();
-  void audio.ctx.resume(); // unlock audio inside the Enter tap, for your own tracks later
-  await resumed;
+  const resumed = audio.resume().catch(() => undefined);
+  void audio.ctx.resume().catch(() => undefined); // unlock audio inside the Enter tap, for your own tracks later
+  // without a tap (a TV opening the #tv link) the browser may hold audio back forever: don't wait on it
+  await Promise.race([resumed, new Promise((r) => window.setTimeout(r, 800))]);
   disposeView?.();
   disposeView = null;
   root.innerHTML = '<div class="loading" aria-label="Loading"><div class="loading-ring"></div></div>';

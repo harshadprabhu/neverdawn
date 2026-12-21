@@ -38,7 +38,11 @@ export class AutoPilot {
 
   /** Tempo for the current track, and optional known drop times (seconds). */
   setTrack(bpm: number, drops: number[] = []) {
-    this.features.bpm = Math.min(180, Math.max(70, bpm || 124));
+    // track info often lists half- or double-time tempos (64 for a 128 track): fold them into dance range
+    let b = bpm > 0 && Number.isFinite(bpm) ? bpm : 124;
+    while (b < 85) b *= 2;
+    while (b > 180) b /= 2;
+    this.features.bpm = b;
     this.drops = drops;
     this.offset = 0;
     this.t = 0;
@@ -54,9 +58,19 @@ export class AutoPilot {
   /** Called from the player: playing or paused, and where it is (seconds). */
   setPlayback(playing: boolean, position?: number) {
     this.playing = playing;
-    if (position !== undefined && Math.abs(position - this.t) > 0.25) {
+    if (position === undefined) return;
+    const err = position - this.t;
+    if (Math.abs(err) > 1) {
+      // a seek or a long stall: jump straight there. The beat count follows, but no beat fires
+      // until the next real beat boundary (firing one here would flash the lights off the beat).
       this.t = position;
-      this.lastBeat = Math.floor((position - this.offset) / (60 / this.features.bpm)) - 1;
+      const n = Math.floor(Math.max(0, position - this.offset) / (60 / this.features.bpm));
+      this.lastBeat = n;
+      this.features.beatCount = n;
+    } else {
+      // small drift (frame hitches, message delay): ease toward the player's clock instead of
+      // jumping, so the beat grid never lurches
+      this.t += err * 0.35;
     }
   }
 
@@ -107,7 +121,8 @@ export class AutoPilot {
     const beats = Math.max(0, this.t - this.offset) / beatLen;
     const n = Math.floor(beats);
     f.beatPhase = beats - n;
-    f.beat = !paused && n !== this.lastBeat;
+    // only forward: a small backward clock correction must not re-fire the beat just played
+    f.beat = !paused && n > this.lastBeat;
     if (f.beat) {
       this.lastBeat = n;
       f.beatCount = n;

@@ -211,7 +211,7 @@ export class RealPerformer {
 
   update(dt: number, f: AudioFeatures, time: number) {
     const c = this.booth.controls, pts = this.booth.points;
-    const beatLen = 60 / Math.max(80, f.bpm || 126);
+    const beatLen = 60 / Math.max(60, f.bpm || 126);
     const beatT = f.beatCount + f.beatPhase;
 
     if (f.dropPulse > 0.95 && this.lastDrop <= 0.95) this.dropBeat = f.beatCount;
@@ -234,6 +234,10 @@ export class RealPerformer {
       const nat = Math.max(1, Math.round(d / beatLen));
       const beats = [nat, nat * 2, Math.max(1, Math.round(nat / 2))].reduce((b, n) => (Math.abs(Math.log(d / (n * beatLen))) < Math.abs(Math.log(d / (b * beatLen))) ? n : b), nat);
       this.current.timeScale = d / (beats * beatLen);
+      // lock the loop to the beat grid, not just its speed: loop start sits on a beat, so steps
+      // land on the kick even after a pause, a seek, a tempo change or a clip switch
+      const want = ((((beatT % beats) + beats) % beats) / beats) * d;
+      this.current.time = Math.max(0, want - dt * this.current.timeScale);
     }
     this.mixer.update(dt);
     this.group.updateMatrixWorld(true);

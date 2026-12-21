@@ -90,3 +90,17 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Music bar buttons: previous, play/pause, next, random DJ | ✅ | SoundCloud widget API; past the last track it moves to the next DJ |
 | Camera-like finish: softer bloom, vignette, film grain, gentle contrast | ✅ | Medium and up |
 | Night clouds lit by the stage in the sky | ✅ | |
+
+## Bug fixes (21 Dec 2026, late)
+| Fix | Notes |
+|---|---|
+| Lights land on the beat | the beat clock no longer fires an extra, off-beat pulse each time it resyncs with the player; small drift is eased out instead of jumping up to 250 ms; it runs on real time, so slow frames don't leave it behind (tested) |
+| Lights hit harder | beams jump to full on the kick and fade after it; lasers and beam fans pulse with every beat; tower lasers respect Reduce flashing |
+| Stage colours keep changing | after a new track the colour rotation no longer stops |
+| SoundCloud half-time tempos | a track listed at 64 BPM runs at 128, not 70 (tested) |
+| DJ dances on the beat | the DJ's dance loop is locked to the beat grid, not only to its speed |
+| Smoother crowd | near dancers blend between baked frames; far dancers blend between one pose per beat |
+| Sharper far crowd | far-crowd sprites rendered larger (up to ~2x on Low/Medium) with anti-aliased edges and no dark fringes |
+| TV link no longer hangs | opening the #tv link without a tap no longer waits forever for sound permission |
+| Cast button | opens the device picker only when a Cast device is reachable, else the how-to |
+| One show at a time | tapping Enter and then a DJ quickly no longer starts two shows |

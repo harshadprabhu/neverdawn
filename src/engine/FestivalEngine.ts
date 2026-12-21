@@ -425,10 +425,11 @@ export class FestivalEngine {
     const loop = (now: number) => {
       if (!this.running) return;
       this.raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.1, (now - this.last) / 1000);
+      const raw = Math.max(0, (now - this.last) / 1000);
+      const dt = Math.min(0.1, raw);
       this.last = now;
       try {
-        this.frame(dt);
+        this.frame(dt, Math.min(2, raw));
       } catch (e) {
         this.stop();
         this.onError?.(`The 3D scene stopped: ${(e as Error).message}`);
@@ -442,9 +443,11 @@ export class FestivalEngine {
     cancelAnimationFrame(this.raf);
   }
 
-  private frame(dt: number) {
+  private frame(dt: number, clockDt = dt) {
     this.time += dt;
-    const f = this.featureSource === 'autopilot' ? this.autopilot.update(dt) : this.audio.analyzer.update(dt);
+    // the beat clock runs on real elapsed time (not the clamped frame step), so a slow frame
+    // doesn't leave the lights behind the music
+    const f = this.featureSource === 'autopilot' ? this.autopilot.update(clockDt) : this.audio.analyzer.update(dt);
     this.show.update(dt, f, this.time);
     this.stage.update(dt, f);
     this.mega.update(dt, f, this.time);

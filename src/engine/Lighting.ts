@@ -11,6 +11,11 @@ import type { AudioFeatures } from '../audio/Analyzer';
 import { MAX_POOLS, type Show } from './show';
 import { STAGE } from './Stage';
 
+const WHITE = new THREE.Color(1, 1, 1);
+const LASER_GREEN = new THREE.Color('#2bff88');
+const LASER_PINK = new THREE.Color('#ff3fbf');
+const LASER_CYAN = new THREE.Color('#38e8ff');
+
 const BEAM_LEN = 46;
 
 function beamMaterial(show: Show) {
@@ -246,7 +251,7 @@ export class Lighting {
       const ci = (fx.index + Math.floor(f.beatCount / 4)) % Math.max(1, pal.length - 3);
       const base = pal[3 + ci] ?? pal[0];
       if (base) fx.color.copy(base);
-      if (f.state === 'drop' && fx.index % 2 === Math.floor(f.beatCount) % 2) fx.color.lerp(new THREE.Color(1, 1, 1), 0.5 * f.beatPulse);
+      if (f.state === 'drop' && fx.index % 2 === Math.floor(f.beatCount) % 2) fx.color.lerp(WHITE, 0.5 * f.beatPulse);
 
       let k: number;
       if (fx.kind === 'sky') k = 0.25 + 0.15 * e;
@@ -255,7 +260,8 @@ export class Lighting {
       else k = 0.18 + 0.45 * f.bass * e + 0.45 * f.beatPulse * e + flash * 0.5;
       // in a build the beams brighten and chase toward the drop
       if (f.state === 'build') k = 0.2 + 0.7 * f.buildUp * (0.5 + 0.5 * Math.sin(this.sweepT * (6 + 14 * f.buildUp) + fx.index));
-      fx.intensity += (k - fx.intensity) * (1 - Math.exp(-dt * 20));
+      // instant attack, smooth release: a kick hits the beams on the beat, not a few frames after it
+      fx.intensity = k > fx.intensity ? k : fx.intensity + (k - fx.intensity) * (1 - Math.exp(-dt * 14));
       fx.mat.uniforms.uColor.value.copy(fx.color);
       fx.mat.uniforms.uIntensity.value = fx.intensity * (fx.kind === 'sky' ? 0.5 : 1);
       fx.lens.emissive.copy(fx.color);
@@ -277,7 +283,7 @@ export class Lighting {
 
     // ---- lasers: high band and section driven ---------------------------------
     const laserOn = f.state === 'drop' ? 1 : f.state === 'build' ? f.buildUp : f.state === 'groove' ? 0.35 : f.state === 'breakdown' ? 0.12 : 0;
-    const lc = [new THREE.Color('#2bff88'), pal[2] ?? new THREE.Color('#ff3fbf'), new THREE.Color('#38e8ff')];
+    const lc = [LASER_GREEN, pal[2] ?? LASER_PINK, LASER_CYAN];
     for (const L of this.lasers) {
       const i = L.index;
       const n = this.lasers.length;
@@ -306,7 +312,9 @@ export class Lighting {
       L.dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
       L.mesh.lookAt(this.tmp.copy(L.origin).add(L.dir));
       const flick = 0.55 + 0.45 * f.high;
-      L.mat.uniforms.uIntensity.value = laserOn * flick * (0.35 + 0.65 * Math.min(1, f.high * 1.6)) * 0.55;
+      // lasers punch with the kick in a drop (gentler with Reduce flashing on)
+      const punch = f.state === 'drop' ? (this.show.reduceFlashing ? 0.8 + 0.2 * f.beatPulse : 0.5 + 0.7 * f.beatPulse) : 1;
+      L.mat.uniforms.uIntensity.value = laserOn * flick * punch * (0.35 + 0.65 * Math.min(1, f.high * 1.6)) * 0.55;
       L.mat.uniforms.uColor.value.copy(lc[(i + Math.floor(f.beatCount / 8)) % 3]);
     }
 

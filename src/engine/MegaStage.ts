@@ -453,7 +453,7 @@ export class MegaStage {
       const len = this.tmp.distanceTo(L.origin);
       L.mesh.scale.set(1, 1, len);
       L.mesh.lookAt(this.tmp);
-      const strobe = f.state === 'drop' ? 0.6 + 0.4 * f.beatPulse : 1;
+      const strobe = f.state === 'drop' && !this.show.reduceFlashing ? 0.6 + 0.4 * f.beatPulse : 1;
       L.mat.uniforms.uIntensity.value = this.laserLevel * strobe * 0.55;
       (L.mat.uniforms.uColor.value as THREE.Color).copy(L.index % 2 === 0 ? col : this.show.u.uColB.value);
       L.mesh.visible = L.mat.uniforms.uIntensity.value > 0.003;

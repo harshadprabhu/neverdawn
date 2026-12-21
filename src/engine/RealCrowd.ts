@@ -50,15 +50,22 @@ mat4 boneAt(int row, float idx){
   return mat4(texelFetch(uBoneTex, ivec2(x, row), 0), texelFetch(uBoneTex, ivec2(x + 1, row), 0),
               texelFetch(uBoneTex, ivec2(x + 2, row), 0), texelFetch(uBoneTex, ivec2(x + 3, row), 0));
 }
-mat4 skinFor(int clip){
-  int row;
-  if (uForceClip >= 0) { row = uFrameStart[uForceClip] + uForceFrame; }
-  else {
-    float t = fract((uBeatTime * iAnim.z + iAnim.y) / uClipBeats[clip]);
-    row = uFrameStart[clip] + min(int(t * float(uFrameCount[clip])), uFrameCount[clip] - 1);
-  }
+mat4 skinRow(int row){
   return skinWeight.x * boneAt(row, skinIndex.x) + skinWeight.y * boneAt(row, skinIndex.y)
        + skinWeight.z * boneAt(row, skinIndex.z) + skinWeight.w * boneAt(row, skinIndex.w);
+}
+mat4 skinFor(int clip){
+  if (uForceClip >= 0) return skinRow(uFrameStart[uForceClip] + uForceFrame);
+  // baked frames are ~20 per second once stretched to the tempo: blend the two nearest so the
+  // dance moves smoothly instead of stepping
+  float t = fract((uBeatTime * iAnim.z + iAnim.y) / uClipBeats[clip]);
+  int n = uFrameCount[clip];
+  float fp = t * float(n);
+  int f0 = min(int(fp), n - 1);
+  int f1 = f0 + 1 >= n ? 0 : f0 + 1;
+  float w = fp - float(f0);
+  mat4 a = skinRow(uFrameStart[clip] + f0);
+  return w < 0.02 ? a : a * (1.0 - w) + skinRow(uFrameStart[clip] + f1) * w;
 }
 mat3 crowdRotY(float a){ float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
 `;
@@ -307,16 +314,32 @@ export class RealCrowd {
 
   /** Render every character type into a sprite atlas, then draw far dancers as cards. */
   private buildImpostors(renderer: THREE.WebGLRenderer, far: CrowdSlot[], rnd: () => number, facing: (x: number, z: number) => number) {
-    const FR = 6; // frames per clip
+    // one frame per beat over an 8-beat loop; the card shader blends neighbouring frames
+    const FR = 8; // frames per clip
+    const LOOP_BEATS = 8;
     const CLIPSET = [1, 3]; // own groove dance and cheer (drop)
-    const TW = 80, TH = 160;
     const tilesPerVariant = FR * CLIPSET.length * 2;
-    const nv = this.tiers.length;
-    const cols = 48;
-    const rows = Math.ceil((nv * tilesPerVariant) / cols);
-    const atlas = new THREE.WebGLRenderTarget(cols * TW, rows * TH, { samples: 0 });
+    // far dancers are recoloured per person anyway, so up to 24 body types is plenty; fewer types
+    // leaves room for sharper tiles. The atlas stays within about 4096 x 4096.
+    const nv = Math.min(this.tiers.length, 24);
+    const maxTex = Math.min(4096, renderer.capabilities.maxTextureSize);
+    const tiles = nv * tilesPerVariant;
+    // the tallest tile (a multiple of 16, at most 320 px) whose atlas fits the budget
+    let TH = Math.min(320, Math.floor(Math.sqrt((maxTex * maxTex * 2) / tiles) / 16) * 16);
+    let cols = 0, rows = 0;
+    for (; TH >= 64; TH -= 16) {
+      cols = Math.floor(maxTex / (TH / 2));
+      rows = Math.ceil(tiles / cols);
+      if (rows * TH <= maxTex) break;
+    }
+    const TW = TH / 2;
+    cols = Math.min(cols, tiles);
+    rows = Math.ceil(tiles / cols);
+    // multisampled, so the edges of each person are anti-aliased rather than stair-stepped
+    const atlas = new THREE.WebGLRenderTarget(cols * TW, rows * TH, { samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
     atlas.texture.generateMipmaps = true;
     atlas.texture.minFilter = THREE.LinearMipmapLinearFilter;
+    atlas.texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     this.atlas = atlas;
 
     const scene = new THREE.Scene();
@@ -331,13 +354,30 @@ export class RealCrowd {
     const prevTarget = renderer.getRenderTarget();
     const prevClear = renderer.getClearColor(new THREE.Color());
     const prevAlpha = renderer.getClearAlpha();
-    const prevTone = renderer.toneMapping;
-    renderer.setRenderTarget(atlas);
     renderer.setClearColor(0x000000, 0);
+    // each pose is drawn into a small multisampled tile, then copied into its place in the atlas;
+    // mipmaps are built once at the end rather than after every tile
+    atlas.texture.generateMipmaps = false;
+    const tileRT = new THREE.WebGLRenderTarget(TW, TH, { samples: atlas.samples });
+    const copyMat = new THREE.ShaderMaterial({
+      uniforms: { tSrc: { value: tileRT.texture } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: 'uniform sampler2D tSrc; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tSrc, vUv); }',
+      blending: THREE.NoBlending,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const copyQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copyMat);
+    copyQuad.frustumCulled = false;
+    const copyScene = new THREE.Scene();
+    copyScene.add(copyQuad);
+    renderer.setRenderTarget(atlas);
     renderer.clear();
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const totalTiles = nv * tilesPerVariant;
+    let drawn = 0;
 
-    this.tiers.forEach((tier, vi) => {
+    this.tiers.slice(0, nv).forEach((tier, vi) => {
       // a single posed instance of this character
       const posers: THREE.Mesh[] = tier.meshes.map((m) => {
         const g = (m.geometry as THREE.InstancedBufferGeometry).clone() as THREE.InstancedBufferGeometry;
@@ -358,7 +398,7 @@ export class RealCrowd {
             const clip = CLIPSET[c];
             for (const mat of tier.mats) {
               mat.userData.u.uForceClip.value = clip;
-              mat.userData.u.uForceFrame.value = Math.floor((f / FR) * tier.variant.frameCount[clip]);
+              mat.userData.u.uForceFrame.value = Math.min(tier.variant.frameCount[clip] - 1, Math.round((f / FR) * tier.variant.frameCount[clip]));
               mat.userData.u.uBake.value = 1;
             }
             // view 0 = seen from behind (character faces away), 1 = from the front
@@ -368,11 +408,15 @@ export class RealCrowd {
               a.setZ(0, view === 0 ? Math.PI : 0);
               a.needsUpdate = true;
             }
+            renderer.setRenderTarget(tileRT);
+            renderer.clear();
+            renderer.render(scene, cam);
+            if (++drawn === totalTiles) atlas.texture.generateMipmaps = true; // built after the last copy
             atlas.viewport.set(tx, ty, TW, TH);
             atlas.scissor.set(tx, ty, TW, TH);
             atlas.scissorTest = true;
             renderer.setRenderTarget(atlas);
-            renderer.render(scene, cam);
+            renderer.render(copyScene, cam);
           }
       for (const mat of tier.mats) {
         mat.userData.u.uForceClip.value = -1;
@@ -387,7 +431,9 @@ export class RealCrowd {
     atlas.viewport.set(0, 0, atlas.width, atlas.height);
     renderer.setRenderTarget(prevTarget);
     renderer.setClearColor(prevClear, prevAlpha);
-    renderer.toneMapping = prevTone;
+    tileRT.dispose();
+    copyMat.dispose();
+    copyQuad.geometry.dispose();
 
     // cards
     const n = far.length;
@@ -398,7 +444,7 @@ export class RealCrowd {
     geo.setAttribute('position', quad.attributes.position);
     geo.setAttribute('uv', quad.attributes.uv);
     const iPos = new Float32Array(n * 4), iAnim = new Float32Array(n * 4);
-    const farPick = assignDistinct(far, nv, rnd, 4, this.groups);
+    const farPick = assignDistinct(far, nv, rnd, 4, this.groups.slice(0, nv));
     far.forEach((p, i) => {
       iPos.set([p.x, p.z, facing(p.x, p.z), 0.88 + rnd() * 0.2], i * 4);
       iAnim.set([farPick[i], Math.floor(rnd() * 8) + (rnd() - 0.5) * 0.12, 1, rnd()], i * 4);
@@ -413,12 +459,17 @@ export class RealCrowd {
         uGrid: { value: new THREE.Vector2(cols, rows) },
         uTilesPerVariant: { value: tilesPerVariant },
         uFR: { value: FR },
+        uLoop: { value: LOOP_BEATS },
         uDropMix: { value: 0 },
       },
       vertexShader: /* glsl */ `
         attribute vec4 iPos; attribute vec4 iAnim;
-        uniform vec2 uGrid; uniform float uTilesPerVariant, uFR, uBeatTime, uDropMix;
-        varying vec2 vUv; varying vec3 vW; varying vec2 vId;
+        uniform vec2 uGrid; uniform float uTilesPerVariant, uFR, uLoop, uBeatTime, uDropMix;
+        varying vec2 vUv; varying vec2 vUv2; varying float vBlend; varying vec3 vW; varying vec2 vId;
+        vec2 tileUv(float tile){
+          vec2 cell = vec2(mod(tile, uGrid.x), uGrid.y - 1.0 - floor(tile / uGrid.x));
+          return (cell + uv) / uGrid;
+        }
         void main(){
           vId = iPos.xy;
           vec3 c = vec3(iPos.x, 0.0, iPos.y);
@@ -429,23 +480,28 @@ export class RealCrowd {
           vec3 fwd = vec3(sin(iPos.z), 0.0, cos(iPos.z));
           float view = dot(fwd, toCam) > 0.0 ? 1.0 : 0.0;
           float clip = step(0.5, uDropMix + (iAnim.w - 0.5) * 0.6);
-          float f = floor(fract((uBeatTime * iAnim.z + iAnim.y) / mix(8.0, 6.0, clip)) * uFR);
-          float tile = iAnim.x * uTilesPerVariant + (clip * uFR + f) * 2.0 + view;
-          vec2 cell = vec2(mod(tile, uGrid.x), uGrid.y - 1.0 - floor(tile / uGrid.x));
-          vUv = (cell + uv) / uGrid;
+          // frame k is the pose on beat k of the loop; blend toward the next one between beats
+          float fp = fract((uBeatTime * iAnim.z + iAnim.y) / uLoop) * uFR;
+          float f0 = floor(fp);
+          float f1 = mod(f0 + 1.0, uFR);
+          float base = iAnim.x * uTilesPerVariant + clip * uFR * 2.0 + view;
+          vUv = tileUv(base + f0 * 2.0);
+          vUv2 = tileUv(base + f1 * 2.0);
+          vBlend = smoothstep(0.0, 1.0, fp - f0);
           vec4 w = modelMatrix * vec4(p, 1.0);
           vW = w.xyz;
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D uAtlas; uniform vec3 uColA, uColB; uniform float uBass, uEnergy, uFlash, uBeat;
-        varying vec2 vUv; varying vec3 vW; varying vec2 vId;
+        varying vec2 vUv; varying vec2 vUv2; varying float vBlend; varying vec3 vW; varying vec2 vId;
         ${GLSL_VARIETY}
         ${GLSL_FOG}
         ${GLSL_POOLS}
         void main(){
-          vec4 t = texture2D(uAtlas, vUv);
-          if (t.a < 0.3) discard;
+          vec4 t = mix(texture2D(uAtlas, vUv), texture2D(uAtlas, vUv2), vBlend);
+          if (t.a < 0.4) discard;
+          t.rgb /= max(t.a, 0.001); // the atlas edge pixels are blended with the clear colour
           t.rgb = crowdOutfit(t.rgb, vId);
           vec3 stage = mix(uColA, uColB, 0.5 + 0.5 * sin(vW.x * 0.05));
           vec3 col = t.rgb * (0.35 + stage * (0.25 + 0.6 * uBass * uEnergy + uFlash)) + t.rgb * poolLight(vW.xz) * 0.8;

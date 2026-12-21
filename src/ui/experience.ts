@@ -614,8 +614,13 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   if (PR) {
     try {
       const req = new PR([location.href.split('#')[0] + '#tv']);
-      castReq = req;
-      req.getAvailability?.().then((a) => { direct.hidden = !a.value; }).catch(() => undefined);
+      // only jump to the device picker when a Cast device is actually reachable; otherwise the
+      // Cast button would open an empty picker before showing the how-to
+      req.getAvailability?.().then((a) => {
+        const sync = () => { direct.hidden = !a.value; castReq = a.value ? req : null; };
+        sync();
+        (a as unknown as EventTarget).addEventListener?.('change', sync);
+      }).catch(() => { castReq = req; }); // can't watch for devices here: let the picker decide
       direct.addEventListener('click', () => req.start().catch(() => showToast('That device did not accept the show. Use the screen-cast steps above instead.', 5000)));
     } catch { /* not supported */ }
   }

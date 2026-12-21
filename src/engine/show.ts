@@ -109,6 +109,8 @@ export class Show {
 
     // Palette rotation: every 8 detected beats, faster in a drop
     const step = f.state === 'drop' ? 4 : 8;
+    // (a new track or a seek restarts the beat count: start counting again from there)
+    if (f.beatCount < this.lastBeatCount) this.lastBeatCount = f.beatCount;
     if (f.beat && f.beatCount - this.lastBeatCount >= step) {
       this.lastBeatCount = f.beatCount;
       this.paletteIndex = (this.paletteIndex + 1) % 3;
