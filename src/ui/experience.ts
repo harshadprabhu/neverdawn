@@ -64,8 +64,6 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <h4>Pick a DJ</h4>
       <p class="fine">Audio from each DJ's own SoundCloud. Each pick brings its own original performer and stage colours.</p>
       <div class="artists">${SPOTIFY_ARTISTS.map((a, i) => `<button class="src" data-artist="${i}"><b>${a.name}</b><span>${a.genre}</span></button>`).join('')}</div>
-      <h4>Your own music</h4>
-      <button class="src" data-src="file"><b>Play your own track</b><span>A file from your device. The lights follow its beat.</span></button>
     </div>
     <div class="spotify-dock" hidden>
       <div class="dock-main">

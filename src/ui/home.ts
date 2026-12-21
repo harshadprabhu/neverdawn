@@ -88,7 +88,6 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
       <div>
         <h2>The music</h2>
         <p>Pick from eleven top DJs. Their music plays from their own SoundCloud in a slim player at the bottom, and each pick brings its own original performer and stage colours.</p>
-        <p>You can also play your own audio file. It stays on your device, and the lights and crowd follow its beat.</p>
       </div>
       <div>
         <h2>The sound</h2>

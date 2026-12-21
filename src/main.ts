@@ -26,7 +26,7 @@ async function enter(performerId?: string) {
   await resumed;
   disposeView?.();
   disposeView = null;
-  root.innerHTML = '<div class="loading"><div class="loading-ring"></div><p>Building the stage…</p></div>';
+  root.innerHTML = '<div class="loading" aria-label="Loading"><div class="loading-ring"></div></div>';
   try {
     const { mountExperience } = await loadExperience();
     disposeView = mountExperience(root, performer, exit);
