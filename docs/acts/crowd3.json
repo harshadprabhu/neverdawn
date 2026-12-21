@@ -1,0 +1,35 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd3",
+  "seed": 3003,
+  "gender": 1,
+  "ageYears": 22,
+  "asian": 0.58,
+  "caucasian": 0.77,
+  "weight": 0.61,
+  "muscle": 0.49,
+  "height": 0.36,
+  "hair": "short04",
+  "top": "racer_casual_shirt",
+  "bottom": "trousers",
+  "shoes": "sneakers",
+  "accessories": [
+   "watch",
+   "arm_cuffs"
+  ],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "racer_casual_shirt": {
+    "color": "#c8b28a"
+   },
+   "trousers": {
+    "color": "#9dff00"
+   }
+  },
+  "hairColor": "#6b7cff",
+  "facialHair": "short_beard"
+ }
+}

@@ -147,8 +147,17 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .artists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .artists .src { margin: 0; }
 .spotify-dock { position: absolute; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); margin: 0 auto; max-width: 620px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 999px; background: rgba(10,8,20,0.6); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
-.dock-label { flex: none; font-size: 12px; font-weight: 600; max-width: 32vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-ctl { flex: none; display: flex; gap: 2px; }
+.dock-ctl button { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: #fff; cursor: pointer; display: grid; place-items: center; }
+.dock-ctl button:hover { background: rgba(255,255,255,0.1); }
+.dock-ctl svg { width: 16px; height: 16px; fill: currentColor; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.dock-ctl [data-mc="shuffle"] svg { fill: none; }
+.dock-ctl .mc-play { background: #ff2fb3; }
+.spotify-dock .i-pause { display: none; } .spotify-dock.playing .i-pause { display: inline; } .spotify-dock.playing .i-play { display: none; }
+.dock-label { flex: none; font-size: 12px; font-weight: 600; max-width: 22vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dock-frame { flex: 1; min-width: 0; }
 .dock-frame iframe { display: block; width: 100%; height: 20px; border: 0; }
 .dock-close { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06); color: #fff; font-size: 13px; cursor: pointer; }
 .dock-link { display: block; font-size: 13px; color: #fff; text-decoration: underline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 480px) { .dock-label { display: none; } }

@@ -1,0 +1,33 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd22",
+  "seed": 3022,
+  "gender": 0,
+  "ageYears": 42,
+  "asian": 0.64,
+  "caucasian": 0.16,
+  "weight": 0.44,
+  "muscle": 0.55,
+  "height": 0.44,
+  "hair": "rehmanpolanski_hair_bun_brown",
+  "top": "oversized_tee",
+  "bottom": "fitted_mini_skirt",
+  "shoes": "shoes02",
+  "accessories": [],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "oversized_tee": {
+    "color": "#2ecc71"
+   },
+   "fitted_mini_skirt": {
+    "color": "#9dff00"
+   }
+  },
+  "hairColor": "#b8925a",
+  "makeup": 0.44,
+  "earrings": "studs"
+ }
+}

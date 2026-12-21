@@ -1,0 +1,32 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd23",
+  "seed": 3023,
+  "gender": 1,
+  "ageYears": 36,
+  "african": 0.19,
+  "asian": 0.75,
+  "caucasian": 0.01,
+  "weight": 0.34,
+  "muscle": 0.53,
+  "height": 0.38,
+  "hair": "long01",
+  "top": "basketball_jersey",
+  "bottom": "cargo_pants",
+  "shoes": "combat_boots",
+  "accessories": [],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "basketball_jersey": {
+    "color": "#e63946"
+   },
+   "cargo_pants": {
+    "color": "#9dff00"
+   }
+  },
+  "hairColor": "#2a1d14"
+ }
+}

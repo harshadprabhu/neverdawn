@@ -68,6 +68,12 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <button class="src" data-src="file"><b>Play your own track</b><span>A file from your device. The lights follow its beat.</span></button>
     </div>
     <div class="spotify-dock" hidden>
+      <div class="dock-ctl">
+        <button data-mc="prev" aria-label="Previous track" title="Previous track"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
+        <button data-mc="play" class="mc-play" aria-label="Play or pause" title="Play or pause"><svg viewBox="0 0 24 24"><path class="i-play" d="M7 5v14l12-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+        <button data-mc="next" aria-label="Next track" title="Next track"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+        <button data-mc="shuffle" aria-label="Random DJ" title="Random DJ"><svg viewBox="0 0 24 24"><path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
+      </div>
       <span class="dock-label"></span>
       <div class="dock-frame"></div>
       <button class="dock-close" data-act="spotify-close" aria-label="Stop the music" title="Stop">✕</button>
@@ -271,6 +277,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   };
   // the DJ's music plays in SoundCloud's slim audio player at the bottom; the show runs on its own beat
   const openSpotify = (a: SpotifyArtist) => {
+    current = SPOTIFY_ARTISTS.indexOf(a);
     audio.stopAll();
     spotifyOn = true;
     engine.featureSource = 'autopilot';
@@ -288,11 +295,70 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     frame.scrolling = 'no';
     frame.height = '20';
     dockFrame.append(frame);
+    attachWidget(frame);
     dock.hidden = false;
     toggleMusic(false);
     syncAudio();
   };
-  // where a viewer blocks other sites' players, offer the video on YouTube instead
+  // ---- player buttons, through SoundCloud's own widget API ----------------------------
+  type SCWidget = {
+    bind(ev: string, fn: () => void): void;
+    toggle(): void; play(): void; prev(): void; next(): void;
+    getCurrentSoundIndex(cb: (i: number) => void): void;
+    getSounds(cb: (s: unknown[]) => void): void;
+  };
+  let widget: SCWidget | null = null;
+  let current = -1;
+  let scApi: Promise<void> | null = null;
+  const loadScApi = () =>
+    (scApi ??= new Promise<void>((res, rej) => {
+      const el = document.createElement('script');
+      el.src = 'https://w.soundcloud.com/player/api.js';
+      el.onload = () => res();
+      el.onerror = () => rej(new Error('SoundCloud controls could not load'));
+      document.head.append(el);
+    }));
+  const setPlaying = (on: boolean) => dock.classList.toggle('playing', on);
+  const attachWidget = (frame: HTMLIFrameElement) => {
+    widget = null;
+    setPlaying(false);
+    loadScApi()
+      .then(() => {
+        const SC = (window as unknown as { SC?: { Widget: ((f: HTMLIFrameElement) => SCWidget) & { Events: Record<string, string> } } }).SC;
+        if (!SC || !frame.isConnected) return;
+        const w = SC.Widget(frame);
+        widget = w;
+        w.bind(SC.Widget.Events.PLAY, () => setPlaying(true));
+        w.bind(SC.Widget.Events.PAUSE, () => setPlaying(false));
+        // when the DJ's last track ends, carry on with the next DJ
+        w.bind(SC.Widget.Events.FINISH, () => w.getCurrentSoundIndex((i) => w.getSounds((all) => { if (i >= all.length - 1) nextDj(1); })));
+      })
+      .catch(() => undefined);
+  };
+  const nextDj = (step: number) => openSpotify(SPOTIFY_ARTISTS[(current + step + SPOTIFY_ARTISTS.length) % SPOTIFY_ARTISTS.length]);
+  const randomDj = () => {
+    let i = current;
+    while (SPOTIFY_ARTISTS.length > 1 && i === current) i = Math.floor(Math.random() * SPOTIFY_ARTISTS.length);
+    openSpotify(SPOTIFY_ARTISTS[i]);
+  };
+  root.querySelectorAll<HTMLButtonElement>('[data-mc]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const act = b.dataset.mc;
+      if (act === 'shuffle') return randomDj();
+      if (!widget) return act === 'next' ? nextDj(1) : act === 'prev' ? nextDj(-1) : undefined;
+      const w = widget;
+      if (act === 'play') w.toggle();
+      // within the DJ's tracks; past either end, move on to the next or previous DJ
+      else w.getCurrentSoundIndex((i) =>
+        w.getSounds((all) => {
+          if (act === 'next') (i >= all.length - 1 ? nextDj(1) : (w.next(), w.play()));
+          else (i <= 0 ? nextDj(-1) : (w.prev(), w.play()));
+        }),
+      );
+    }),
+  );
+
+  // where a viewer blocks other sites' players, offer the music on SoundCloud instead
   const onCsp = (e: SecurityPolicyViolationEvent) => {
     if (spotifyOn && /soundcloud/.test(e.blockedURI)) {
       dockFrame.querySelector('iframe')?.remove();

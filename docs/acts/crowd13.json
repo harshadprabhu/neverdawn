@@ -1,0 +1,31 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd13",
+  "seed": 3013,
+  "gender": 1,
+  "ageYears": 27,
+  "african": 0.62,
+  "caucasian": 0.75,
+  "weight": 0.59,
+  "muscle": 0.36,
+  "height": 0.65,
+  "hair": "short02",
+  "top": "tropical_short_shirt",
+  "bottom": "baggy_jeans",
+  "shoes": "sneakers",
+  "accessories": [],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "tropical_short_shirt": {
+    "color": "#f4c430"
+   },
+   "baggy_jeans": {
+    "color": "#3a3a44"
+   }
+  },
+  "hairColor": "#120e0b"
+ }
+}

@@ -1,0 +1,31 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd17",
+  "seed": 3017,
+  "gender": 1,
+  "ageYears": 30,
+  "asian": 0.16,
+  "caucasian": 0.12,
+  "weight": 0.55,
+  "muscle": 0.74,
+  "height": 0.44,
+  "hair": "cornrows",
+  "top": "oversized_tee",
+  "bottom": "baggy_jeans",
+  "shoes": "tall_boots",
+  "accessories": [],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "oversized_tee": {
+    "color": "#ff7f11"
+   },
+   "baggy_jeans": {
+    "color": "#f2f2f2"
+   }
+  },
+  "hairColor": "#c03a2b"
+ }
+}

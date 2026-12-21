@@ -302,12 +302,23 @@ export class Stage {
       uniforms: { ...show.u },
       vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
       fragmentShader: /* glsl */ `
-        uniform vec3 uColA, uColB; uniform float uBass; varying vec3 vP;
+        uniform vec3 uColA, uColB; uniform float uBass, uTime; varying vec3 vP;
+        float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(hs(i), hs(i+vec2(1,0)), f.x), mix(hs(i+vec2(0,1)), hs(i+vec2(1,1)), f.x), f.y); }
+        float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a*vn(p); p *= 2.03; a *= 0.5; } return v; }
         void main(){
           float h = vP.y;
-          vec3 top = vec3(0.004,0.004,0.012);
-          vec3 hor = vec3(0.03,0.015,0.06) + uColA*0.05*(0.6+uBass);
+          vec3 top = vec3(0.006,0.007,0.016);
+          vec3 hor = vec3(0.05,0.035,0.07) + uColA*0.05*(0.6+uBass);
           vec3 c = mix(hor, top, smoothstep(-0.02, 0.45, h));
+          // low night clouds, lit from below by the town and the stage, drifting slowly
+          if (h > 0.0) {
+            vec2 cp = vP.xz / (h + 0.18) * 1.6 + vec2(uTime*0.004, uTime*0.002);
+            float cl = smoothstep(0.45, 0.85, fbm(cp));
+            vec3 lit = mix(vec3(0.09,0.07,0.08), uColA*0.35 + vec3(0.05), pow(max(dot(vP, normalize(vec3(0.0,0.2,-1.0))),0.0), 3.0));
+            c = mix(c, lit, cl * smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.5, 0.9, h)) * 0.8);
+          }
           // glow above the stage
           float stageDir = pow(max(dot(vP, normalize(vec3(0.0,0.15,-1.0))),0.0), 10.0);
           c += mix(uColA,uColB,0.5)*stageDir*0.18*(0.5+uBass);

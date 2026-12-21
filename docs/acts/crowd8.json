@@ -1,0 +1,33 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd8",
+  "seed": 3008,
+  "gender": 0,
+  "ageYears": 32,
+  "african": 0.5,
+  "caucasian": 0.67,
+  "weight": 0.45,
+  "muscle": 0.37,
+  "height": 0.66,
+  "hair": "elvs_double_mh_braid",
+  "top": "silk_blouse",
+  "bottom": "baggy_jeans",
+  "shoes": "sneakers",
+  "accessories": [],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "silk_blouse": {
+    "color": "#f2f2f2"
+   },
+   "baggy_jeans": {
+    "color": "#9dff00"
+   }
+  },
+  "hairColor": "#2a1d14",
+  "makeup": 0.47,
+  "earrings": "small_hoops"
+ }
+}

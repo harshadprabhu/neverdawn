@@ -1,0 +1,34 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd11",
+  "seed": 3011,
+  "gender": 1,
+  "ageYears": 28,
+  "african": 0.84,
+  "asian": 0.39,
+  "caucasian": 0.43,
+  "weight": 0.34,
+  "muscle": 0.38,
+  "height": 0.51,
+  "hair": "cornrows",
+  "top": "singlet",
+  "bottom": "techwear_pants",
+  "shoes": "slides",
+  "accessories": [
+   "bead_necklace"
+  ],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "singlet": {
+    "color": "#ff7f11"
+   },
+   "techwear_pants": {
+    "color": "#ff4fa3"
+   }
+  },
+  "hairColor": "#ff7ad9"
+ }
+}

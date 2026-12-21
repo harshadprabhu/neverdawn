@@ -1,0 +1,33 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd6",
+  "seed": 3006,
+  "gender": 0,
+  "ageYears": 25,
+  "african": 0.48,
+  "asian": 0.06,
+  "caucasian": 0.27,
+  "weight": 0.62,
+  "muscle": 0.49,
+  "height": 0.5,
+  "hair": "long01",
+  "top": "camp_shirt",
+  "bottom": "cargo_shorts",
+  "shoes": "sneakers",
+  "accessories": [],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "camp_shirt": {
+    "color": "#14b8a6"
+   },
+   "cargo_shorts": {
+    "color": "#111114"
+   }
+  },
+  "hairColor": "#6b7cff",
+  "hat": "baseball_cap"
+ }
+}

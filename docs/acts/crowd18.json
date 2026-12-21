@@ -1,0 +1,33 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd18",
+  "seed": 3018,
+  "gender": 0,
+  "ageYears": 23,
+  "asian": 0.77,
+  "caucasian": 0.18,
+  "weight": 0.36,
+  "muscle": 0.31,
+  "height": 0.54,
+  "hair": "elvs_double_mh_braid",
+  "top": "techwear_jacket",
+  "bottom": "cargo_pants",
+  "shoes": "slides",
+  "accessories": [
+   "bead_necklace"
+  ],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "techwear_jacket": {
+    "color": "#3a3a44"
+   },
+   "cargo_pants": {
+    "color": "#111114"
+   }
+  },
+  "hairColor": "#2a1d14"
+ }
+}

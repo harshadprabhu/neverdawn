@@ -82,3 +82,11 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Feature | Status | Notes |
 |---|---|---|
 | Audio only: SoundCloud's slim 20 px player in a one-line bar at the bottom, replacing YouTube | ✅ | each DJ's own SoundCloud profile or a full set they uploaded. SoundCloud says some embedded tracks start with an audio ad (when the uploader has ads on), and SoundCloud Go tracks play as 30-second previews in embeds |
+
+## Round 7 (21 Dec 2026)
+| Feature | Status | Notes |
+|---|---|---|
+| 24 more crowd people (37 in all on High/Ultra, 25 on Medium, 13 on Low), varied faces, skin, hair, outfits, heights | ✅ | ara3d CC0, generated params in docs/acts/crowd*.json |
+| Music bar buttons: previous, play/pause, next, random DJ | ✅ | SoundCloud widget API; past the last track it moves to the next DJ |
+| Camera-like finish: softer bloom, vignette, film grain, gentle contrast | ✅ | Medium and up |
+| Night clouds lit by the stage in the sky | ✅ | |

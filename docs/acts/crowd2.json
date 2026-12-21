@@ -1,0 +1,36 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd2",
+  "seed": 3002,
+  "gender": 0,
+  "ageYears": 32,
+  "african": 0.7,
+  "asian": 0.58,
+  "weight": 0.3,
+  "muscle": 0.7,
+  "height": 0.55,
+  "hair": "ponytail01",
+  "top": "camp_shirt",
+  "bottom": "techwear_pants",
+  "shoes": "sneakers",
+  "accessories": [
+   "arm_cuffs",
+   "watch"
+  ],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "camp_shirt": {
+    "color": "#f2f2f2"
+   },
+   "techwear_pants": {
+    "color": "#9dff00"
+   }
+  },
+  "hairColor": "#6b7cff",
+  "makeup": 0.51,
+  "earrings": "small_hoops"
+ }
+}

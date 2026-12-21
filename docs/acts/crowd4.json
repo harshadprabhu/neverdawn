@@ -1,0 +1,34 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd4",
+  "seed": 3004,
+  "gender": 0,
+  "ageYears": 25,
+  "african": 0.31,
+  "asian": 0.8,
+  "caucasian": 0.5,
+  "weight": 0.4,
+  "muscle": 0.42,
+  "height": 0.31,
+  "hair": "culturalibre_hair_01",
+  "top": "techwear_jacket",
+  "bottom": "techwear_pants",
+  "shoes": "tall_boots",
+  "accessories": [
+   "belt"
+  ],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "techwear_jacket": {
+    "color": "#9dff00"
+   },
+   "techwear_pants": {
+    "color": "#14b8a6"
+   }
+  },
+  "hairColor": "#d8c07a"
+ }
+}

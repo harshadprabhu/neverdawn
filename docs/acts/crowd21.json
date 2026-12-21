@@ -1,0 +1,34 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd21",
+  "seed": 3021,
+  "gender": 1,
+  "ageYears": 28,
+  "asian": 0.84,
+  "caucasian": 0.7,
+  "weight": 0.44,
+  "muscle": 0.63,
+  "height": 0.36,
+  "hair": "short02",
+  "top": "oversized_tee",
+  "bottom": "cargo_shorts",
+  "shoes": "sneakers",
+  "accessories": [
+   "wrist_beads",
+   "visor"
+  ],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "oversized_tee": {
+    "color": "#111114"
+   },
+   "cargo_shorts": {
+    "color": "#e63946"
+   }
+  },
+  "hairColor": "#c03a2b"
+ }
+}

@@ -1,0 +1,34 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd9",
+  "seed": 3009,
+  "gender": 1,
+  "ageYears": 22,
+  "african": 0.95,
+  "asian": 0.03,
+  "weight": 0.5,
+  "muscle": 0.51,
+  "height": 0.58,
+  "hair": "short03",
+  "top": "techwear_jacket",
+  "bottom": "cargo_pants",
+  "shoes": "combat_boots",
+  "accessories": [
+   "belt",
+   "wrist_beads"
+  ],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "techwear_jacket": {
+    "color": "#f2f2f2"
+   },
+   "cargo_pants": {
+    "color": "#111114"
+   }
+  },
+  "hairColor": "#d8c07a"
+ }
+}

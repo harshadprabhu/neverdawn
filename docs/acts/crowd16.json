@@ -1,0 +1,36 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd16",
+  "seed": 3016,
+  "gender": 0,
+  "ageYears": 29,
+  "asian": 0.74,
+  "caucasian": 0.44,
+  "weight": 0.39,
+  "muscle": 0.73,
+  "height": 0.66,
+  "hair": "ponytail01",
+  "top": "silk_blouse",
+  "bottom": "resort_shorts",
+  "shoes": "slides",
+  "accessories": [
+   "goggles"
+  ],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "silk_blouse": {
+    "color": "#111114"
+   },
+   "resort_shorts": {
+    "color": "#9dff00"
+   }
+  },
+  "hairColor": "#120e0b",
+  "makeup": 0.47,
+  "earrings": "big_hoops",
+  "hat": "baseball_cap"
+ }
+}

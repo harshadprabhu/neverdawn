@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { AudioFeatures } from '../audio/Analyzer';
@@ -78,6 +79,7 @@ export class FestivalEngine {
   private bloom: UnrealBloomPass | null = null;
   private stage!: Stage;
   private mega!: MegaStage;
+  private grade: ShaderPass | null = null;
   private fx!: ShowFx;
   /** the act on stage while an artist's music plays from Spotify; null = the house performer */
   private act: { name: string; look: ActLook } | null = null;
@@ -258,7 +260,7 @@ export class FestivalEngine {
   }
 
   async loadCharacters(onProgress?: (done: number, total: number) => void) {
-    const files = [DJ_FILE, ...CROWD_FILES];
+    const files = [DJ_FILE, ...CROWD_FILES.slice(0, QUALITY[this.qualityLevel].crowdModels)];
     let done = 0;
     const tick = () => onProgress?.(++done, files.length);
     const [dj, ...crowd] = await Promise.all(files.map((f) => loadGLTF(f).then((g) => (tick(), g))));
@@ -272,14 +274,35 @@ export class FestivalEngine {
     this.composer?.dispose();
     this.composer = null;
     this.bloom = null;
+    this.grade = null;
     if (!q.bloom) return;
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), { type: THREE.HalfFloatType, samples: q.msaa });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x * q.bloomResolution, size.y * q.bloomResolution), 0.85, 0.55, 0.82);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x * q.bloomResolution, size.y * q.bloomResolution), 0.7, 0.5, 0.86);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    // a camera-like finish after tone mapping: soft vignette and fine film grain, so it reads less like a game
+    this.grade = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.035 }, uVig: { value: 0.32 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uGrain, uVig; varying vec2 vUv;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        void main(){
+          vec4 c = texture2D(tDiffuse, vUv);
+          vec2 d = vUv - 0.5;
+          float v = 1.0 - uVig * smoothstep(0.25, 0.75, length(d * vec2(1.0, 0.8)));
+          float g = (h(vUv * 1024.0 + fract(uTime) * 97.0) - 0.5) * uGrain;
+          // gentle contrast curve, slightly lifted blacks like a camera, a touch less saturation
+          vec3 col = c.rgb * v + g;
+          float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+          col = mix(vec3(l), col, 0.9);
+          col = col * (1.0 + 0.08 * (col - 0.5)) + 0.008;
+          gl_FragColor = vec4(col, c.a);
+        }`,
+    });
+    this.composer.addPass(this.grade);
   }
 
   private resize() {
@@ -364,7 +387,8 @@ export class FestivalEngine {
     this.crowd.update(dt, f);
     this.speakers.update(f.bass, f.beatPulse);
     this.rig.update(dt, f, this.time);
-    if (this.bloom) this.bloom.strength = 0.75 + 0.35 * f.bass * f.energy + 0.5 * this.show.u.uFlash.value;
+    if (this.bloom) this.bloom.strength = 0.6 + 0.3 * f.bass * f.energy + 0.45 * this.show.u.uFlash.value;
+    if (this.grade) this.grade.uniforms.uTime.value = this.time;
     this.feed?.update(this.renderer, this.scene, f, this.time);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);

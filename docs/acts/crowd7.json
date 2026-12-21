@@ -1,0 +1,35 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd7",
+  "seed": 3007,
+  "gender": 1,
+  "ageYears": 19,
+  "african": 0.79,
+  "asian": 0.25,
+  "weight": 0.41,
+  "muscle": 0.56,
+  "height": 0.65,
+  "hair": "mohawk",
+  "top": "football_shirt",
+  "bottom": "resort_shorts",
+  "shoes": "shoes02",
+  "accessories": [
+   "bead_necklace",
+   "belt"
+  ],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "football_shirt": {
+    "color": "#2f80ed"
+   },
+   "resort_shorts": {
+    "color": "#14b8a6"
+   }
+  },
+  "hairColor": "#9dff00",
+  "facialHair": "goatee"
+ }
+}

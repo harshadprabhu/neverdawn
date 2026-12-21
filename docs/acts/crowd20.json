@@ -1,0 +1,36 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd20",
+  "seed": 3020,
+  "gender": 0,
+  "ageYears": 27,
+  "african": 0.93,
+  "asian": 0.91,
+  "weight": 0.42,
+  "muscle": 0.39,
+  "height": 0.46,
+  "hair": "culturalibre_hair_01",
+  "top": "lace_top",
+  "bottom": "baggy_jeans",
+  "shoes": "sneakers",
+  "accessories": [
+   "watch",
+   "visor"
+  ],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "lace_top": {
+    "color": "#2f80ed"
+   },
+   "baggy_jeans": {
+    "color": "#2ecc71"
+   }
+  },
+  "hairColor": "#e6e6e6",
+  "makeup": 0.54,
+  "earrings": "studs"
+ }
+}

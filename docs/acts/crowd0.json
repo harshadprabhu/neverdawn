@@ -1,0 +1,36 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd0",
+  "seed": 3000,
+  "gender": 0,
+  "ageYears": 38,
+  "asian": 0.5,
+  "caucasian": 0.51,
+  "weight": 0.53,
+  "muscle": 0.65,
+  "height": 0.55,
+  "hair": "toigo_blunt_bob",
+  "top": "lace_top",
+  "bottom": "baggy_jeans",
+  "shoes": "tall_boots",
+  "accessories": [
+   "wrist_beads"
+  ],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "lace_top": {
+    "color": "#e63946"
+   },
+   "baggy_jeans": {
+    "color": "#111114"
+   }
+  },
+  "hairColor": "#2a1d14",
+  "makeup": 0.71,
+  "earrings": "small_hoops",
+  "hat": "baseball_cap"
+ }
+}

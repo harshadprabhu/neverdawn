@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // Stored as JSON-wrapped GLB (see scripts/pack-models.mjs): the page host serves .json, not .glb.
-export const CROWD_FILES = Array.from({ length: 13 }, (_, i) => `models/crowd/c${i}.json`);
+export const CROWD_FILES = Array.from({ length: 37 }, (_, i) => `models/crowd/c${i}.json`);
 export const DJ_FILE = 'models/dj-nova.json';
 
 /** Clip order used everywhere (index = clip id in shaders). */

@@ -1,0 +1,31 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd19",
+  "seed": 3019,
+  "gender": 1,
+  "ageYears": 35,
+  "african": 0.65,
+  "asian": 0.96,
+  "weight": 0.63,
+  "muscle": 0.44,
+  "height": 0.6,
+  "hair": "short01",
+  "top": "football_shirt",
+  "bottom": "trousers",
+  "shoes": "shoes02",
+  "accessories": [],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "football_shirt": {
+    "color": "#14b8a6"
+   },
+   "trousers": {
+    "color": "#e63946"
+   }
+  },
+  "hairColor": "#7a5434"
+ }
+}

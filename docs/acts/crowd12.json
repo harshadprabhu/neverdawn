@@ -1,0 +1,33 @@
+{
+ "kind": "ara-character",
+ "version": 1,
+ "params": {
+  "name": "crowd12",
+  "seed": 3012,
+  "gender": 0,
+  "ageYears": 21,
+  "african": 0.52,
+  "caucasian": 0.09,
+  "weight": 0.69,
+  "muscle": 0.59,
+  "height": 0.48,
+  "hair": "culturalibre_hair_01",
+  "top": "lace_top",
+  "bottom": "cargo_shorts",
+  "shoes": "combat_boots",
+  "accessories": [],
+  "detail": "low",
+  "rig": "game",
+  "garmentStyles": {
+   "lace_top": {
+    "color": "#ff7f11"
+   },
+   "cargo_shorts": {
+    "color": "#1f3b73"
+   }
+  },
+  "hairColor": "#4a3020",
+  "makeup": 0.64,
+  "earrings": "big_hoops"
+ }
+}
