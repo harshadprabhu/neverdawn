@@ -1,0 +1,49 @@
+# Feature checklist (phase 1 + round 2)
+
+Legend: ✅ implemented · 🧪 tested · 🟡 partial · 🧱 placeholder · 🔜 future phase
+
+Testing so far: TypeScript type-check and production build pass; the music analysis has an automated test
+(tests/analyzer.test.ts: 239 of 240 beats found, 126 BPM, both drops detected on the right bar, sections correct).
+The 3D scene has NOT yet been watched on a real screen by us: the build environment has no browser.
+First on-device check is with Harshad.
+Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches three.js skinning to 8e-8 m, and the DJ's hands land on the fader and jog with 0.000 m error.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Homepage: hero, Enter button, headliner card, modes, music/sound info | ✅ | 2D animated background; 3D loads only after Enter |
+| Guest entry, no sign-up | ✅ | |
+| Original generative music set with intro/build/drop/breakdown | ✅ | Neon Horizon, 126 BPM, A minor, loops with new chord progressions |
+| Play your own audio file | ✅ | decoded locally, same analysis and presets |
+| Central Web Audio engine, single instance | ✅ | |
+| Music analysis: bands, beats, BPM, energy, sections | ✅🧪 | automated synthetic-arrangement test |
+| 6 listening presets that change the DSP | ✅ | EQ, compressor, stereo width, ambience, level trim |
+| Stage: platform, LED wall, side screens, 6 portal arches, trusses, barrier, sky, skyline | ✅ | |
+| LED content switches with the music section | ✅ | tunnel / spectrum / text / plasma |
+| Original DJ performer (NOVA VEX) | ✅ | round 2: realistic rigged human (CC0 MakeHuman body via ara3d), real dance clips; old stylised DJ kept as fallback |
+| DJ gestures on real equipment (jog, scratch, filter, EQ, fader, crossfader, hands up, point, clap) | ✅ | IK hands land on the controls; knobs/faders move |
+| DJ booth equipment with spinning jogs, screens, meters from the real signal | ✅ | |
+| Crowd: thousands of realistic dancers to the horizon | ✅ | round 2: 13 CC0 human models, GPU-skinned instancing near you (220–2,400), animated impostor cards far away (3,500–32,000) |
+| Crowd reacts: calm sway, groove, build-up arms, drop jumps | ✅ | driven by analysis uniforms |
+| Crowd LOD (detailed near you, light far away) | ✅ | |
+| Moving heads with volumetric beams, floor + crowd light pools | ✅ | |
+| Lasers driven by high band and section | ✅ | never aimed below head height |
+| Haze, CO2 jets on drops, confetti on alternate drops | ✅ | |
+| Fireworks and flame jets on drops | ✅ | round 2; off with Reduce flashing |
+| Outer LED wings beside the stage | ✅ | round 2; original design, no festival replica |
+| Original unbranded speaker system, subwoofer cones pump with bass | ✅ | |
+| Free-look camera around your spot (drag, swipe, wheel, pinch, keys, inertia) | ✅ | |
+| Cinematic camera (beat-cut shots, crane on drops) | ✅ | |
+| Booth view | ✅ | full DJ mode is phase 2 |
+| Graphics Auto/Low/Medium/High/Ultra + automatic step-down below 30 fps | ✅ | |
+| Bloom post-processing (medium and up) | ✅ | |
+| Reduce flashing lights, flash rate limit | ✅ | |
+| Full screen, keyboard shortcuts, idle-hiding controls for TV | ✅ | full screen may be blocked inside the claude.ai viewer |
+| Preferences saved in this browser | ✅ | |
+| Characters as rigged GLB models | ✅ | round 2; packed as base64 JSON because claude.ai doesn't serve .glb |
+| More performers, one original genre-styled performer per stage | 🔜 | next round |
+| Full DJ mode and Music (visualiser) mode | 🔜 | phase 2 |
+| Spatial (HRTF) audio and device-specific processing | 🔜 | phase 2 |
+| Join the Crowd avatars, VIP queue | 🔜 | phase 3 (needs a real-time server) |
+| Sign-in, profiles, private parties, multiplayer | 🔜 | phase 4 |
+| Casting, phone-as-remote | 🔜 | phase 5 |
+| Spotify: 10 top-artist picks in the Music panel | 🟡 | official Spotify embed player. Inside claude.ai the embed is blocked by the page rules, so it falls back to an Open in Spotify link; the in-page player needs the festival on its own website. While Spotify plays, the show runs on its own beat clock: Spotify's rules forbid analysing or syncing to its audio |

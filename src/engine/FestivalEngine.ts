@@ -1,0 +1,344 @@
+/**
+ * FestivalEngine: owns the renderer, the scene and the frame loop. Framework-free so the UI
+ * (React today) and later the multiplayer layer can drive it through a small API.
+ */
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import type { AudioEngine } from '../audio/AudioEngine';
+import type { AudioFeatures } from '../audio/Analyzer';
+import type { PerformerConfig } from '../config/performers';
+import { QUALITY, QUALITY_ORDER, type QualityLevel } from '../config/quality';
+import { Booth } from './Booth';
+import { CameraRig, type CameraMode } from './CameraRig';
+import { Crowd } from './Crowd';
+import { Lighting } from './Lighting';
+import { Particles } from './Particles';
+import { Performer } from './Performer';
+import { Show } from './show';
+import { Speakers } from './Speakers';
+import { Stage } from './Stage';
+import { Pyro } from './Pyro';
+import { RealCrowd } from './RealCrowd';
+import { RealPerformer } from './RealPerformer';
+import { CROWD_FILES, DJ_FILE, loadGLTF } from './characters';
+import { AutoPilot } from '../audio/AutoPilot';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+export interface EngineStats {
+  fps: number;
+  quality: QualityLevel;
+  crowd: number;
+  state: AudioFeatures['state'];
+  bpm: number;
+  energy: number;
+  realistic: boolean;
+}
+
+/** Builds a moody environment map so metal surfaces pick up coloured reflections. */
+function makeEnvironment(renderer: THREE.WebGLRenderer) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#020205');
+  const add = (color: string, x: number, y: number, z: number, w: number, h: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+    m.position.set(x, y, z);
+    m.lookAt(0, 0, 0);
+    scene.add(m);
+  };
+  add('#5b2bd6', 0, 4, -10, 16, 6);
+  add('#1f5bff', -10, 3, 0, 6, 8);
+  add('#ff2fb3', 10, 3, 0, 6, 8);
+  add('#ffffff', 0, 10, 0, 4, 4);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const rt = pmrem.fromScene(scene, 0.04);
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+  });
+  pmrem.dispose();
+  return rt;
+}
+
+export class FestivalEngine {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  readonly show = new Show();
+  readonly rig: CameraRig;
+  private composer: EffectComposer | null = null;
+  private bloom: UnrealBloomPass | null = null;
+  private stage!: Stage;
+  private booth!: Booth;
+  private performer!: Performer | RealPerformer;
+  private crowd!: Crowd | RealCrowd;
+  private pyro!: Pyro;
+  private assets: { dj: GLTF; crowd: GLTF[] } | null = null;
+  private readonly autopilot = new AutoPilot();
+  /** 'audio' = analyse what's playing; 'autopilot' = generic clock (used while Spotify plays) */
+  featureSource: 'audio' | 'autopilot' = 'audio';
+  /** true once the realistic characters are on stage */
+  realistic = false;
+  private lighting!: Lighting;
+  private particles!: Particles;
+  private speakers!: Speakers;
+  private envRT: THREE.WebGLRenderTarget | null = null;
+  private raf = 0;
+  private last = 0;
+  private time = 0;
+  private running = false;
+  private qualityLevel: QualityLevel;
+  autoQuality = true;
+  private frameTimes: number[] = [];
+  private slowSince = -1;
+  private fps = 60;
+  private readonly ro: ResizeObserver;
+  private onStats: ((s: EngineStats) => void) | null = null;
+  onError: ((msg: string) => void) | null = null;
+  private statsT = 0;
+  private visibilityHandler: () => void;
+
+  constructor(
+    private readonly container: HTMLElement,
+    private readonly audio: AudioEngine,
+    private readonly performerCfg: PerformerConfig,
+    quality: QualityLevel,
+  ) {
+    this.qualityLevel = quality;
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.setClearColor('#020205');
+    this.renderer.domElement.className = 'stage-canvas';
+    // surface shader problems on screen instead of failing silently
+    this.renderer.debug.onShaderError = (gl, program, vs, fs) => {
+      const log = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].filter(Boolean).join(' ').slice(0, 300);
+      this.onError?.(`A graphics shader failed to compile: ${log}`);
+    };
+    container.appendChild(this.renderer.domElement);
+
+    this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
+    this.camera.position.set(0, 1.7, 9);
+    this.rig = new CameraRig(this.camera, this.renderer.domElement);
+
+    this.envRT = makeEnvironment(this.renderer);
+    this.scene.environment = this.envRT.texture;
+    this.scene.environmentIntensity = 0.35;
+    this.show.setPerformer(performerCfg);
+    this.build();
+
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(container);
+    this.resize();
+    this.visibilityHandler = () => {
+      this.last = performance.now();
+    };
+    document.addEventListener('visibilitychange', this.visibilityHandler);
+  }
+
+  /** (Re)build everything whose size depends on the quality level. */
+  private build() {
+    const q = QUALITY[this.qualityLevel];
+    this.disposeScene();
+    this.stage = new Stage(this.show, this.performerCfg.ledText, q.stars);
+    this.booth = new Booth(this.show, this.performerCfg.ledText);
+    this.buildCharacters();
+    this.pyro = new Pyro(this.show);
+    this.lighting = new Lighting(this.show, q.beams, q.lasers);
+    this.particles = new Particles(this.show, q.haze);
+    this.speakers = new Speakers();
+    this.scene.add(this.stage.group, this.booth.group, this.lighting.group, this.particles.group, this.speakers.group, this.pyro.group);
+    this.setupPost();
+    this.resize();
+  }
+
+  /** Realistic characters when loaded; the light procedural ones until then (or if loading fails). */
+  private buildCharacters() {
+    const q = QUALITY[this.qualityLevel];
+    for (const part of [this.performer, this.crowd]) {
+      if (!part) continue;
+      this.scene.remove(part.group);
+      part.dispose();
+    }
+    if (this.assets) {
+      try {
+        this.crowd = new RealCrowd(this.show, this.assets.crowd, this.renderer, q.nearCrowd, q.farCrowd);
+        this.performer = new RealPerformer(this.assets.dj, this.performerCfg, this.booth);
+        this.realistic = true;
+      } catch (e) {
+        console.error(e);
+        this.onError?.(`Realistic characters could not be shown: ${(e as Error).message}`);
+        this.assets = null;
+        this.realistic = false;
+      }
+    }
+    if (!this.assets) {
+      this.performer = new Performer(this.performerCfg, this.booth);
+      this.crowd = new Crowd(this.show, q.crowdCount, q.crowdDetailRadius);
+    }
+    this.scene.add(this.performer.group, this.crowd.group);
+  }
+
+  /** Load the realistic DJ and crowd (≈ 12 MB), then swap them in. */
+  async loadCharacters(onProgress?: (done: number, total: number) => void) {
+    const files = [DJ_FILE, ...CROWD_FILES];
+    let done = 0;
+    const tick = () => onProgress?.(++done, files.length);
+    const [dj, ...crowd] = await Promise.all(files.map((f) => loadGLTF(f).then((g) => (tick(), g))));
+    if (!this.running && !this.raf) return;
+    this.assets = { dj, crowd };
+    this.buildCharacters();
+  }
+
+  private setupPost() {
+    const q = QUALITY[this.qualityLevel];
+    this.composer?.dispose();
+    this.composer = null;
+    this.bloom = null;
+    if (!q.bloom) return;
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const rt = new THREE.WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), { type: THREE.HalfFloatType, samples: q.msaa });
+    this.composer = new EffectComposer(this.renderer, rt);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x * q.bloomResolution, size.y * q.bloomResolution), 0.85, 0.55, 0.82);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+  }
+
+  private resize() {
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    const q = QUALITY[this.qualityLevel];
+    const pr = Math.min(window.devicePixelRatio || 1, q.pixelRatioCap);
+    this.renderer.setPixelRatio(pr);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    if (this.composer) {
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(w, h);
+      this.bloom?.resolution.set(w * pr * q.bloomResolution, h * pr * q.bloomResolution);
+    }
+    // point sprites are sized in pixels: keep them consistent across screen sizes
+    this.particles?.setScale((h * pr) / 900);
+    this.pyro?.setScale((h * pr) / 900);
+  }
+
+  get quality() {
+    return this.qualityLevel;
+  }
+
+  setQuality(level: QualityLevel, auto = false) {
+    this.autoQuality = auto;
+    if (level === this.qualityLevel) return;
+    this.qualityLevel = level;
+    this.build();
+  }
+
+  setCameraMode(m: CameraMode) {
+    this.rig.setMode(m);
+  }
+
+  setReduceFlashing(v: boolean) {
+    this.show.reduceFlashing = v;
+  }
+
+  setStatsListener(fn: (s: EngineStats) => void) {
+    this.onStats = fn;
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.last = performance.now();
+    const loop = (now: number) => {
+      if (!this.running) return;
+      this.raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.1, (now - this.last) / 1000);
+      this.last = now;
+      try {
+        this.frame(dt);
+      } catch (e) {
+        this.stop();
+        this.onError?.(`The 3D scene stopped: ${(e as Error).message}`);
+      }
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  stop() {
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+  }
+
+  private frame(dt: number) {
+    this.time += dt;
+    const f = this.featureSource === 'autopilot' ? this.autopilot.update(dt) : this.audio.analyzer.update(dt);
+    this.show.update(dt, f, this.time);
+    this.stage.update(dt, f);
+    this.booth.update(dt, f, this.show.u.uColA.value, this.show.u.uColC.value);
+    this.performer.update(dt, f, this.time);
+    this.lighting.update(dt, f, this.time);
+    this.particles.update(f, this.time);
+    this.pyro.update(dt, f, this.time, this.show.reduceFlashing);
+    this.crowd.update(dt, f);
+    this.speakers.update(f.bass, f.beatPulse);
+    this.rig.update(dt, f, this.time);
+    if (this.bloom) this.bloom.strength = 0.75 + 0.35 * f.bass * f.energy + 0.5 * this.show.u.uFlash.value;
+    if (this.composer) this.composer.render(dt);
+    else this.renderer.render(this.scene, this.camera);
+    this.trackPerformance(dt, f);
+  }
+
+  private trackPerformance(dt: number, f: AudioFeatures) {
+    this.frameTimes.push(dt);
+    if (this.frameTimes.length > 90) this.frameTimes.shift();
+    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
+    this.fps = 1 / Math.max(avg, 1e-3);
+    // automatic step-down: sustained < 30 fps for 3 s drops one quality level
+    if (this.autoQuality && this.frameTimes.length >= 60) {
+      if (this.fps < 30) {
+        if (this.slowSince < 0) this.slowSince = this.time;
+        if (this.time - this.slowSince > 3) {
+          const i = QUALITY_ORDER.indexOf(this.qualityLevel);
+          if (i > 0) {
+            this.qualityLevel = QUALITY_ORDER[i - 1];
+            this.build();
+            this.frameTimes = [];
+          }
+          this.slowSince = -1;
+        }
+      } else this.slowSince = -1;
+    }
+    this.statsT += dt;
+    if (this.onStats && this.statsT > 0.25) {
+      this.statsT = 0;
+      this.onStats({ fps: Math.round(this.fps), quality: this.qualityLevel, crowd: this.crowd.count, state: f.state, bpm: f.bpm, energy: f.energy, realistic: this.realistic });
+    }
+  }
+
+  private disposeScene() {
+    for (const part of [this.stage, this.booth, this.performer, this.crowd, this.lighting, this.particles, this.speakers, this.pyro]) {
+      if (!part) continue;
+      this.scene.remove(part.group);
+      part.dispose();
+    }
+  }
+
+  dispose() {
+    this.stop();
+    this.ro.disconnect();
+    document.removeEventListener('visibilitychange', this.visibilityHandler);
+    this.rig.dispose();
+    this.disposeScene();
+    this.composer?.dispose();
+    this.envRT?.dispose();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}

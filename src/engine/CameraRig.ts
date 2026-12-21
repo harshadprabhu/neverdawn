@@ -1,0 +1,230 @@
+/**
+ * Camera control.
+ *
+ *  FREE      You stand at your own spot in the crowd. Drag (or one-finger swipe) to look in any
+ *            direction — the DJ, the crowd behind you, the sky, the floor. The view turns around
+ *            YOUR position, not around the DJ. Wheel / pinch zooms: in = telephoto toward what
+ *            you're looking at, out = the camera rises up and back over your shoulder for a
+ *            wide view. Movement has inertia; arrow keys and +/- also work.
+ *  CINEMATIC Automated shots that cut on detected beats and jump to a wide crane on a drop.
+ *  BOOTH     Same free-look controls, standing just behind the DJ, looking out at the crowd.
+ */
+import * as THREE from 'three';
+import type { AudioFeatures } from '../audio/Analyzer';
+import { STAGE } from './Stage';
+
+export type CameraMode = 'free' | 'cinematic' | 'booth';
+
+interface Shot {
+  beats: number;
+  pos: (t: number, out: THREE.Vector3) => THREE.Vector3;
+  look: (t: number, out: THREE.Vector3) => THREE.Vector3;
+  fov: number;
+}
+
+const DJ = new THREE.Vector3(0, STAGE.floorY + 1.55, STAGE.djZ);
+
+const SHOTS: Shot[] = [
+  // wide crane rising over the crowd
+  { beats: 16, fov: 55, pos: (t, o) => o.set(-6 + 12 * t, 7 + 6 * t, 34 - 4 * t), look: (_t, o) => o.set(0, 7, -16) },
+  // low dolly along the front row
+  { beats: 8, fov: 50, pos: (t, o) => o.set(-14 + 28 * t, 1.5, -6.5), look: (t, o) => o.set(-4 + 8 * t, 4.5, -16) },
+  // over the DJ's shoulder to the crowd
+  { beats: 8, fov: 48, pos: (t, o) => o.set(0.9 - 0.6 * t, STAGE.floorY + 2.1, STAGE.djZ - 1.6), look: (t, o) => o.set(-2 + 4 * t, 2, 12) },
+  // close on the decks and hands
+  { beats: 8, fov: 38, pos: (t, o) => o.set(1.4 - 2.8 * t, STAGE.floorY + 1.65, STAGE.boothZ + 1.2), look: (_t, o) => o.set(0, STAGE.floorY + 1.2, STAGE.boothZ - 0.3) },
+  // high side angle through the lasers
+  { beats: 16, fov: 60, pos: (t, o) => o.set(26 - 4 * t, 10 - 3 * t, 4 + 6 * t), look: (_t, o) => o.set(-2, 5, -10) },
+  // in the crowd, looking up at the arches
+  { beats: 8, fov: 62, pos: (t, o) => o.set(2.5 - 5 * t, 1.65, 3.5), look: (t, o) => o.set(0, 8 + 2 * t, -18) },
+  // the DJ, medium shot from the barrier
+  { beats: 8, fov: 30, pos: (t, o) => o.set(-1.5 + 3 * t, 3.2, -8.3), look: (_t, o) => o.copy(DJ) },
+];
+const DROP_SHOT = 0;
+
+export class CameraRig {
+  mode: CameraMode = 'free';
+  private yaw = 0; // 0 = facing the stage (-z)
+  private pitch = 0.12;
+  private yawV = 0;
+  private pitchV = 0;
+  /** -1 (telephoto) … 0 (eye level) … 1 (high and wide) */
+  private zoom = 0;
+  private zoomTarget = 0;
+  private readonly pointers = new Map<number, { x: number; y: number }>();
+  private pinchDist = 0;
+  private shot = 0;
+  private shotStartBeat = 0;
+  private shotStartTime = 0;
+  private lastDrop = 0;
+  private readonly pos = new THREE.Vector3();
+  private readonly look = new THREE.Vector3();
+  private transition = 1;
+  private readonly fromPos = new THREE.Vector3();
+  private readonly fromLook = new THREE.Vector3();
+  private readonly lookNow = new THREE.Vector3(0, 4, -18);
+  private fov = 60;
+  private readonly keys = new Set<string>();
+  private readonly cleanup: (() => void)[] = [];
+  onInteract: (() => void) | null = null;
+
+  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly el: HTMLElement) {
+    el.style.touchAction = 'none';
+    const on = <K extends keyof HTMLElementEventMap>(t: K, fn: (e: HTMLElementEventMap[K]) => void, opts?: AddEventListenerOptions) => {
+      el.addEventListener(t, fn as EventListener, opts);
+      this.cleanup.push(() => el.removeEventListener(t, fn as EventListener, opts));
+    };
+    on('pointerdown', (e) => {
+      el.setPointerCapture(e.pointerId);
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pointers.size === 2) this.pinchDist = this.pinchSpan();
+      this.onInteract?.();
+    });
+    on('pointermove', (e) => {
+      const p = this.pointers.get(e.pointerId);
+      if (!p) return;
+      if (this.pointers.size === 1) {
+        const k = e.pointerType === 'touch' ? 0.0052 : 0.0042;
+        this.yawV = -(e.clientX - p.x) * k * 60;
+        this.pitchV = (e.clientY - p.y) * k * 60;
+        this.yaw += -(e.clientX - p.x) * k;
+        this.pitch = THREE.MathUtils.clamp(this.pitch + (e.clientY - p.y) * k, -0.75, 1.25);
+      }
+      p.x = e.clientX;
+      p.y = e.clientY;
+      if (this.pointers.size === 2) {
+        const d = this.pinchSpan();
+        if (this.pinchDist > 0) this.zoomTarget = THREE.MathUtils.clamp(this.zoomTarget - (d - this.pinchDist) * 0.006, -1, 1);
+        this.pinchDist = d;
+      }
+    });
+    const up = (e: PointerEvent) => {
+      this.pointers.delete(e.pointerId);
+      if (this.pointers.size < 2) this.pinchDist = 0;
+    };
+    on('pointerup', up);
+    on('pointercancel', up);
+    on(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        this.zoomTarget = THREE.MathUtils.clamp(this.zoomTarget + Math.sign(e.deltaY) * Math.min(0.15, Math.abs(e.deltaY) * 0.0015), -1, 1);
+        this.onInteract?.();
+      },
+      { passive: false },
+    );
+    const kd = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'SELECT') return;
+      this.keys.add(e.key);
+    };
+    const ku = (e: KeyboardEvent) => this.keys.delete(e.key);
+    window.addEventListener('keydown', kd);
+    window.addEventListener('keyup', ku);
+    this.cleanup.push(() => window.removeEventListener('keydown', kd), () => window.removeEventListener('keyup', ku));
+  }
+
+  private pinchSpan() {
+    const [a, b] = [...this.pointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  setMode(m: CameraMode) {
+    if (m === this.mode) return;
+    this.fromPos.copy(this.camera.position);
+    this.fromLook.copy(this.lookNow);
+    this.transition = 0;
+    this.mode = m;
+    if (m === 'booth') {
+      this.yaw = Math.PI;
+      this.pitch = 0.0;
+      this.zoomTarget = 0;
+    } else if (m === 'free') {
+      this.yaw = 0;
+      this.pitch = 0.12;
+      this.zoomTarget = 0;
+    }
+  }
+
+  update(dt: number, f: AudioFeatures, time: number) {
+    // keyboard
+    const kr = 1.6 * dt;
+    if (this.keys.has('ArrowLeft')) this.yaw += kr;
+    if (this.keys.has('ArrowRight')) this.yaw -= kr;
+    if (this.keys.has('ArrowUp')) this.pitch = Math.min(1.25, this.pitch + kr);
+    if (this.keys.has('ArrowDown')) this.pitch = Math.max(-0.75, this.pitch - kr);
+    if (this.keys.has('+') || this.keys.has('=')) this.zoomTarget = Math.max(-1, this.zoomTarget - dt);
+    if (this.keys.has('-') || this.keys.has('_')) this.zoomTarget = Math.min(1, this.zoomTarget + dt);
+
+    // inertia after release
+    if (this.pointers.size === 0) {
+      this.yaw += this.yawV * dt;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + this.pitchV * dt, -0.75, 1.25);
+      const damp = Math.exp(-dt * 5);
+      this.yawV *= damp;
+      this.pitchV *= damp;
+    } else {
+      this.yawV *= 0.5;
+      this.pitchV *= 0.5;
+    }
+    this.zoom += (this.zoomTarget - this.zoom) * (1 - Math.exp(-dt * 6));
+
+    let targetFov = 60;
+    if (this.mode === 'cinematic') {
+      if (f.dropPulse > 0.95 && this.lastDrop <= 0.95) this.cut(DROP_SHOT, f, time);
+      const s = SHOTS[this.shot];
+      const elapsedBeats = f.beatCount - this.shotStartBeat;
+      // time fallback keeps shots moving if no beats are detected
+      if ((f.beat && elapsedBeats >= s.beats) || time - this.shotStartTime > s.beats * 0.6) this.cut((this.shot + 1 + (f.beatCount % 2)) % SHOTS.length, f, time);
+      const sh = SHOTS[this.shot];
+      const t = Math.min(1, (time - this.shotStartTime) / (sh.beats * 0.48));
+      const ease = t * t * (3 - 2 * t);
+      sh.pos(ease, this.pos);
+      sh.look(ease, this.look);
+      // a touch of handheld movement that follows the bass
+      this.pos.y += Math.sin(time * 1.7) * 0.03 + f.bass * 0.02;
+      this.pos.x += Math.sin(time * 1.1) * 0.03;
+      targetFov = sh.fov;
+    } else {
+      const pivot = this.mode === 'booth' ? new THREE.Vector3(0, STAGE.floorY + 1.95, STAGE.djZ - 1.4) : new THREE.Vector3(STAGE.userSpot.x, 1.68, STAGE.userSpot.z);
+      const dir = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
+      const out = Math.max(0, this.zoom);
+      const back = out * (this.mode === 'booth' ? 3 : 11);
+      const rise = out * (this.mode === 'booth' ? 1.5 : 7);
+      const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+      this.pos.copy(pivot).addScaledVector(flat, -back).add(new THREE.Vector3(0, rise, 0));
+      // subtle bob with the beat so you feel part of the crowd
+      if (this.mode === 'free') this.pos.y += -0.025 * f.energy * (0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2));
+      this.pos.y = Math.max(0.5, this.pos.y);
+      this.look.copy(this.pos).addScaledVector(dir, 10);
+      targetFov = this.zoom < 0 ? THREE.MathUtils.lerp(60, 20, -this.zoom) : 60 + out * 5;
+    }
+    this.lastDrop = f.dropPulse;
+
+    // smooth transitions between modes / shots that ease rather than snap
+    if (this.transition < 1) {
+      this.transition = Math.min(1, this.transition + dt / 1.1);
+      const k = this.transition * this.transition * (3 - 2 * this.transition);
+      this.camera.position.lerpVectors(this.fromPos, this.pos, k);
+      this.lookNow.lerpVectors(this.fromLook, this.look, k);
+    } else {
+      this.camera.position.copy(this.pos);
+      this.lookNow.copy(this.look);
+    }
+    this.camera.lookAt(this.lookNow);
+    this.fov += (targetFov - this.fov) * (1 - Math.exp(-dt * 5));
+    if (Math.abs(this.camera.fov - this.fov) > 0.01) {
+      this.camera.fov = this.fov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  private cut(i: number, f: AudioFeatures, time: number) {
+    this.shot = i;
+    this.shotStartBeat = f.beatCount;
+    this.shotStartTime = time;
+  }
+
+  dispose() {
+    this.cleanup.forEach((c) => c());
+  }
+}

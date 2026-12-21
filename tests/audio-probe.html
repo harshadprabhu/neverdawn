@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><body><button id="go">go</button><pre id="log"></pre>
+<script type="module">
+import { getAudioEngine } from '../src/audio/AudioEngine.ts';
+document.getElementById('go').onclick = async () => {
+  const e = getAudioEngine(); await e.resume(); e.playGenerative();
+  let last = performance.now(), acc = 0, beats = 0, peak = 0;
+  const buf = new Float32Array(2048);
+  function f(now){ const dt=(now-last)/1000; last=now; const x=e.analyzer.update(dt); if(x.beat) beats++;
+    e.analyser.getFloatTimeDomainData(buf); for (const v of buf) peak=Math.max(peak,Math.abs(v));
+    acc+=dt; if(acc>1){acc=0; console.log(JSON.stringify({t:e.ctx.currentTime.toFixed(1),st:x.state,bpm:x.bpm,beats,en:x.energy.toFixed(2),b:x.bass.toFixed(2),h:x.high.toFixed(2),bu:x.buildUp.toFixed(2),drop:x.dropPulse.toFixed(2),peak:peak.toFixed(2)})); beats=0; peak=0;}
+    requestAnimationFrame(f);} requestAnimationFrame(f);
+};
+</script></body></html>

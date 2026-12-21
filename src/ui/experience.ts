@@ -1,0 +1,374 @@
+/**
+ * The in-festival interface: a minimal glass HUD over the 3D stage. Controls hide themselves
+ * after a few idle seconds (good for TVs and cinematic mode) and come back on any movement.
+ */
+import { getAudioEngine } from '../audio/AudioEngine';
+import { PRESETS } from '../audio/presets';
+import type { PerformerConfig } from '../config/performers';
+import { detectQuality, type QualityLevel } from '../config/quality';
+import type { CameraMode } from '../engine/CameraRig';
+import { FestivalEngine } from '../engine/FestivalEngine';
+import { loadPrefs, savePrefs } from './prefs';
+import { SPOTIFY_ARTISTS, spotifyArtistUrl, spotifyEmbedUrl, type SpotifyArtist } from '../config/spotify';
+
+const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
+const CAMS: [CameraMode, string][] = [['free', 'Free look'], ['cinematic', 'Cinematic'], ['booth', 'Booth']];
+const QUALS: (QualityLevel | 'auto')[] = ['auto', 'low', 'medium', 'high', 'ultra'];
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+const ICON = {
+  full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+  music: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+  vol: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9c1.5 1.5 1.5 4.5 0 6"/></svg>',
+};
+
+export function mountExperience(root: HTMLElement, performer: PerformerConfig, onExit: () => void) {
+  const audio = getAudioEngine();
+  const prefs = loadPrefs();
+  root.innerHTML = `
+  <div class="experience">
+    <div class="stage-holder"></div>
+    <div class="hud-top">
+      <div class="now glass">
+        <div class="now-dj"><span class="live-dot"></span><b></b><span class="muted dj-genre-hud"></span></div>
+        <div class="now-track"><span class="title"></span><span class="muted artist"></span></div>
+        <div class="now-meta"><span class="state"></span><span class="muted bpm"></span></div>
+      </div>
+      <div class="top-actions">
+        <div class="seg glass cams" role="group" aria-label="Camera">
+          ${CAMS.map(([m, l]) => `<button data-cam="${m}">${l}</button>`).join('')}
+        </div>
+        <button class="icon glass" data-act="full" aria-label="Full screen" title="Full screen (F)">${ICON.full}</button>
+        <button class="icon glass" data-act="music" aria-label="Music" title="Music">${ICON.music}</button>
+        <button class="icon glass" data-act="settings" aria-label="Settings" title="Settings">${ICON.gear}</button>
+        <button class="icon glass" data-act="exit" aria-label="Leave the festival" title="Leave">${ICON.close}</button>
+      </div>
+    </div>
+    <div class="hint glass"><b>Look around:</b> drag, or swipe with one finger. <b>Zoom:</b> scroll or pinch. Zoom out to rise above the crowd.</div>
+    <div class="toast glass" hidden></div>
+    <div class="panel glass" role="dialog" aria-label="Settings" hidden>
+      <h4>Sound</h4>
+      <div class="presets">${PRESETS.map((p) => `<button data-preset="${p.id}"><b>${p.label}</b><span>${p.blurb}</span></button>`).join('')}</div>
+      <p class="fine">Stereo processing in your browser. Not Dolby Atmos or certified surround.</p>
+      <h4>Graphics</h4>
+      <div class="seg wide quals">${QUALS.map((q) => `<button data-q="${q}">${cap(q)}</button>`).join('')}</div>
+      <p class="fine perf"></p>
+      <label class="check"><input type="checkbox" id="reduce-flash"> Reduce flashing lights</label>
+      <p class="fine">Keyboard: Space play or pause · C camera · F full screen · H hide controls</p>
+    </div>
+    <div class="panel glass music-panel" role="dialog" aria-label="Music" hidden>
+      <h4>Music</h4>
+      <button class="src" data-src="live"><b>Live set: Neon Horizon</b><span>Original music made in your browser. The whole show reacts to it.</span></button>
+      <button class="src" data-src="file"><b>Play your own track</b><span>A file from your device. The show reacts to it too.</span></button>
+      <h4>Spotify</h4>
+      <p class="fine">Plays in Spotify's own player. Spotify's rules don't allow the lights to follow its songs, so the show runs on its own beat while Spotify plays.</p>
+      <div class="artists">${SPOTIFY_ARTISTS.map((a, i) => `<button class="src" data-artist="${i}"><b>${a.name}</b><span>${a.genre}</span></button>`).join('')}</div>
+    </div>
+    <div class="spotify-dock glass" hidden>
+      <div class="dock-head"><b class="dock-title"></b><button class="ghost small" data-act="spotify-close">Back to the live set</button></div>
+      <div class="dock-frame"></div>
+      <p class="fine dock-note">The lights are following the show's own beat, not the song.</p>
+    </div>
+    <div class="loader glass" hidden><div class="bar"><i></i></div><span>Bringing in the crowd…</span></div>
+    <div class="hud-bottom glass">
+      <button class="play" aria-label="Pause"></button>
+      <label class="vol"><span class="sr">Volume</span>${ICON.vol}<input type="range" min="0" max="1" step="0.01" id="volume"></label>
+      <canvas class="spectrum" aria-hidden="true"></canvas>
+      <button class="ghost small track-btn"></button>
+      <input type="file" accept="audio/*" hidden id="track-file">
+    </div>
+  </div>`;
+
+  const $ = <T extends Element>(sel: string) => root.querySelector(sel) as T;
+  const exp = $<HTMLDivElement>('.experience');
+  const holder = $<HTMLDivElement>('.stage-holder');
+  const toast = $<HTMLDivElement>('.toast');
+  const panel = $<HTMLDivElement>('.panel');
+  const hint = $<HTMLDivElement>('.hint');
+  const playBtn = $<HTMLButtonElement>('.play');
+  const trackBtn = $<HTMLButtonElement>('.track-btn');
+  const fileInput = $<HTMLInputElement>('#track-file');
+  const vol = $<HTMLInputElement>('#volume');
+  const reduce = $<HTMLInputElement>('#reduce-flash');
+  $<HTMLElement>('.now-dj b').textContent = performer.name;
+  $<HTMLElement>('.dj-genre-hud').textContent = performer.genre;
+
+  const showToast = (msg: string | null, ms = 4000) => {
+    toast.hidden = !msg;
+    toast.textContent = msg ?? '';
+    if (msg && ms) window.setTimeout(() => (toast.hidden = true), ms);
+  };
+
+  // ---- engine: exactly one, fully disposed on exit ---------------------------------
+  let engine: FestivalEngine;
+  try {
+    const q = prefs.quality === 'auto' ? detectQuality() : prefs.quality;
+    engine = new FestivalEngine(holder, audio, performer, q);
+  } catch (e) {
+    root.innerHTML = '<div class="loading"><p></p><p class="fine"></p><button class="ghost" id="back">Back</button></div>';
+    root.querySelector('.loading p')!.textContent =
+      'The 3D stage could not start. If this keeps happening, try another browser or turn on hardware acceleration.';
+    root.querySelector('.loading .fine')!.textContent = String((e as Error)?.message ?? e);
+    root.querySelector('#back')!.addEventListener('click', onExit);
+    return () => {
+      root.innerHTML = '';
+    };
+  }
+  engine.autoQuality = prefs.quality === 'auto';
+  engine.setCameraMode(prefs.camera);
+  engine.setReduceFlashing(prefs.reduceFlashing);
+  engine.rig.onInteract = () => hint.remove();
+  engine.onError = (msg) => showToast(msg, 0);
+  engine.start();
+  const hintTimer = window.setTimeout(() => hint.remove(), 9000);
+
+  // ---- now playing / state ------------------------------------------------------
+  const stateEl = $<HTMLSpanElement>('.state');
+  const bpmEl = $<HTMLSpanElement>('.bpm');
+  const perfEl = $<HTMLParagraphElement>('.perf');
+  engine.setStatsListener((s) => {
+    stateEl.textContent = STATE_LABEL[s.state];
+    stateEl.className = `state state-${s.state}`;
+    bpmEl.textContent = s.bpm > 0 ? `${s.bpm} BPM detected` : '';
+    perfEl.textContent = `${s.fps} fps · ${s.crowd.toLocaleString()} dancers${s.realistic ? '' : ' (simple)'} · ${s.quality} quality`;
+  });
+  const syncAudio = () => {
+    $<HTMLElement>('.now-track .title').textContent = audio.trackTitle;
+    $<HTMLElement>('.now-track .artist').textContent = audio.trackArtist;
+    playBtn.innerHTML = audio.playing ? ICON.pause : ICON.play;
+    playBtn.setAttribute('aria-label', audio.playing ? 'Pause' : 'Play');
+    trackBtn.textContent = audio.sourceKind === 'file' ? 'Back to the live set' : 'Play your own track';
+    root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => b.classList.toggle('on', b.dataset.preset === audio.presetId));
+  };
+  const offAudio = audio.onChange(syncAudio);
+  syncAudio();
+
+  // ---- controls -------------------------------------------------------------------
+  const setCam = (m: CameraMode) => {
+    engine.setCameraMode(m);
+    savePrefs({ camera: m });
+    root.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.cam === m);
+      b.setAttribute('aria-pressed', String(b.dataset.cam === m));
+    });
+  };
+  setCam(prefs.camera);
+  root.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((b) => b.addEventListener('click', () => setCam(b.dataset.cam as CameraMode)));
+
+  const togglePlay = async () => {
+    if (audio.ctx.state === 'running') await audio.pause();
+    else await audio.resume();
+    syncAudio();
+  };
+  playBtn.addEventListener('click', () => void togglePlay());
+
+  const toggleFull = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      showToast('Full screen is not allowed in this view. Open the page on its own to use it.');
+    }
+  };
+  const togglePanel = (open: boolean = panel.hidden === true) => {
+    panel.hidden = !open;
+    if (open) root.querySelector<HTMLElement>('.music-panel')?.setAttribute('hidden', '');
+    $<HTMLButtonElement>('[data-act="settings"]').classList.toggle('on', open);
+  };
+  $<HTMLButtonElement>('[data-act="full"]').addEventListener('click', () => void toggleFull());
+  $<HTMLButtonElement>('[data-act="settings"]').addEventListener('click', () => togglePanel());
+  $<HTMLButtonElement>('[data-act="exit"]').addEventListener('click', onExit);
+
+  root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const id = b.dataset.preset as (typeof PRESETS)[number]['id'];
+      audio.applyPreset(id);
+      savePrefs({ preset: id });
+    }),
+  );
+  const setQualButtons = (q: QualityLevel | 'auto') =>
+    root.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((b) => b.classList.toggle('on', b.dataset.q === q));
+  setQualButtons(prefs.quality);
+  root.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const q = b.dataset.q as QualityLevel | 'auto';
+      savePrefs({ quality: q });
+      setQualButtons(q);
+      if (q === 'auto') engine.setQuality(detectQuality(), true);
+      else engine.setQuality(q, false);
+    }),
+  );
+  reduce.checked = prefs.reduceFlashing;
+  reduce.addEventListener('change', () => {
+    engine.setReduceFlashing(reduce.checked);
+    savePrefs({ reduceFlashing: reduce.checked });
+  });
+  vol.value = String(prefs.volume);
+  vol.addEventListener('input', () => {
+    audio.setVolume(+vol.value);
+    savePrefs({ volume: +vol.value });
+  });
+  trackBtn.addEventListener('click', () => {
+    leaveSpotify();
+    if (audio.sourceKind === 'file') audio.playGenerative();
+    else fileInput.click();
+  });
+  fileInput.addEventListener('change', async () => {
+    const f = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!f) return;
+    leaveSpotify();
+    showToast(`Loading ${f.name}…`, 0);
+    try {
+      await audio.playFile(f);
+      showToast(null);
+    } catch {
+      showToast("That file couldn't be played. Try an MP3, WAV or OGG file.", 5000);
+    }
+  });
+
+  // ---- realistic characters: load after the stage is up ------------------------------
+  const loader = $<HTMLDivElement>('.loader');
+  const bar = $<HTMLElement>('.loader .bar i');
+  loader.hidden = false;
+  engine
+    .loadCharacters((done, total) => {
+      bar.style.width = `${Math.round((done / total) * 100)}%`;
+    })
+    .then(() => (loader.hidden = true))
+    .catch((e) => {
+      loader.hidden = true;
+      showToast(`The realistic crowd could not load, so the simple one is shown. (${(e as Error)?.message ?? e})`, 7000);
+    });
+
+  // ---- music sources: live set, own file, Spotify ---------------------------------------
+  const musicPanel = $<HTMLDivElement>('.music-panel');
+  const dock = $<HTMLDivElement>('.spotify-dock');
+  const dockFrame = $<HTMLDivElement>('.dock-frame');
+  let spotifyOn = false;
+  const toggleMusic = (open = musicPanel.hidden === true) => {
+    musicPanel.hidden = !open;
+    if (open) togglePanel(false);
+    $<HTMLButtonElement>('[data-act="music"]').classList.toggle('on', open);
+  };
+  const leaveSpotify = () => {
+    if (!spotifyOn) return;
+    spotifyOn = false;
+    dock.hidden = true;
+    dockFrame.innerHTML = '';
+    engine.featureSource = 'audio';
+  };
+  const openSpotify = (a: SpotifyArtist) => {
+    audio.stopAll();
+    spotifyOn = true;
+    engine.featureSource = 'autopilot';
+    $<HTMLElement>('.dock-title').textContent = a.name;
+    $<HTMLElement>('.now-track .title').textContent = a.name;
+    $<HTMLElement>('.now-track .artist').textContent = 'On Spotify · plays in the Spotify player';
+    dockFrame.innerHTML = '';
+    const frame = document.createElement('iframe');
+    frame.src = spotifyEmbedUrl(a);
+    frame.title = `${a.name} on Spotify`;
+    frame.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+    frame.loading = 'lazy';
+    const link = document.createElement('a');
+    link.href = spotifyArtistUrl(a);
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.className = 'ghost small open-spotify';
+    link.textContent = `Open ${a.name} in Spotify`;
+    dockFrame.append(frame, link);
+    dock.hidden = false;
+    toggleMusic(false);
+  };
+  // Inside viewers that block other sites' players, fall back to the Spotify link alone
+  const onCsp = (e: SecurityPolicyViolationEvent) => {
+    if (spotifyOn && /spotify/.test(e.blockedURI)) {
+      dockFrame.querySelector('iframe')?.remove();
+      $<HTMLElement>('.dock-note').textContent =
+        "This viewer doesn't allow Spotify's player, so it opens in Spotify. Hosted on its own website, the player appears here.";
+    }
+  };
+  document.addEventListener('securitypolicyviolation', onCsp);
+  $<HTMLButtonElement>('[data-act="music"]').addEventListener('click', () => toggleMusic());
+  $<HTMLButtonElement>('[data-act="spotify-close"]').addEventListener('click', () => {
+    leaveSpotify();
+    audio.playGenerative();
+  });
+  root.querySelectorAll<HTMLButtonElement>('[data-src]').forEach((b) =>
+    b.addEventListener('click', () => {
+      leaveSpotify();
+      toggleMusic(false);
+      if (b.dataset.src === 'file') fileInput.click();
+      else audio.playGenerative();
+    }),
+  );
+  root.querySelectorAll<HTMLButtonElement>('[data-artist]').forEach((b) =>
+    b.addEventListener('click', () => openSpotify(SPOTIFY_ARTISTS[+b.dataset.artist!])),
+  );
+
+  // ---- spectrum strip ---------------------------------------------------------------
+  const spec = $<HTMLCanvasElement>('.spectrum');
+  const sg = spec.getContext('2d')!;
+  let specRaf = 0;
+  const drawSpec = () => {
+    specRaf = requestAnimationFrame(drawSpec);
+    const w = (spec.width = spec.clientWidth * 2), h = (spec.height = spec.clientHeight * 2);
+    const s = audio.analyzer.features.spectrum;
+    const n = 32;
+    for (let i = 0; i < n; i++) {
+      const v = s[i * 2] / 255;
+      const bh = Math.max(2, v * h);
+      const grd = sg.createLinearGradient(0, h, 0, h - bh);
+      grd.addColorStop(0, '#4f7dff');
+      grd.addColorStop(1, '#ff3fbf');
+      sg.fillStyle = grd;
+      sg.fillRect((i * w) / n + 1, h - bh, w / n - 3, bh);
+    }
+  };
+  drawSpec();
+
+  // ---- idle hiding + keyboard ---------------------------------------------------------
+  let idleTimer = 0;
+  const wake = () => {
+    exp.classList.remove('idle');
+    window.clearTimeout(idleTimer);
+    idleTimer = window.setTimeout(() => {
+      if (panel.hidden) exp.classList.add('idle');
+    }, 4500);
+  };
+  exp.addEventListener('pointermove', wake);
+  exp.addEventListener('pointerdown', wake);
+  wake();
+  const onKey = (e: KeyboardEvent) => {
+    const tag = (e.target as HTMLElement)?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT') return;
+    wake();
+    const k = e.key.toLowerCase();
+    if (e.key === ' ') {
+      e.preventDefault();
+      void togglePlay();
+    } else if (k === 'c') {
+      const order = CAMS.map((c) => c[0]);
+      setCam(order[(order.indexOf(engine.rig.mode) + 1) % order.length]);
+    } else if (k === 'f') void toggleFull();
+    else if (k === 'h') exp.classList.toggle('idle');
+    else if (e.key === 'Escape') togglePanel(false);
+  };
+  window.addEventListener('keydown', onKey);
+
+  return () => {
+    window.removeEventListener('keydown', onKey);
+    document.removeEventListener('securitypolicyviolation', onCsp);
+    window.clearTimeout(idleTimer);
+    window.clearTimeout(hintTimer);
+    cancelAnimationFrame(specRaf);
+    offAudio();
+    engine.dispose();
+    root.innerHTML = '';
+  };
+}

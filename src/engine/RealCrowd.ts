@@ -1,0 +1,438 @@
+/**
+ * The realistic crowd, in two tiers:
+ *
+ *  NEAR  real 3D people (13 different characters) skinned on the GPU from baked bone
+ *        textures: two draw calls per character type however many dancers there are.
+ *        Each dancer has its own position, facing, size, tempo, phase and choice of clip.
+ *  FAR   "impostors": the same characters pre-rendered at load time into a sprite atlas
+ *        (front and back views, several dance frames) and drawn as camera-facing cards, so
+ *        the field fills to the horizon even on phones.
+ *
+ * What everyone does follows the music analysis: idle and groove when it's calm, bounce
+ * and clap in the groove, clap and wave in a build-up, cheering on a drop, slow waving in
+ * a breakdown. Changes cross-fade.
+ */
+import * as THREE from 'three';
+import type { AudioFeatures } from '../audio/Analyzer';
+import { bakeVariant, CLIPS, type BakedVariant } from './characters';
+import { GLSL_FOG, GLSL_POOLS, type Show } from './show';
+import { STAGE } from './Stage';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+const NCLIP = CLIPS.length;
+// mood ids: 0 calm, 1 groove, 2 build, 3 drop, 4 breakdown
+const moodOf = (s: AudioFeatures['state']) => (s === 'drop' ? 3 : s === 'build' ? 2 : s === 'breakdown' ? 4 : s === 'groove' ? 1 : 0);
+
+const PARS_VERTEX = /* glsl */ `
+uniform sampler2D uBoneTex;
+uniform int uBones;
+uniform int uFrameStart[${NCLIP}];
+uniform int uFrameCount[${NCLIP}];
+uniform float uClipBeats[${NCLIP}];
+uniform float uBeatTime;
+uniform int uMoodA; uniform int uMoodB; uniform float uMoodMix;
+uniform int uForceClip; uniform int uForceFrame;
+attribute vec4 skinIndex; attribute vec4 skinWeight;
+attribute vec4 iPos;   // x, z, facing, scale
+attribute vec4 iAnim;  // clip choice hash, phase (beats), tempo, energy bias
+varying vec3 vWorldP;
+varying float vFacingCam;
+int clipFor(int mood, float h){
+  if (mood == 0) return h < 0.55 ? 0 : 1;
+  if (mood == 1) return h < 0.42 ? 1 : (h < 0.88 ? 2 : 4);
+  if (mood == 2) return h < 0.5 ? 4 : (h < 0.8 ? 2 : 5);
+  if (mood == 3) return h < 0.5 ? 3 : (h < 0.82 ? 2 : 5);
+  return h < 0.45 ? 5 : (h < 0.75 ? 1 : 0);
+}
+mat4 boneAt(int row, float idx){
+  int x = int(idx) * 4;
+  return mat4(texelFetch(uBoneTex, ivec2(x, row), 0), texelFetch(uBoneTex, ivec2(x + 1, row), 0),
+              texelFetch(uBoneTex, ivec2(x + 2, row), 0), texelFetch(uBoneTex, ivec2(x + 3, row), 0));
+}
+mat4 skinFor(int clip){
+  int row;
+  if (uForceClip >= 0) { row = uFrameStart[uForceClip] + uForceFrame; }
+  else {
+    float t = fract((uBeatTime * iAnim.z + iAnim.y) / uClipBeats[clip]);
+    row = uFrameStart[clip] + min(int(t * float(uFrameCount[clip])), uFrameCount[clip] - 1);
+  }
+  return skinWeight.x * boneAt(row, skinIndex.x) + skinWeight.y * boneAt(row, skinIndex.y)
+       + skinWeight.z * boneAt(row, skinIndex.z) + skinWeight.w * boneAt(row, skinIndex.w);
+}
+mat3 crowdRotY(float a){ float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
+`;
+
+function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVariant, key: string) {
+  const mat = base;
+  const extra = {
+    uBoneTex: { value: v.boneTex },
+    uBones: { value: v.boneCount },
+    uFrameStart: { value: v.frameStart },
+    uFrameCount: { value: v.frameCount },
+    uClipBeats: { value: v.clipDuration.map(() => 2) },
+    uMoodA: { value: 1 },
+    uMoodB: { value: 1 },
+    uMoodMix: { value: 0 },
+    uForceClip: { value: -1 },
+    uForceFrame: { value: 0 },
+    uBake: { value: 0 },
+  };
+  mat.userData.u = extra;
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, extra, {
+      uBeatTime: show.u.uBeatTime, uBass: show.u.uBass, uBeat: show.u.uBeat, uEnergy: show.u.uEnergy, uFlash: show.u.uFlash,
+      uColA: show.u.uColA, uColB: show.u.uColB, uPools: show.u.uPools, uPoolCol: show.u.uPoolCol,
+      uFogColor: show.u.uFogColor, uFogDensity: show.u.uFogDensity,
+    });
+    sh.vertexShader = sh.vertexShader
+      .replace('void main() {', PARS_VERTEX + '\nvoid main() {')
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        int clipA = clipFor(uMoodA, iAnim.x);
+        mat4 crowdSkin = skinFor(clipA);
+        if (uMoodMix > 0.001 && uForceClip < 0) {
+          int clipB = clipFor(uMoodB, iAnim.x);
+          if (clipB != clipA) crowdSkin = crowdSkin * (1.0 - uMoodMix) + skinFor(clipB) * uMoodMix;
+        }
+        mat3 crowdRot = crowdRotY(iPos.z);
+        objectNormal = crowdRot * normalize(mat3(crowdSkin) * objectNormal);`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        transformed = (crowdSkin * vec4(transformed, 1.0)).xyz;
+        transformed = crowdRot * (transformed * iPos.w) + vec3(iPos.x, 0.0, iPos.y);
+        vWorldP = transformed;`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        'void main() {',
+        `uniform float uBass, uBeat, uEnergy, uFlash, uBake; uniform vec3 uColA, uColB; varying vec3 vWorldP;
+        ${GLSL_POOLS}
+        ${GLSL_FOG}
+        void main() {`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        if (uBake < 0.5) {
+          vec3 toStage = normalize(vec3(0.0, 9.0, -24.0) - vWorldP);
+          vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+          float face = max(dot(nW, toStage), 0.0);
+          vec3 stageCol = mix(uColA, uColB, 0.5 + 0.5 * nW.x);
+          float rim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);
+          totalEmissiveRadiance += diffuseColor.rgb * (stageCol * face * (0.18 + 0.55 * uBass * uEnergy + 0.8 * uFlash) + poolLight(vWorldP.xz) * 0.9);
+          totalEmissiveRadiance += stageCol * rim * (0.12 + 0.35 * uBeat);
+        }`,
+      )
+      .replace(
+        '#include <fog_fragment>',
+        `#include <fog_fragment>
+        if (uBake < 0.5) gl_FragColor.rgb = applyFog(gl_FragColor.rgb, length(vWorldP - cameraPosition));`,
+      );
+  };
+  mat.customProgramCacheKey = () => key;
+  return mat;
+}
+
+interface Tier {
+  variant: BakedVariant;
+  meshes: THREE.Mesh[];
+  mats: THREE.MeshStandardMaterial[];
+}
+
+export interface CrowdSlot {
+  x: number;
+  z: number;
+}
+
+/** Jittered field of positions: dense up front, widening and thinning toward the horizon. */
+function layoutField(seed: number) {
+  let s = seed;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const slots: (CrowdSlot & { d: number })[] = [];
+  const user = STAGE.userSpot;
+  for (let z = -7.6; z < 150; ) {
+    const sp = z < 40 ? 0.72 : z < 80 ? 0.9 : 1.15;
+    const half = 22 + Math.max(0, z + 8) * 0.55;
+    for (let x = -half; x <= half; x += sp) {
+      const px = x + (rnd() - 0.5) * sp * 0.75;
+      const pz = z + (rnd() - 0.5) * sp * 0.75;
+      if (Math.hypot(px - user.x, pz - user.z) < 1.0) continue;
+      if (Math.hypot(Math.abs(px) - 16, pz - 14) < 1.8) continue;
+      // fewer people in the far corners, so the edge of the crowd is ragged, not square
+      const edge = Math.abs(px) / half;
+      if (rnd() < edge * edge * 0.6) continue;
+      slots.push({ x: px, z: pz, d: Math.hypot(px - user.x, (pz - user.z) * 0.9) });
+    }
+    z += sp;
+  }
+  return slots;
+}
+
+export class RealCrowd {
+  readonly group = new THREE.Group();
+  private readonly tiers: Tier[] = [];
+  private farMesh: THREE.Mesh | null = null;
+  private farMat: THREE.ShaderMaterial | null = null;
+  private atlas: THREE.WebGLRenderTarget | null = null;
+  private readonly disposables: { dispose(): void }[] = [];
+  private moodA = 1;
+  private moodB = 1;
+  private mix = 0;
+  nearCount = 0;
+  farCount = 0;
+
+  constructor(
+    private readonly show: Show,
+    gltfs: GLTF[],
+    renderer: THREE.WebGLRenderer,
+    nearMax: number,
+    farMax: number,
+  ) {
+    const variants = gltfs.map((g) => bakeVariant(g));
+    const slots = layoutField(11).sort((a, b) => a.d - b.d);
+    const near = slots.slice(0, nearMax);
+    const far = slots.slice(nearMax, nearMax + farMax);
+    this.nearCount = near.length;
+    this.farCount = far.length;
+
+    let s = 7;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const facing = (x: number, z: number) => Math.PI + Math.atan2(x * 0.55, z + 16) * 0.85 + (rnd() - 0.5) * 0.45;
+
+    // ---- near tier: real people --------------------------------------------------
+    const perVariant: CrowdSlot[][] = variants.map(() => []);
+    near.forEach((p, i) => perVariant[(i * 7 + Math.floor(rnd() * 13)) % variants.length].push(p));
+    variants.forEach((v, vi) => {
+      const list = perVariant[vi];
+      if (!list.length) return;
+      const n = list.length;
+      const iPos = new Float32Array(n * 4);
+      const iAnim = new Float32Array(n * 4);
+      list.forEach((p, i) => {
+        iPos.set([p.x, p.z, facing(p.x, p.z), 0.94 + rnd() * 0.1], i * 4);
+        iAnim.set([rnd(), rnd() * 4, rnd() < 0.12 ? 0.5 : 1, 0.8 + rnd() * 0.4], i * 4);
+      });
+      const tier: Tier = { variant: v, meshes: [], mats: [] };
+      const parts: [THREE.BufferGeometry | null, 'body' | 'hair'][] = [[v.body, 'body'], [v.hair, 'hair']];
+      for (const [src, kind] of parts) {
+        if (!src) continue;
+        const geo = new THREE.InstancedBufferGeometry();
+        geo.index = src.index;
+        for (const k of Object.keys(src.attributes)) geo.setAttribute(k, src.attributes[k]);
+        geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 4));
+        geo.setAttribute('iAnim', new THREE.InstancedBufferAttribute(iAnim, 4));
+        geo.instanceCount = n;
+        const base =
+          kind === 'body'
+            ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, envMapIntensity: 0.6 })
+            : new THREE.MeshStandardMaterial({ map: v.hairMap, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, envMapIntensity: 0.4 });
+        const mat = crowdMaterial(base, show, v, `crowd-${kind}`);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.frustumCulled = false;
+        this.group.add(mesh);
+        tier.meshes.push(mesh);
+        tier.mats.push(mat);
+        this.disposables.push(geo, mat);
+      }
+      this.tiers.push(tier);
+      this.disposables.push(v.boneTex);
+    });
+
+    // ---- far tier: impostor cards ------------------------------------------------------
+    if (far.length) this.buildImpostors(renderer, far, rnd, facing);
+  }
+
+  /** Render every character type into a sprite atlas, then draw far dancers as cards. */
+  private buildImpostors(renderer: THREE.WebGLRenderer, far: CrowdSlot[], rnd: () => number, facing: (x: number, z: number) => number) {
+    const FR = 4; // frames per clip
+    const CLIPSET = [2, 3]; // bounce (groove) and cheer (drop)
+    const TW = 64, TH = 128;
+    const tilesPerVariant = FR * CLIPSET.length * 2;
+    const nv = this.tiers.length;
+    const cols = 32;
+    const rows = Math.ceil((nv * tilesPerVariant) / cols);
+    const atlas = new THREE.WebGLRenderTarget(cols * TW, rows * TH, { samples: 0 });
+    atlas.texture.generateMipmaps = true;
+    atlas.texture.minFilter = THREE.LinearMipmapLinearFilter;
+    this.atlas = atlas;
+
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight('#bcb8ff', '#201830', 2.2));
+    const key = new THREE.DirectionalLight('#ffffff', 2.2);
+    key.position.set(0.3, 1, 1);
+    scene.add(key);
+    const rimL = new THREE.DirectionalLight('#8a6bff', 1.6);
+    rimL.position.set(0, 0.5, -1);
+    scene.add(rimL);
+    const cam = new THREE.OrthographicCamera(-0.5, 0.5, 1.98, -0.02, -5, 5);
+    const prevTarget = renderer.getRenderTarget();
+    const prevClear = renderer.getClearColor(new THREE.Color());
+    const prevAlpha = renderer.getClearAlpha();
+    const prevTone = renderer.toneMapping;
+    renderer.setRenderTarget(atlas);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+    this.tiers.forEach((tier, vi) => {
+      // a single posed instance of this character
+      const posers: THREE.Mesh[] = tier.meshes.map((m) => {
+        const g = (m.geometry as THREE.InstancedBufferGeometry).clone() as THREE.InstancedBufferGeometry;
+        g.setAttribute('iPos', new THREE.InstancedBufferAttribute(new Float32Array([0, 0, 0, 1]), 4));
+        g.setAttribute('iAnim', new THREE.InstancedBufferAttribute(new Float32Array([0, 0, 1, 1]), 4));
+        g.instanceCount = 1;
+        const mesh = new THREE.Mesh(g, m.material);
+        mesh.frustumCulled = false;
+        scene.add(mesh);
+        return mesh;
+      });
+      let t = 0;
+      for (let c = 0; c < CLIPSET.length; c++)
+        for (let f = 0; f < FR; f++)
+          for (let view = 0; view < 2; view++) {
+            const tile = vi * tilesPerVariant + t++;
+            const tx = (tile % cols) * TW, ty = (rows - 1 - Math.floor(tile / cols)) * TH;
+            const clip = CLIPSET[c];
+            for (const mat of tier.mats) {
+              mat.userData.u.uForceClip.value = clip;
+              mat.userData.u.uForceFrame.value = Math.floor((f / FR) * tier.variant.frameCount[clip]);
+              mat.userData.u.uBake.value = 1;
+            }
+            // view 0 = seen from behind (character faces away), 1 = from the front
+            for (const p of posers) (p.geometry as THREE.InstancedBufferGeometry).attributes.iPos.setX(0, 0);
+            for (const p of posers) {
+              const a = (p.geometry as THREE.InstancedBufferGeometry).attributes.iPos as THREE.InstancedBufferAttribute;
+              a.setZ(0, view === 0 ? Math.PI : 0);
+              a.needsUpdate = true;
+            }
+            atlas.viewport.set(tx, ty, TW, TH);
+            atlas.scissor.set(tx, ty, TW, TH);
+            atlas.scissorTest = true;
+            renderer.setRenderTarget(atlas);
+            renderer.render(scene, cam);
+          }
+      for (const mat of tier.mats) {
+        mat.userData.u.uForceClip.value = -1;
+        mat.userData.u.uBake.value = 0;
+      }
+      posers.forEach((p) => {
+        scene.remove(p);
+        p.geometry.dispose();
+      });
+    });
+    atlas.scissorTest = false;
+    atlas.viewport.set(0, 0, atlas.width, atlas.height);
+    renderer.setRenderTarget(prevTarget);
+    renderer.setClearColor(prevClear, prevAlpha);
+    renderer.toneMapping = prevTone;
+
+    // cards
+    const n = far.length;
+    const quad = new THREE.PlaneGeometry(1, 2);
+    quad.translate(0, 1, 0);
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = quad.index;
+    geo.setAttribute('position', quad.attributes.position);
+    geo.setAttribute('uv', quad.attributes.uv);
+    const iPos = new Float32Array(n * 4), iAnim = new Float32Array(n * 4);
+    far.forEach((p, i) => {
+      iPos.set([p.x, p.z, facing(p.x, p.z), 0.92 + rnd() * 0.12], i * 4);
+      iAnim.set([Math.floor(rnd() * nv), rnd() * 2, rnd() < 0.15 ? 0.5 : 1, rnd()], i * 4);
+    });
+    geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 4));
+    geo.setAttribute('iAnim', new THREE.InstancedBufferAttribute(iAnim, 4));
+    geo.instanceCount = n;
+    this.farMat = new THREE.ShaderMaterial({
+      uniforms: {
+        ...this.show.u,
+        uAtlas: { value: atlas.texture },
+        uGrid: { value: new THREE.Vector2(cols, rows) },
+        uTilesPerVariant: { value: tilesPerVariant },
+        uFR: { value: FR },
+        uDropMix: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        attribute vec4 iPos; attribute vec4 iAnim;
+        uniform vec2 uGrid; uniform float uTilesPerVariant, uFR, uBeatTime, uDropMix;
+        varying vec2 vUv; varying vec3 vW;
+        void main(){
+          vec3 c = vec3(iPos.x, 0.0, iPos.y);
+          vec3 toCam = cameraPosition - c; toCam.y = 0.0; toCam = normalize(toCam);
+          vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
+          vec3 p = c + right * position.x * iPos.w + vec3(0.0, position.y * iPos.w, 0.0);
+          // front view if the camera is in front of the dancer
+          vec3 fwd = vec3(sin(iPos.z), 0.0, cos(iPos.z));
+          float view = dot(fwd, toCam) > 0.0 ? 1.0 : 0.0;
+          float clip = step(0.5, uDropMix + (iAnim.w - 0.5) * 0.6);
+          float f = floor(fract((uBeatTime * iAnim.z + iAnim.y) / 2.0) * uFR);
+          float tile = iAnim.x * uTilesPerVariant + (clip * uFR + f) * 2.0 + view;
+          vec2 cell = vec2(mod(tile, uGrid.x), uGrid.y - 1.0 - floor(tile / uGrid.x));
+          vUv = (cell + uv) / uGrid;
+          vec4 w = modelMatrix * vec4(p, 1.0);
+          vW = w.xyz;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uAtlas; uniform vec3 uColA, uColB; uniform float uBass, uEnergy, uFlash, uBeat;
+        varying vec2 vUv; varying vec3 vW;
+        ${GLSL_FOG}
+        ${GLSL_POOLS}
+        void main(){
+          vec4 t = texture2D(uAtlas, vUv);
+          if (t.a < 0.45) discard;
+          vec3 stage = mix(uColA, uColB, 0.5 + 0.5 * sin(vW.x * 0.05));
+          vec3 col = t.rgb * (0.35 + stage * (0.25 + 0.6 * uBass * uEnergy + uFlash)) + t.rgb * poolLight(vW.xz) * 0.8;
+          col = applyFog(col, length(vW - cameraPosition));
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    this.farMesh = new THREE.Mesh(geo, this.farMat);
+    this.farMesh.frustumCulled = false;
+    this.group.add(this.farMesh);
+    this.disposables.push(geo, quad, this.farMat, atlas);
+  }
+
+  update(dt: number, f: AudioFeatures) {
+    // clip lengths follow the tempo: each loop spans a whole number of beats
+    const beat = 60 / Math.max(80, f.bpm || 126);
+    // mood cross-fades
+    const want = moodOf(f.state);
+    if (this.mix === 0 && want !== this.moodA) {
+      this.moodB = want;
+      this.mix = 0.0001;
+    }
+    if (this.mix > 0) {
+      this.mix = Math.min(1, this.mix + dt / 1.2);
+      if (this.mix >= 1) {
+        this.moodA = this.moodB;
+        this.mix = 0;
+      }
+    }
+    for (const t of this.tiers) {
+      const beats = t.variant.clipDuration.map((d) => Math.max(1, Math.round(d / beat)));
+      for (const m of t.mats) {
+        const u = m.userData.u;
+        u.uClipBeats.value = beats;
+        u.uMoodA.value = this.moodA;
+        u.uMoodB.value = this.moodB;
+        u.uMoodMix.value = this.mix;
+      }
+    }
+    if (this.farMat) {
+      const target = f.state === 'drop' ? 1 : 0;
+      const d = this.farMat.uniforms.uDropMix;
+      d.value += (target - d.value) * (1 - Math.exp(-dt * 2));
+    }
+  }
+
+  get count() {
+    return this.nearCount + this.farCount;
+  }
+
+  dispose() {
+    this.disposables.forEach((d) => d.dispose());
+  }
+}
