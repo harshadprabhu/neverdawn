@@ -114,3 +114,9 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Enter: the page falls away and the camera flies through the gate | ✅ | skipped with reduced motion |
 | Doors (loading): the gate's sunrise arc fills from both ends of the horizon and names who plays first; it meets at the top only when the show is ready | ✅ | |
 | The gate opens as an iris onto the stage | ✅ | |
+
+## Crowd, cinematic shots and views (21 Dec 2026, night)
+- Black blot and eagle-view white-out fixed: laser and beam shaders clamp their inputs, so bloom never receives infinite light.
+- Crowd picks which spots get full 3D people from where the camera is and what it sees; cards only fill the distance. Cards tilt toward high cameras, and the 3D crowd gets light from above, so both look the same from the air.
+- Cinematic zoom-out no longer films the back of the sound desk tower (several black seconds); the zoom-in clears the tower and the flags.
+- Camera views sit on a slim rail on the right edge of the festival screen (Free, Cinema, Eagle, Booth), on every device, instead of inside the menu.

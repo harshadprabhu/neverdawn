@@ -15,7 +15,18 @@ import { SPOTIFY_ARTISTS, soundcloudEmbedUrl, type SpotifyArtist } from '../conf
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
 const SHOUTS: [string, string][] = [['cheer', 'Cheer'], ['scream', 'Scream'], ['clap', 'Clap along'], ['countdown', 'Countdown']];
-const CAMS: [CameraMode, string][] = [['free', 'Free look'], ['cinematic', 'Cinematic'], ['eagle', 'Eagle view'], ['booth', 'Booth']];
+const CAMS: [CameraMode, string, string][] = [
+  ['free', 'Free look', 'Free'],
+  ['cinematic', 'Cinematic', 'Cinema'],
+  ['eagle', 'Eagle view', 'Eagle'],
+  ['booth', 'Booth', 'Booth'],
+];
+const CAM_ICON: Record<CameraMode, string> = {
+  free: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>',
+  cinematic: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3v9l-6-3z"/></svg>',
+  eagle: '<svg viewBox="0 0 24 24"><path d="M2 10c3-1 6 0 8 2l2-3 2 3c2-2 5-3 8-2-2 1-4 3-5 5l-5 1-5-1c-1-2-3-4-5-5z"/></svg>',
+  booth: '<svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>',
+};
 const QUALS: (QualityLevel | 'auto')[] = ['auto', 'low', 'medium', 'high', 'ultra'];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -45,9 +56,6 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         <div class="now-meta"><span class="state"></span><span class="muted bpm"></span></div>
       </div>
       <div class="top-actions">
-        <div class="seg glass cams" role="group" aria-label="Camera">
-          ${CAMS.map(([m, l]) => `<button data-cam="${m}">${l}</button>`).join('')}
-        </div>
         <button class="icon glass" data-act="cast" aria-label="Cast to TV" title="Cast to TV">${ICON.cast}</button>
         <button class="icon glass" data-act="full" aria-label="Full screen" title="Full screen (F)">${ICON.full}</button>
         <button class="icon glass" data-act="music" aria-label="Music" title="Music">${ICON.music}</button>
@@ -56,11 +64,12 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         <button class="icon glass menu-btn" data-act="menu" aria-label="Menu" title="Menu">${ICON.menu}</button>
       </div>
     </div>
+    <nav class="view-rail glass" aria-label="Camera view">
+      ${CAMS.map(([m, l, s]) => `<button data-cam="${m}" aria-label="${l}" title="${l} (C cycles)">${CAM_ICON[m]}<span>${s}</span></button>`).join('')}
+    </nav>
     <div class="phone-sheet glass" role="dialog" aria-label="Menu" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
-      <div class="panel-head"><h4>Camera</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
-      <div class="seg wide">${CAMS.map(([m, l]) => `<button data-proxy-cam="${m}">${l}</button>`).join('')}</div>
-      <h4>Crowd shout-out</h4>
+      <div class="panel-head"><h4>Crowd shout-out</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       <div class="shout-row">${SHOUTS.map(([k, l]) => `<button class="shout-btn" data-shout="${k}">${l}</button>`).join('')}</div>
       <button class="sheet-row" data-proxy="music">${ICON.music}<span>Pick a DJ</span></button>
       <button class="sheet-row" data-proxy="cast">${ICON.cast}<span>Cast to TV</span></button>
@@ -69,7 +78,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <button class="sheet-row" data-proxy="exit">${ICON.close}<span>Leave the festival</span></button>
     </div>
     <div class="rotate-tip glass" hidden>${ICON.rotate}<span>Turn your phone sideways for the full view</span><button aria-label="Close tip">✕</button></div>
-    <div class="hint glass">${isPhone() ? '<b>Swipe</b> to look around, <b>pinch</b> to zoom. Try <b>Eagle view</b> in the menu.' : '<b>Look around:</b> drag, or swipe with one finger. <b>Zoom:</b> scroll or pinch. Zoom out to rise above the crowd.'}</div>
+    <div class="hint glass">${isPhone() ? '<b>Swipe</b> to look around, <b>pinch</b> to zoom. Switch views on the right.' : '<b>Look around:</b> drag, or swipe with one finger. <b>Zoom:</b> scroll or pinch. Zoom out to rise above the crowd.'}</div>
     <div class="toast glass" hidden></div>
     <button class="tap-start" hidden><span class="tap-ring"></span><b>Tap to start the show</b><small>Your browser waits for a tap before it plays sound</small></button>
     <div class="scrim" hidden></div>
@@ -656,12 +665,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     sheet.hidden = !open;
     if (open) { togglePanel(false); toggleMusic(false); }
     $<HTMLButtonElement>('[data-act="menu"]').classList.toggle('on', open);
-    sheet.querySelectorAll<HTMLButtonElement>('[data-proxy-cam]').forEach((b) =>
-      b.classList.toggle('on', !!root.querySelector(`[data-cam="${b.dataset.proxyCam}"].on`)));
   };
   $<HTMLButtonElement>('[data-act="menu"]').addEventListener('click', () => openSheet());
-  sheet.querySelectorAll<HTMLButtonElement>('[data-proxy-cam]').forEach((b) =>
-    b.addEventListener('click', () => { root.querySelector<HTMLButtonElement>(`[data-cam="${b.dataset.proxyCam}"]`)?.click(); openSheet(false); }));
   sheet.querySelectorAll<HTMLButtonElement>('[data-proxy]').forEach((b) =>
     b.addEventListener('click', () => { openSheet(false); root.querySelector<HTMLButtonElement>(`.top-actions [data-act="${b.dataset.proxy}"]`)?.click(); }));
   if (isPhone() && window.innerHeight > window.innerWidth && !sessionStorage.getItem('neverdawn-rotate-tip')) {

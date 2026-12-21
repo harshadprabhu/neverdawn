@@ -434,3 +434,18 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   .nd-doors.is-open { animation: none; opacity: 0; transition: opacity 0.3s; }
   .nd.is-leaving .nd-top, .nd.is-leaving .nd-copy, .nd.is-leaving .nd-hero ~ * { transition-duration: 0.01s; }
 }
+
+/* ---- camera views: a slim rail on the right edge, always on screen ---------------------- */
+.view-rail { position: absolute; z-index: 12; right: max(12px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 2px; padding: 5px; border-radius: 22px; transition: opacity 0.4s ease; }
+.view-rail button { display: grid; justify-items: center; gap: 2px; width: 50px; padding: 7px 0 5px; border: 0; border-radius: 16px; background: transparent; color: var(--muted); font: 600 10px/1 var(--display, inherit); letter-spacing: 0.04em; text-transform: uppercase; }
+.view-rail button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.view-rail button:hover { color: #fff; }
+.view-rail button.on { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.view-rail button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.experience.idle .view-rail { opacity: 0.45; }
+.experience.idle .view-rail:hover { opacity: 1; }
+.experience.phone .view-rail { right: max(6px, env(safe-area-inset-right)); padding: 4px; border-radius: 18px; }
+.experience.phone .view-rail button { width: 44px; padding: 6px 0 4px; font-size: 9px; }
+.experience.phone.landscape .view-rail { top: 46%; }
+.experience.phone.landscape .view-rail button { padding: 4px 0 3px; }
+.experience.phone.landscape .view-rail button svg { width: 18px; height: 18px; }
