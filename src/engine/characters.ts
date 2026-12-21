@@ -14,8 +14,21 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 // Stored as JSON-wrapped GLB (see scripts/pack-models.mjs): the page host serves .json, not .glb.
 // photo-textured people from Microsoft Rocketbox (MIT licence), men and women alternating
-export const CROWD_FILES = Array.from({ length: 40 }, (_, i) => `models/people/p${i}.json`);
-export const DJ_FILE = 'models/dj-nova.json';
+// plus 20 restyled copies of some of them (new clothes, hair, build and height; see assets-src/models/studio/README.md).
+// Two people then one restyle, so every quality tier gets a mix.
+const RESTYLES: [string, number][] = [['crowd-01', 7], ['crowd-02', 20], ['crowd-03', 37], ['crowd-04', 6], ['crowd-05', 14], ['crowd-07', 32], ['crowd-08', 24], ['crowd-09', 30], ['crowd-10', 18], ['crowd-11', 34], ['crowd-12', 39], ['crowd-13', 0], ['crowd-14', 19], ['crowd-15', 2], ['crowd-16', 3], ['crowd-17', 27], ['crowd-18', 25], ['crowd-19', 15], ['crowd-20', 10], ['crowd-21', 35]];
+const ORDER: { file: string; base: number }[] = [];
+for (let i = 0, v = 0; i < 40; i++) {
+  ORDER.push({ file: `models/people/p${i}.json`, base: i });
+  if (i % 2 === 1 && v < RESTYLES.length) {
+    const [name, base] = RESTYLES[v++];
+    ORDER.push({ file: `models/studio/crowd/${name}.json`, base });
+  }
+}
+export const CROWD_FILES = ORDER.map((o) => o.file);
+/** the original person each crowd file is made from (a restyle and its original share a face) */
+export const CROWD_BASE = ORDER.map((o) => o.base);
+export const DJ_FILE = 'models/studio/djs/studio-dj-01.json';
 
 /** Clip order used everywhere (index = clip id in shaders). */
 export const CLIPS = ['Idle', 'Dance (groove)', 'Dance (party bounce)', 'Cheer', 'Clap', 'Wave'] as const;

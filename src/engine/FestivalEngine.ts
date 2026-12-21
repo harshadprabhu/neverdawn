@@ -30,7 +30,7 @@ import type { ActLook } from '../config/spotify';
 import { Pyro } from './Pyro';
 import { RealCrowd } from './RealCrowd';
 import { RealPerformer } from './RealPerformer';
-import { CROWD_FILES, DJ_FILE, loadGLTF } from './characters';
+import { CROWD_BASE, CROWD_FILES, DJ_FILE, loadGLTF } from './characters';
 import { AutoPilot } from '../audio/AutoPilot';
 import { LensPass } from './LensPass';
 import { playShout, type ShoutKind } from '../audio/crowdShout';
@@ -207,7 +207,7 @@ export class FestivalEngine {
     }
     if (this.assets) {
       try {
-        this.crowd = new RealCrowd(this.show, this.assets.crowd, this.renderer, q.nearCrowd, q.farCrowd);
+        this.crowd = new RealCrowd(this.show, this.assets.crowd, this.renderer, q.nearCrowd, q.farCrowd, CROWD_BASE.slice(0, this.assets.crowd.length));
         this.performer = this.makeRealPerformer();
         this.realistic = true;
       } catch (e) {

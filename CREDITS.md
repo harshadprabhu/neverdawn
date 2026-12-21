@@ -11,3 +11,5 @@
 ## Studio props
 
 The DJ booth (decks and mixer), line-array hangs, subwoofers and monitor wedge in `assets-src/models/studio/` are original, unbranded models made for Neverdawn in Blender from code. They copy no real product design. Licence: the project's own.
+
+`assets-src/models/studio/crowd/` holds 20 restyled copies of the Rocketbox crowd people (MIT, see `docs/licenses/rocketbox-LICENSE.txt`) with new clothing and hair colours, build and height. `studio/djs/studio-dj-01.glb` is a restyle of the CC0 MakeHuman stand-in performer.

@@ -49,11 +49,27 @@ for (let i = 0; i < pos.count; i += 7) {
 }
 console.log('bake check: max vertex error (m) =', maxErr.toExponential(2), maxErr < 1e-3 ? 'PASS' : 'FAIL');
 
+// every restyled crowd copy bakes, keeps its 6 clips and its own height
+{
+  const heights: string[] = [];
+  let bad = 0;
+  for (const f of fs.readdirSync('assets-src/models/studio/crowd').filter((n) => n.endsWith('.glb'))) {
+    const rg = await load('assets-src/models/studio/crowd/' + f);
+    const rv = bakeVariant(rg);
+    rg.scene.updateMatrixWorld(true);
+    const h = new THREE.Box3().setFromObject(rg.scene).max.y;
+    heights.push(h.toFixed(2));
+    if (rv.frameCount.length !== 6 || rv.frameCount.some((n) => !n) || h < 1.45 || h > 2.05) bad++;
+  }
+  console.log('restyled crowd:', heights.length, 'baked, heights', heights.join(' '), bad ? 'FAIL' : 'PASS');
+  if (bad) process.exit(1);
+}
+
 // ---- 2. DJ IK ----
 const { RealPerformer } = await import('../src/engine/RealPerformer.ts');
 const { PERFORMERS } = await import('../src/config/performers.ts');
 const { STAGE } = await import('../src/engine/Stage.ts');
-const dj = await load('assets-src/models/dj-nova.glb');
+const dj = await load('assets-src/models/studio/djs/studio-dj-01.glb');
 const top = STAGE.floorY + 1.0;
 const cz = STAGE.boothZ - 0.18;
 const booth: any = {

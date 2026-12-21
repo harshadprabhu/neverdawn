@@ -1,8 +1,8 @@
 # Studio assets (round 4)
 
-Original, unbranded props made for Neverdawn in Blender 5.3 (headless, `bpy` from PyPI) by Claude, 21 Dec 2026.
-Every model is built from code in `src/` (no outside meshes or textures), so licence is the project's own: free to use,
-change and ship. No real brand names, logos or product designs are copied.
+Original, unbranded props, plus restyled crowd and DJ characters, made for Neverdawn in Blender 5.3 (headless, `bpy` from PyPI) by Claude, 21 Dec 2026.
+Every prop is built from code in `src/` (no outside meshes or textures), so their licence is the project's own: free to use,
+change and ship. The characters keep their source licences (see Characters below). No real brand names, logos or product designs are copied.
 
 Mojulo 3D Studio and spi3der could not run in the build workspace (mojulo's CLI isn't installed there, and spi3der's
 server is blocked by its network), so Blender was used instead.
@@ -42,14 +42,49 @@ Scale the line-array hang uniformly (e.g. ×1.35 … ×2.25 as in `Speakers.ts` 
 workspace). These are the machine check only: nobody has looked at them in the festival yet.
 
 ## Validation
-All files pass the Khronos glTF validator with 0 errors (one harmless warning on unused UVs in some).
+The props (booth, line arrays, sub, wedge) pass the Khronos glTF validator with 0 errors (one harmless warning on unused UVs in some).
 
 ## Rebuild
 `pip install bpy` (Python 3.13), then `python -I src/booth.py OUT` and `python -I src/speakers.py OUT`.
 `src/render.py file.glb out.png [azimuth elevation zoom]` renders a preview.
+Characters: `python -I src/crowd.py ../people OUT` and `python -I src/djs.py .. OUT` (needs ImageMagick for WebP).
 
-## Characters (not in this folder yet)
-No new DJ or crowd characters were made in this round. Hugging Face's picture-to-3D Spaces couldn't be reached from
-the build workspace, and modelling realistic people from code would look worse than the CC0 characters in
-`../people` and `../acts`. Any new people should keep the existing `Bip01` skeleton (80 bones) so the current clips
-(`Idle`, `Dance (groove)`, `Dance (party bounce)`, `Cheer`, `Clap`, `Wave`) play on them unchanged.
+## Characters
+Picture-to-3D (Hugging Face Spaces) couldn't be reached from the build workspace, so the characters are **restyles of the
+project's existing characters**: same bodies, rigs, skin weights and clips, with new clothing colours, hair colours and
+(crowd only) build and height. Made with `src/crowd.py` and `src/djs.py` (they edit the GLB directly, nothing else changes).
+
+### `crowd/crowd-01.glb` … `crowd-21.glb` (21 people, 0.3–0.6 MB each, 9.4 MB total, 3.3k–5k triangles)
+- Base: Microsoft Rocketbox adults from `../people/pN.glb` (MIT licence, see `docs/licenses/rocketbox-LICENSE.txt`).
+  `crowd/crowd-manifest.json` lists each file's base, new colours, girth and height.
+- Skeleton: unchanged **`Bip01`** rig, 80 bones (`Bip01_Pelvis`, `Bip01_Spine`…, same as `../people`), so the
+  crowd code can treat them exactly like `people/pN.glb`.
+- Clips (unchanged): `Idle`, `Dance (groove)|8`, `Dance (party bounce)|8`, `Cheer`, `Clap`, `Wave`.
+- Clothing recoloured from a 20-colour festival palette (texture shading and patterns kept), hair recoloured from 13
+  colours (natural and dyed), torso/arms and hips/legs made 7–12% slimmer or wider around the bones, height ±5%.
+- **Height is set on the root node's scale** (it already carried the 0.01 cm→m scale; now 0.0095–0.0105).
+  If code overwrites that scale, multiply instead of replacing it, or the height variation is lost.
+- Scale: metres after that root scale, feet at y = 0, facing +Z, about 1.6–1.9 m tall.
+
+### `djs/studio-dj-01.glb` … `studio-dj-05.glb` (5 performers, 2.2–3.5 MB, 44k–62k triangles)
+| File | Body from | Look |
+|---|---|---|
+| studio-dj-01 | `dj-nova.glb` | magenta afro, orange oversized tee, black jeans, white sneakers, silver chain, headphones |
+| studio-dj-02 | `acts/fred.glb` | bleached buzz cut, teal tee, charcoal cargo pants, pink-strap slides |
+| studio-dj-03 | `acts/witte.glb` | pink hair, black tank with crossed straps, purple cargo pants, silver bands |
+| studio-dj-04 | `acts/harris.glb` | grey hair, yellow printed resort shirt, cream trousers, brown loafers |
+| studio-dj-05 | `acts/gou.glb` | teal bun, silver blouse, black mini skirt, black boots |
+
+- Base: CC0 MakeHuman characters exported with ara3d (as in `docs/ASSETS.md`). Original looks: no real DJ's outfit,
+  hair or name. Node and mesh names now use the file's name, not the source act's.
+- Skeleton: unchanged, **69 joints with Mixamo-style names** (`Hips`, `Spine`, `Spine1`, `Spine2`, `Neck`, `Head`,
+  `LeftShoulder`, `LeftArm`, `LeftForeArm`, `LeftHand`…), same as `dj-nova.glb`, so `RealPerformer.ts` IK works unchanged.
+- Clips (unchanged): `Idle`, `Dance (groove)`, `Dance (party bounce)`, `Cheer`, `Clap`, `Point`, `Wave`.
+- studio-dj-01 is 3.5 MB because its afro hair texture is large (the source `dj-nova.glb` is 3.3 MB).
+
+### Validator note for characters
+The character files report the same glTF validator errors as the files they came from (WebP images without the
+`EXT_texture_webp` tag; face-morph channels on meshes without morphs). three.js loads the originals fine, and these
+files keep exactly that structure.
+
+Previews: `previews/crowd.jpg`, `previews/djs.jpg` (Cycles renders, first frame of a clip). Machine check only so far.

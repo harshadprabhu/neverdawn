@@ -244,6 +244,8 @@ export class RealCrowd {
     renderer: THREE.WebGLRenderer,
     nearMax: number,
     farMax: number,
+    /** which original body each model shares a face with (same number = keep apart) */
+    private readonly groups: number[] = gltfs.map((_, i) => i),
   ) {
     const variants = gltfs.map((g) => bakeVariant(g));
     const slots = layoutField(11).sort((a, b) => a.d - b.d);
@@ -258,7 +260,7 @@ export class RealCrowd {
 
     // ---- near tier: real people --------------------------------------------------
     const perVariant: CrowdSlot[][] = variants.map(() => []);
-    const nearPick = assignDistinct(near, variants.length, rnd, 3.2);
+    const nearPick = assignDistinct(near, variants.length, rnd, 3.2, groups);
     near.forEach((p, i) => perVariant[nearPick[i]].push(p));
     variants.forEach((v, vi) => {
       const list = perVariant[vi];
@@ -396,7 +398,7 @@ export class RealCrowd {
     geo.setAttribute('position', quad.attributes.position);
     geo.setAttribute('uv', quad.attributes.uv);
     const iPos = new Float32Array(n * 4), iAnim = new Float32Array(n * 4);
-    const farPick = assignDistinct(far, nv, rnd, 4);
+    const farPick = assignDistinct(far, nv, rnd, 4, this.groups);
     far.forEach((p, i) => {
       iPos.set([p.x, p.z, facing(p.x, p.z), 0.88 + rnd() * 0.2], i * 4);
       iAnim.set([farPick[i], Math.floor(rnd() * 8) + (rnd() - 0.5) * 0.12, 1, rnd()], i * 4);
@@ -507,7 +509,8 @@ export class RealCrowd {
 }
 
 /** Pick a body for every slot so that nobody stands near someone with the same body. */
-export function assignDistinct(slots: CrowdSlot[], kinds: number, rnd: () => number, radius: number): number[] {
+export function assignDistinct(slots: CrowdSlot[], kinds: number, rnd: () => number, radius: number, groups?: number[]): number[] {
+  const g = (k: number) => (groups ? groups[k] : k);
   const out = new Array<number>(slots.length);
   const cell = radius;
   const grid = new Map<string, number[]>();
@@ -520,16 +523,16 @@ export function assignDistinct(slots: CrowdSlot[], kinds: number, rnd: () => num
       for (let dz = -1; dz <= 1; dz++)
         for (const j of grid.get(`${cx + dx},${cz + dz}`) ?? []) {
           const q = slots[j];
-          if ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < radius * radius) near.add(out[j]);
+          if ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < radius * radius) near.add(g(out[j]));
         }
     let best = -1;
     for (let t = 0; t < 24 && best < 0; t++) {
       const k = Math.floor(rnd() * kinds);
-      if (!near.has(k)) best = k;
+      if (!near.has(g(k))) best = k;
     }
     if (best < 0) {
       best = 0;
-      for (let k = 1; k < kinds; k++) if (!near.has(k) && used[k] < used[best]) best = k;
+      for (let k = 1; k < kinds; k++) if (!near.has(g(k)) && used[k] < used[best]) best = k;
     }
     out[i] = best;
     used[best]++;
