@@ -62,7 +62,38 @@ mat4 skinFor(int clip){
 mat3 crowdRotY(float a){ float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
 `;
 
-function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVariant, key: string) {
+
+const GLSL_VARIETY = /* glsl */ `
+float vh(vec2 p, float k){ return fract(sin(dot(p, vec2(12.9898 + k, 78.233 - k))) * 43758.5453); }
+vec3 rgb2hsv(vec3 c){ vec4 K = vec4(0.0, -1.0/3.0, 2.0/3.0, -1.0); vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g)); vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r)); float d = q.x - min(q.w, q.y); float e = 1.0e-10; return vec3(abs(q.z + (q.w - q.y)/(6.0*d + e)), d/(q.x + e), q.x); }
+vec3 hsv2rgb(vec3 c){ vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }
+// every dancer gets their own outfit colours: clothing hues are rotated and neutral clothes tinted,
+// while skin-like tones are only nudged, so no two neighbours wear the same thing
+vec3 crowdOutfit(vec3 c, vec2 id){
+  vec3 h = rgb2hsv(c);
+  bool skin = h.x < 0.11 && h.y > 0.18 && h.y < 0.72 && h.z > 0.12;
+  if (skin) return c * (0.92 + 0.16 * vh(id, 1.0));
+  float pick = vh(id, 2.0);
+  if (h.y > 0.14) { h.x = fract(h.x + vh(id, 3.0)); h.y = clamp(h.y * (0.7 + 0.6 * vh(id, 4.0)), 0.0, 1.0); }
+  else if (h.z > 0.28 && pick < 0.6) { h.x = vh(id, 5.0); h.y = 0.35 + 0.4 * vh(id, 6.0); }
+  h.z = clamp(h.z * (0.75 + 0.5 * vh(id, 7.0)), 0.0, 1.0);
+  return hsv2rgb(h);
+}
+vec3 crowdHair(vec2 id){
+  float k = vh(id, 9.0);
+  if (k < 0.30) return vec3(0.035, 0.03, 0.03);
+  if (k < 0.52) return vec3(0.16, 0.09, 0.05);
+  if (k < 0.66) return vec3(0.36, 0.22, 0.12);
+  if (k < 0.76) return vec3(0.78, 0.62, 0.36);
+  if (k < 0.83) return vec3(0.5, 0.16, 0.07);
+  if (k < 0.88) return vec3(0.85, 0.85, 0.82);
+  if (k < 0.93) return vec3(0.9, 0.35, 0.65);
+  if (k < 0.97) return vec3(0.2, 0.45, 0.9);
+  return vec3(0.3, 0.8, 0.55);
+}
+`;
+
+function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVariant, key: string, kind: 'body' | 'hair' = 'body') {
   const mat = base;
   const extra = {
     uBoneTex: { value: v.boneTex },
@@ -85,7 +116,7 @@ function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVar
       uFogColor: show.u.uFogColor, uFogDensity: show.u.uFogDensity,
     });
     sh.vertexShader = sh.vertexShader
-      .replace('void main() {', PARS_VERTEX + '\nvoid main() {')
+      .replace('void main() {', PARS_VERTEX + GLSL_VARIETY + '\nvarying vec3 vHairTint;\nuniform float uBake;\nvoid main() {')
       .replace(
         '#include <beginnormal_vertex>',
         `#include <beginnormal_vertex>
@@ -103,15 +134,30 @@ function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVar
         `#include <begin_vertex>
         transformed = (crowdSkin * vec4(transformed, 1.0)).xyz;
         transformed = crowdRot * (transformed * iPos.w) + vec3(iPos.x, 0.0, iPos.y);
-        vWorldP = transformed;`,
+        vWorldP = transformed;
+        vHairTint = crowdHair(iPos.xy);`,
+      )
+      .replace(
+        '#include <color_vertex>',
+        `#include <color_vertex>
+        #ifdef USE_COLOR
+        if (uBake < 0.5) vColor.rgb = crowdOutfit(vColor.rgb, iPos.xy);
+        #endif`,
       );
     sh.fragmentShader = sh.fragmentShader
       .replace(
         'void main() {',
-        `uniform float uBass, uBeat, uEnergy, uFlash, uBake; uniform vec3 uColA, uColB; varying vec3 vWorldP;
+        `uniform float uBass, uBeat, uEnergy, uFlash, uBake; uniform vec3 uColA, uColB; varying vec3 vWorldP; varying vec3 vHairTint;
         ${GLSL_POOLS}
         ${GLSL_FOG}
         void main() {`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        kind === 'hair'
+          ? `#include <map_fragment>
+        if (uBake < 0.5) { float hl = dot(diffuseColor.rgb, vec3(0.333)); diffuseColor.rgb = vHairTint * (0.45 + 1.1 * hl); }`
+          : '#include <map_fragment>',
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -204,7 +250,8 @@ export class RealCrowd {
 
     // ---- near tier: real people --------------------------------------------------
     const perVariant: CrowdSlot[][] = variants.map(() => []);
-    near.forEach((p, i) => perVariant[(i * 7 + Math.floor(rnd() * 13)) % variants.length].push(p));
+    const nearPick = assignDistinct(near, variants.length, rnd, 3.2);
+    near.forEach((p, i) => perVariant[nearPick[i]].push(p));
     variants.forEach((v, vi) => {
       const list = perVariant[vi];
       if (!list.length) return;
@@ -212,7 +259,7 @@ export class RealCrowd {
       const iPos = new Float32Array(n * 4);
       const iAnim = new Float32Array(n * 4);
       list.forEach((p, i) => {
-        iPos.set([p.x, p.z, facing(p.x, p.z), 0.94 + rnd() * 0.1], i * 4);
+        iPos.set([p.x, p.z, facing(p.x, p.z), 0.88 + rnd() * 0.2], i * 4);
         iAnim.set([rnd(), rnd() * 4, rnd() < 0.12 ? 0.5 : 1, 0.8 + rnd() * 0.4], i * 4);
       });
       const tier: Tier = { variant: v, meshes: [], mats: [] };
@@ -229,7 +276,7 @@ export class RealCrowd {
           kind === 'body'
             ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, envMapIntensity: 0.6 })
             : new THREE.MeshStandardMaterial({ map: v.hairMap, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, envMapIntensity: 0.4 });
-        const mat = crowdMaterial(base, show, v, `crowd-${kind}`);
+        const mat = crowdMaterial(base, show, v, `crowd-${kind}`, kind);
         const mesh = new THREE.Mesh(geo, mat);
         mesh.frustumCulled = false;
         this.group.add(mesh);
@@ -338,9 +385,10 @@ export class RealCrowd {
     geo.setAttribute('position', quad.attributes.position);
     geo.setAttribute('uv', quad.attributes.uv);
     const iPos = new Float32Array(n * 4), iAnim = new Float32Array(n * 4);
+    const farPick = assignDistinct(far, nv, rnd, 4);
     far.forEach((p, i) => {
-      iPos.set([p.x, p.z, facing(p.x, p.z), 0.92 + rnd() * 0.12], i * 4);
-      iAnim.set([Math.floor(rnd() * nv), rnd() * 2, rnd() < 0.15 ? 0.5 : 1, rnd()], i * 4);
+      iPos.set([p.x, p.z, facing(p.x, p.z), 0.88 + rnd() * 0.2], i * 4);
+      iAnim.set([farPick[i], rnd() * 2, rnd() < 0.15 ? 0.5 : 1, rnd()], i * 4);
     });
     geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 4));
     geo.setAttribute('iAnim', new THREE.InstancedBufferAttribute(iAnim, 4));
@@ -357,8 +405,9 @@ export class RealCrowd {
       vertexShader: /* glsl */ `
         attribute vec4 iPos; attribute vec4 iAnim;
         uniform vec2 uGrid; uniform float uTilesPerVariant, uFR, uBeatTime, uDropMix;
-        varying vec2 vUv; varying vec3 vW;
+        varying vec2 vUv; varying vec3 vW; varying vec2 vId;
         void main(){
+          vId = iPos.xy;
           vec3 c = vec3(iPos.x, 0.0, iPos.y);
           vec3 toCam = cameraPosition - c; toCam.y = 0.0; toCam = normalize(toCam);
           vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
@@ -377,12 +426,14 @@ export class RealCrowd {
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D uAtlas; uniform vec3 uColA, uColB; uniform float uBass, uEnergy, uFlash, uBeat;
-        varying vec2 vUv; varying vec3 vW;
+        varying vec2 vUv; varying vec3 vW; varying vec2 vId;
+        ${GLSL_VARIETY}
         ${GLSL_FOG}
         ${GLSL_POOLS}
         void main(){
           vec4 t = texture2D(uAtlas, vUv);
           if (t.a < 0.45) discard;
+          t.rgb = crowdOutfit(t.rgb, vId);
           vec3 stage = mix(uColA, uColB, 0.5 + 0.5 * sin(vW.x * 0.05));
           vec3 col = t.rgb * (0.35 + stage * (0.25 + 0.6 * uBass * uEnergy + uFlash)) + t.rgb * poolLight(vW.xz) * 0.8;
           col = applyFog(col, length(vW - cameraPosition));
@@ -435,4 +486,37 @@ export class RealCrowd {
   dispose() {
     this.disposables.forEach((d) => d.dispose());
   }
+}
+
+/** Pick a body for every slot so that nobody stands near someone with the same body. */
+export function assignDistinct(slots: CrowdSlot[], kinds: number, rnd: () => number, radius: number): number[] {
+  const out = new Array<number>(slots.length);
+  const cell = radius;
+  const grid = new Map<string, number[]>();
+  const keyOf = (x: number, z: number) => `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
+  const used = new Array<number>(kinds).fill(0);
+  slots.forEach((p, i) => {
+    const near = new Set<number>();
+    const cx = Math.floor(p.x / cell), cz = Math.floor(p.z / cell);
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++)
+        for (const j of grid.get(`${cx + dx},${cz + dz}`) ?? []) {
+          const q = slots[j];
+          if ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < radius * radius) near.add(out[j]);
+        }
+    let best = -1;
+    for (let t = 0; t < 24 && best < 0; t++) {
+      const k = Math.floor(rnd() * kinds);
+      if (!near.has(k)) best = k;
+    }
+    if (best < 0) {
+      best = 0;
+      for (let k = 1; k < kinds; k++) if (!near.has(k) && used[k] < used[best]) best = k;
+    }
+    out[i] = best;
+    used[best]++;
+    const key = keyOf(p.x, p.z);
+    (grid.get(key) ?? grid.set(key, []).get(key)!).push(i);
+  });
+  return out;
 }

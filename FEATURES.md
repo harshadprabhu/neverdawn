@@ -57,7 +57,7 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Live camera feed of the DJ/crowd on the side screens | ✅ | off on Low quality |
 | Beam fans (up, cross, V, sweep patterns) along the stage line and towers | ✅ | beams stay ≥35° above the horizon |
 | Laser sheets crossing into a lattice | ✅ | lowest edge over the crowd ≈7.6 m (tested) |
-| Giant original figure on the main screen | ✅ | faceless "Dawnkeeper" silhouette, not a real person |
+| Main-screen centrepiece | ✅ | geometric light rings, sweeps and the act's name (the old figure was removed) |
 | Phone lights in the crowd, LED edge lines, string lights on towers, flags | ✅ | |
 | Cinematic: wide, zoom in/out, flyover, drone top-down and orbit shots | ✅ | |
 

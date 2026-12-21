@@ -46,29 +46,19 @@ export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; 
       uniform vec3 uColA,uColB,uColC; uniform vec2 uRes; uniform vec4 uMix;
       uniform sampler2D uSpec; uniform sampler2D uText; uniform sampler2D uVideo; uniform float uVideoMix, uFigure;
       varying vec2 vUv;
-      float sdSeg(vec2 p, vec2 a, vec2 b, float r){ vec2 pa = p-a, ba = b-a; float h = clamp(dot(pa,ba)/dot(ba,ba), 0.0, 1.0); return length(pa - ba*h) - r; }
-      // the Dawnkeeper: an original, faceless giant figure that rises on the main screen
-      float figure(vec2 q, float t, float lift, out float rim){
-        q.y -= -0.08 + 0.02*sin(t*0.6);
-        float d = length(q - vec2(0.0, 0.27)) - 0.062;                            // head
-        d = min(d, sdSeg(q, vec2(0.0, 0.2), vec2(0.0, 0.16), 0.03));             // neck
-        d = min(d, sdSeg(q, vec2(-0.105, 0.14), vec2(0.105, 0.14), 0.035));      // shoulders
-        d = min(d, sdSeg(q, vec2(0.0, 0.12), vec2(0.0, -0.18), 0.08));           // body
-        d = min(d, sdSeg(q, vec2(-0.06, -0.15), vec2(0.06, -0.15), 0.1));        // hips, wide robe
-        for (int i = 0; i < 2; i++) {
-          float sd = i == 0 ? -1.0 : 1.0;
-          float up = lift + 0.12*sin(t*1.3 + sd);
-          float a1 = mix(-1.15, 0.65, up);                                        // upper arm angle
-          float a2 = a1 + mix(0.9, 0.15, up);                                     // forearm angle
-          vec2 sh = vec2(sd*0.115, 0.14);
-          vec2 el = sh + vec2(sd*cos(a1), sin(a1)) * 0.13;
-          vec2 wr = el + vec2(sd*cos(a2), sin(a2)) * 0.12;
-          d = min(d, sdSeg(q, sh, el, 0.024));
-          d = min(d, sdSeg(q, el, wr, 0.019));
-          d = min(d, length(q - wr) - 0.022);
-        }
-        rim = smoothstep(0.012, 0.0, abs(d));
-        return d;
+            // centrepiece for quiet passages: the act's name over geometric light (no figures or shapes of people)
+      vec3 feature(vec2 q, float t, float lift, vec2 cuv){
+        float r = length(q), an = atan(q.y, q.x);
+        float k = 6.0;
+        float sector = abs(mod(an + t*0.08, 6.28318/k) - 3.14159/k);
+        float hexR = r * cos(sector) ;
+        float rings = smoothstep(0.012, 0.0, abs(fract(hexR*6.0 - t*0.35 - lift*0.5) - 0.5) - 0.46);
+        float sweep = pow(max(0.0, cos(an*3.0 - t*1.1)), 30.0) * smoothstep(0.6, 0.05, r);
+        float dots = smoothstep(0.35, 0.0, length(fract(q*18.0) - 0.5)) * smoothstep(0.55, 0.1, r) * (0.3 + 0.7*uHigh);
+        vec3 g = mix(uColA, uColB, smoothstep(0.0, 0.5, r)) * rings * (0.5 + 0.9*uBass) + uColC * sweep * (0.6 + 1.2*uBeat) + uColB * dots * 0.25;
+        vec2 tuv = vec2((cuv.x-0.5)*1.05+0.5, (cuv.y-0.5)*2.2+0.5);
+        float txt = (tuv.x>0.0 && tuv.x<1.0 && tuv.y>0.0 && tuv.y<1.0) ? texture2D(uText, tuv).r : 0.0;
+        return mix(g, vec3(1.0) * (1.0 + 0.6*uBeat), txt);
       }
       float spec(float x){ return texture2D(uSpec, vec2(clamp(x,0.0,1.0)*0.92+0.02, 0.5)).r; }
       void main(){
@@ -97,17 +87,10 @@ export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; 
         float pl = sin(p.x*2.1 + uTime*0.35) + sin(p.y*3.0 - uTime*0.25) + sin((p.x+p.y)*1.7 + uTime*0.2);
         vec3 plasma = mix(uColA, uColB, 0.5+0.5*sin(pl)) * (0.35+0.4*uMid);
         vec3 col = tunnel*uMix.x + bars*uMix.y + text*uMix.z + plasma*uMix.w;
-        // giant figure in the middle of the main wall
+        // centrepiece: geometric light and the act's name
         if (uFigure > 0.001) {
           vec2 q = vec2((cuv.x-0.5)*uAspect, cuv.y-0.5);
-          float rim;
-          float d = figure(q, uTime, 0.35 + 0.65*max(uBuild, uDrop), rim);
-          float body = smoothstep(0.004, -0.004, d);
-          vec3 skin = mix(vec3(0.16,0.08,0.06), vec3(0.75,0.42,0.28), smoothstep(-0.3, 0.3, q.y + q.x*0.4));
-          vec3 figCol = skin * (0.55 + 0.6*uBass) + uColC * rim * (1.2 + 2.0*uBeat);
-          float halo = exp(-max(d, 0.0) * 9.0) * 0.35;
-          vec3 bg = col * (1.0 - 0.75*uFigure) + uColA * halo * uFigure;
-          col = mix(bg, figCol, body * uFigure);
+          col = mix(col, feature(q, uTime, max(uBuild, uDrop), cuv), uFigure);
         }
         // live camera feed (portrait 9:16), cropped to the screen's shape and shown through the LED pixels
         vec2 vuv = vec2(0.5 + (cuv.x-0.5)*min(uAspect/0.5625, 1.0), cuv.y);
@@ -456,7 +439,7 @@ export class Stage {
       : f.state === 'silent' ? 0
       : 0.9;
     for (const m of this.videoScreens) m.uniforms.uVideoMix.value += (vt - m.uniforms.uVideoMix.value) * k;
-    // the giant figure owns the main wall in quiet passages and rises with its arms up into a drop
+    // the geometric centrepiece owns the main wall in quiet passages
     const ft = f.state === 'breakdown' ? 1 : f.state === 'calm' ? 0.85 : f.state === 'build' ? 0.6 : f.state === 'drop' ? 0.3 : f.state === 'silent' ? 0 : 0.35;
     if (this.figureMat) this.figureMat.uniforms.uFigure.value += (ft - this.figureMat.uniforms.uFigure.value) * (1 - Math.exp(-dt * 0.9));
   }

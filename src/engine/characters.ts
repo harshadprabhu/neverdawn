@@ -25,7 +25,8 @@ const loader = new GLTFLoader();
 const cache = new Map<string, Promise<GLTF>>();
 
 async function fetchGLB(url: string): Promise<ArrayBuffer> {
-  const res = await fetch(url);
+  const bust = typeof __BUILD_ID__ !== 'undefined' && !url.startsWith('file:') ? `${url.includes('?') ? '&' : '?'}v=${__BUILD_ID__}` : '';
+  const res = await fetch(url + bust);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   if (!url.endsWith('.json')) return res.arrayBuffer();
   const { glb } = (await res.json()) as { glb: string };
