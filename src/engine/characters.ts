@@ -13,7 +13,8 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 // Stored as JSON-wrapped GLB (see scripts/pack-models.mjs): the page host serves .json, not .glb.
-export const CROWD_FILES = Array.from({ length: 37 }, (_, i) => `models/crowd/c${i}.json`);
+// photo-textured people from Microsoft Rocketbox (MIT licence), men and women alternating
+export const CROWD_FILES = Array.from({ length: 40 }, (_, i) => `models/people/p${i}.json`);
 export const DJ_FILE = 'models/dj-nova.json';
 
 /** Clip order used everywhere (index = clip id in shaders). */
@@ -50,6 +51,8 @@ export interface BakedVariant {
   body: THREE.BufferGeometry;
   hair: THREE.BufferGeometry | null;
   hairMap: THREE.Texture | null;
+  /** photo texture of a scanned-style body, when the model has one (else vertex colours) */
+  bodyMap: THREE.Texture | null;
   boneTex: THREE.DataTexture;
   boneCount: number;
   frameStart: number[];
@@ -120,6 +123,7 @@ export function bakeVariant(gltf: GLTF): BakedVariant {
     body: bodyMesh.geometry,
     hair: hairMesh?.geometry ?? null,
     hairMap: hairMat?.map ?? null,
+    bodyMap: (bodyMesh.material as THREE.MeshStandardMaterial).map ?? null,
     boneTex,
     boneCount: nb,
     frameStart,

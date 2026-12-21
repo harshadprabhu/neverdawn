@@ -21,7 +21,7 @@ async function load(file: string) {
 }
 
 // ---- 1. bake vs three.js skinning ----
-const g = await load('assets-src/models/crowd/c3.glb');
+const g = await load('assets-src/models/people/p3.glb');
 const v = bakeVariant(g);
 console.log('bone tex', v.boneTex.image.width, 'x', v.boneTex.image.height, 'frames', v.frameCount.join(','), 'durations', v.clipDuration.map((d) => d.toFixed(2)).join(','));
 let body: any;

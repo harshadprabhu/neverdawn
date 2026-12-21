@@ -88,6 +88,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     <footer class="foot">
       <span>NEVERDAWN · free preview</span>
       <span>Music from each DJ's own SoundCloud · original 3D performers · unbranded sound system</span>
+      <span class="credits">Crowd people: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>) · Performers: ara3d and MakeHuman (CC0) · Engine: three.js</span>
     </footer>
   </div>`;
 

@@ -116,7 +116,7 @@ function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVar
       uFogColor: show.u.uFogColor, uFogDensity: show.u.uFogDensity,
     });
     sh.vertexShader = sh.vertexShader
-      .replace('void main() {', PARS_VERTEX + GLSL_VARIETY + '\nvarying vec3 vHairTint;\nuniform float uBake;\nvoid main() {')
+      .replace('void main() {', PARS_VERTEX + GLSL_VARIETY + '\nvarying vec3 vHairTint;\nvarying vec2 vCrowdId;\nuniform float uBake;\nvoid main() {')
       .replace(
         '#include <beginnormal_vertex>',
         `#include <beginnormal_vertex>
@@ -135,7 +135,8 @@ function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVar
         transformed = (crowdSkin * vec4(transformed, 1.0)).xyz;
         transformed = crowdRot * (transformed * iPos.w) + vec3(iPos.x, 0.0, iPos.y);
         vWorldP = transformed;
-        vHairTint = crowdHair(iPos.xy);`,
+        vHairTint = crowdHair(iPos.xy);
+        vCrowdId = iPos.xy;`,
       )
       .replace(
         '#include <color_vertex>',
@@ -147,7 +148,8 @@ function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVar
     sh.fragmentShader = sh.fragmentShader
       .replace(
         'void main() {',
-        `uniform float uBass, uBeat, uEnergy, uFlash, uBake; uniform vec3 uColA, uColB; varying vec3 vWorldP; varying vec3 vHairTint;
+        `uniform float uBass, uBeat, uEnergy, uFlash, uBake; uniform vec3 uColA, uColB; varying vec3 vWorldP; varying vec3 vHairTint; varying vec2 vCrowdId;
+        ${GLSL_VARIETY}
         ${GLSL_POOLS}
         ${GLSL_FOG}
         void main() {`,
@@ -157,7 +159,10 @@ function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVar
         kind === 'hair'
           ? `#include <map_fragment>
         if (uBake < 0.5) { float hl = dot(diffuseColor.rgb, vec3(0.333)); diffuseColor.rgb = vHairTint * (0.45 + 1.1 * hl); }`
-          : '#include <map_fragment>',
+          : `#include <map_fragment>
+        #ifdef USE_MAP
+        if (uBake < 0.5) diffuseColor.rgb = crowdOutfit(diffuseColor.rgb, vCrowdId);
+        #endif`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -274,9 +279,11 @@ export class RealCrowd {
         geo.instanceCount = n;
         const base =
           kind === 'body'
-            ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, envMapIntensity: 0.6 })
+            ? v.bodyMap
+              ? new THREE.MeshStandardMaterial({ map: v.bodyMap, roughness: 0.72, metalness: 0, envMapIntensity: 0.6 })
+              : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, envMapIntensity: 0.6 })
             : new THREE.MeshStandardMaterial({ map: v.hairMap, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, envMapIntensity: 0.4 });
-        const mat = crowdMaterial(base, show, v, `crowd-${kind}`, kind);
+        const mat = crowdMaterial(base, show, v, `crowd-${kind}${kind === 'body' && v.bodyMap ? '-tex' : ''}`, kind);
         const mesh = new THREE.Mesh(geo, mat);
         mesh.frustumCulled = false;
         this.group.add(mesh);

@@ -291,3 +291,4 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .home-lineup .muted { margin: -6px 0 16px; font-size: 15px; }
 .home-lineup .lineup { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
 .home-lineup .lc-text b { font-size: 16px; }
+.foot .credits { flex-basis: 100%; font-size: 12px; } .foot .credits a { color: inherit; }
