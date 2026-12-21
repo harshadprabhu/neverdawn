@@ -475,3 +475,12 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 @keyframes ny-pop { 0% { transform: scale(1.5); opacity: 0; } 18% { opacity: 1; } 100% { transform: scale(0.92); opacity: 0.85; } }
 @keyframes ny-rise { from { transform: translateY(24px) scale(0.94); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ny-big.go b, .ny-big.go > * { animation: none !important; } }
+
+/* ---- visits and here-now counters on the homepage ------------------------------------------ */
+.nd-count { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0 0; font: 500 12px var(--mono); letter-spacing: 0.06em; color: var(--haze); text-shadow: 0 1px 10px #07061a; }
+.nd-count[hidden], .nd-count [hidden] { display: none; }
+.nd-count b { color: var(--mist); font-weight: 700; font-variant-numeric: tabular-nums; }
+.nd-count .nc-online { display: inline-flex; align-items: center; gap: 7px; }
+.nd-count i { width: 7px; height: 7px; border-radius: 50%; background: #5cff9d; box-shadow: 0 0 0 0 rgba(92, 255, 157, 0.6); animation: nc-pulse 2s ease-out infinite; }
+@keyframes nc-pulse { 70% { box-shadow: 0 0 0 7px rgba(92, 255, 157, 0); } 100% { box-shadow: 0 0 0 0 rgba(92, 255, 157, 0); } }
+@media (prefers-reduced-motion: reduce) { .nd-count i { animation: none; } }

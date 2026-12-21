@@ -3,6 +3,7 @@ import { startHeroScene, type HeroScene } from './heroScene';
 
 import { SPOTIFY_ARTISTS } from '../config/spotify';
 import { mountSeason } from './seasonal';
+import { onCounts, startCounters } from './counters';
 
 export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void }) {
   root.innerHTML = `
@@ -22,6 +23,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
             <a class="nd-pick" href="#lineup">Or choose who plays first</a>
           </div>
           <p class="nd-fine">A festival in your browser · free · no sign&#8209;up · phones, laptops and TVs · sound on</p>
+          <p class="nd-count" aria-live="polite" hidden><span class="nc-online" hidden><i aria-hidden="true"></i><b></b> here now</span><span class="nc-visits" hidden><b></b> visits so far</span></p>
         </div>
       </div>
     </section>
@@ -59,6 +61,17 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
 
   // the 3D gate; the 2D night sky stands in where WebGL isn't available
   const sky = root.querySelector<HTMLDivElement>('.nd-sky')!;
+  startCounters();
+  const countEl = root.querySelector<HTMLElement>('.nd-count')!;
+  const fmt = new Intl.NumberFormat();
+  const offCounts = onCounts(({ visits, online }) => {
+    const on = countEl.querySelector<HTMLElement>('.nc-online')!, vi = countEl.querySelector<HTMLElement>('.nc-visits')!;
+    on.hidden = online === null;
+    vi.hidden = visits === null;
+    if (online !== null) on.querySelector('b')!.textContent = fmt.format(online);
+    if (visits !== null) vi.querySelector('b')!.textContent = fmt.format(visits);
+    countEl.hidden = online === null && visits === null;
+  });
   const stopSeason = mountSeason(root.querySelector<HTMLElement>('.nd-hero')!, { snowHost: sky });
   const gl = sky.querySelector<HTMLCanvasElement>('.nd-gl')!;
   let scene: HeroScene | null = null;
@@ -116,6 +129,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     leave = null;
     removeEventListener('scroll', onScroll);
     stopSeason();
+    offCounts();
     scene?.dispose();
     stop2d?.();
     root.innerHTML = '';
