@@ -5,9 +5,9 @@
  "params": {
   "seed": 202,
   "gender": 1,
-  "ageYears": 50,
-  "african": 0.3,
-  "caucasian": 0.7,
+  "ageYears": 55,
+  "african": 0,
+  "caucasian": 1,
   "asian": 0,
   "hair": "buzz",
   "hairColor": "#8c8c8c",
@@ -33,6 +33,7 @@
   },
   "name": "act-guetta",
   "detail": "medium",
-  "rig": "game"
+  "rig": "game",
+  "skin": "auto"
  }
 }

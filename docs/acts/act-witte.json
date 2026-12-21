@@ -6,11 +6,10 @@
   "seed": 505,
   "gender": 0,
   "ageYears": 30,
-  "african": 0.5,
-  "caucasian": 0.5,
+  "african": 0,
+  "caucasian": 1,
   "asian": 0,
-  "hair": "box_braids",
-  "hairColor": "#111111",
+  "hair": "ponytail01",
   "top": "tank_top",
   "bottom": "cargo_pants",
   "shoes": "combat_boots",
@@ -30,6 +29,8 @@
   },
   "name": "act-witte",
   "detail": "medium",
-  "rig": "game"
+  "rig": "game",
+  "hairTint": "#2a1d14",
+  "skin": "auto"
  }
 }

@@ -6,11 +6,11 @@
   "seed": 808,
   "gender": 0,
   "ageYears": 30,
-  "african": 0.7,
-  "caucasian": 0.3,
-  "asian": 0,
-  "hair": "toigo_blunt_bob_with_bangs",
-  "hairTint": "#8f5cff",
+  "african": 0,
+  "caucasian": 0,
+  "asian": 1,
+  "hair": "rehmanpolanski_hair_bun_brown",
+  "hairTint": "#1a1414",
   "top": "silk_blouse",
   "bottom": "fitted_mini_skirt",
   "shoes": "tall_boots",
@@ -32,6 +32,7 @@
   },
   "name": "act-gou",
   "detail": "medium",
-  "rig": "game"
+  "rig": "game",
+  "skin": "auto"
  }
 }

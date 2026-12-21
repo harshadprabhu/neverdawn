@@ -6,9 +6,9 @@
   "seed": 1001,
   "gender": 1,
   "ageYears": 34,
-  "caucasian": 0.4,
-  "african": 0.3,
-  "asian": 0.3,
+  "caucasian": 0.9,
+  "african": 0,
+  "asian": 0.1,
   "hair": "mohawk",
   "hairColor": "#9dff00",
   "top": "techwear_jacket",
@@ -32,6 +32,7 @@
   },
   "name": "act-skrillex",
   "detail": "medium",
-  "rig": "game"
+  "rig": "game",
+  "skin": "auto"
  }
 }

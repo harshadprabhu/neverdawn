@@ -6,9 +6,9 @@
   "seed": 1102,
   "gender": 1,
   "ageYears": 29,
-  "african": 0.6,
-  "asian": 0.4,
-  "caucasian": 0,
+  "african": 0,
+  "asian": 0,
+  "caucasian": 1,
   "hair": "short01",
   "hairTint": "#ff9ad8",
   "top": "oversized_tee",
@@ -31,6 +31,7 @@
   },
   "name": "act-mello",
   "detail": "medium",
-  "rig": "game"
+  "rig": "game",
+  "skin": "auto"
  }
 }

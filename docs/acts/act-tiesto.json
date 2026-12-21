@@ -6,10 +6,10 @@
   "seed": 303,
   "gender": 1,
   "ageYears": 40,
-  "african": 0.75,
-  "caucasian": 0.25,
+  "african": 0,
+  "caucasian": 1,
   "asian": 0,
-  "hair": "cornrows",
+  "hair": "short02",
   "facialHair": "goatee",
   "top": "tank_top",
   "bottom": "techwear_pants",
@@ -31,6 +31,8 @@
   },
   "name": "act-tiesto",
   "detail": "medium",
-  "rig": "game"
+  "rig": "game",
+  "hairTint": "#3a2a1e",
+  "skin": "auto"
  }
 }

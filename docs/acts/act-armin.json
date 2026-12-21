@@ -6,11 +6,11 @@
   "seed": 404,
   "gender": 1,
   "ageYears": 36,
-  "asian": 0.85,
-  "caucasian": 0.15,
+  "asian": 0,
+  "caucasian": 1,
   "african": 0,
   "hair": "short01",
-  "hairTint": "#151515",
+  "hairTint": "#5a4632",
   "top": "oversized_tee",
   "jacket": "racing_jacket_long",
   "bottom": "trousers",
@@ -31,6 +31,8 @@
   },
   "name": "act-armin",
   "detail": "medium",
-  "rig": "game"
+  "rig": "game",
+  "height": 0.8,
+  "skin": "auto"
  }
 }
