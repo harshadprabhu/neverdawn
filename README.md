@@ -10,6 +10,10 @@ npm run build      # static build in dist/ (three.js loads from jsDelivr via the
 node --experimental-strip-types tests/analyzer.test.ts   # music-analysis test
 ```
 
+## Live site and deploys
+Live at **https://neverdawn.live**, hosted on Cloudflare Pages (project `neverdawn`, also https://neverdawn.pages.dev).
+Every push to `main` is built by Cloudflare (`npm run build`, output `dist`, Node 22 from `.nvmrc`) and goes live in about two minutes.
+
 ## Stack and why
 | Layer | Choice | Why |
 |---|---|---|
