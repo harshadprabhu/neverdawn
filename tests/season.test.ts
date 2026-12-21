@@ -2,12 +2,12 @@ import { seasonAt, newYearCountdown, newYearJustBegun } from '../src/season';
 // dates are local time, as a visitor's clock gives them
 const d = (y: number, m: number, day: number, h = 12, min = 0, s = 0) => new Date(y, m - 1, day, h, min, s);
 const checks: [string, boolean][] = [
-  ['19 Dec is no season', seasonAt(d(2026, 12, 19)) === null],
-  ['20 Dec is Christmas', seasonAt(d(2026, 12, 20)) === 'christmas'],
-  ['24 Dec (Eve) is Christmas', seasonAt(d(2026, 12, 24, 23, 59)) === 'christmas'],
-  ['26 Dec is Christmas', seasonAt(d(2026, 12, 26)) === 'christmas'],
-  ['28 Dec is no season', seasonAt(d(2026, 12, 28)) === null],
-  ['31 Dec is New Year', seasonAt(d(2026, 12, 31)) === 'newyear'],
+  ['21 Dec is no season yet', seasonAt(d(2026, 12, 21)) === null],
+  ['23 Dec 11:59 pm is no season yet', seasonAt(d(2026, 12, 23, 23, 59, 59)) === null],
+  ['24 Dec (Eve) starts Christmas', seasonAt(d(2026, 12, 24, 0, 0, 0)) === 'christmas'],
+  ['25 Dec is Christmas', seasonAt(d(2026, 12, 25)) === 'christmas'],
+  ['30 Dec 11:59 pm is still Christmas', seasonAt(d(2026, 12, 30, 23, 59, 59)) === 'christmas'],
+  ['31 Dec (Eve) starts New Year', seasonAt(d(2026, 12, 31, 0, 0, 0)) === 'newyear'],
   ['2 Jan is New Year', seasonAt(d(2027, 1, 2)) === 'newyear'],
   ['3 Jan is no season', seasonAt(d(2027, 1, 3)) === null],
   ['recurs: Christmas 2031', seasonAt(d(2031, 12, 24)) === 'christmas'],

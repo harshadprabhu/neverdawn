@@ -1,7 +1,7 @@
 /**
  * Seasonal themes, read from the visitor's own clock and time zone, every year:
- *  - Christmas, 20 to 26 December: snow over the festival and the homepage, a Merry Christmas
- *    greeting on the stage screens.
+ *  - Christmas, from Christmas Eve (24 December) to 30 December: snow over the festival and the
+ *    homepage, a Merry Christmas greeting on the stage screens.
  *  - New Year, 31 December to 2 January: on New Year's Eve a countdown to local midnight, the
  *    last ten seconds counted out on the stage screens, then fireworks and Happy New Year while
  *    the DJ keeps playing. The first two days of January keep the greeting.
@@ -31,7 +31,7 @@ export function seasonNow(): Date {
 
 export function seasonAt(d: Date): Season {
   const m = d.getMonth(), day = d.getDate();
-  if (m === 11 && day >= 20 && day <= 26) return 'christmas';
+  if (m === 11 && day >= 24 && day <= 30) return 'christmas';
   if ((m === 11 && day === 31) || (m === 0 && day <= 2)) return 'newyear';
   return null;
 }

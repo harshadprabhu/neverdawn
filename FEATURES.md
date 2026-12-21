@@ -122,8 +122,8 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - Camera views sit on a slim rail on the right edge of the festival screen (Free, Cinema, Eagle, Booth), on every device, instead of inside the menu.
 
 ## Seasons (every year, from the visitor's own clock and time zone)
-- Christmas, 20 to 26 December: snow falls over the homepage and through the festival (it follows the camera, so every view has it), a Merry Christmas pill, and MERRY CHRISTMAS on the stage screens once a minute.
-- New Year's Eve: a countdown pill to local midnight on the homepage and the festival; the last ten seconds are counted out big on screen and on every stage screen; at midnight Happy New Year with fireworks and the crowd's roar while the DJ keeps playing. 1 and 2 January keep the greeting.
+- Christmas, from Christmas Eve (24 December) to 30 December: snow falls over the homepage and through the festival (it follows the camera, so every view has it), a Merry Christmas pill, and MERRY CHRISTMAS on the stage screens once a minute.
+- New Year, from New Year's Eve (31 December) to 2 January. On New Year's Eve: a countdown pill to local midnight on the homepage and the festival; the last ten seconds are counted out big on screen and on every stage screen; at midnight Happy New Year with fireworks and the crowd's roar while the DJ keeps playing. 1 and 2 January keep the greeting.
 - Preview any time: `?season=christmas`, `?season=newyear`, `?season=none`, or `?nye=30` to pretend midnight is 30 seconds away. Dates are in `src/season.ts`.
 
 ## Visits and here-now counters (homepage)
