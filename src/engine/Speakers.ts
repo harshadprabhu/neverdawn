@@ -38,10 +38,12 @@ export class Speakers {
     // Hanging line arrays, curved (J-shape) toward the audience
     // [x, top y, z, turn toward the crowd, boxes, scale]: main hangs, then two festival-size outer hangs
     const HANGS: [number, number, number, number, number, number][] = [
-      [18.3, 15.2, -11.8, 0.22, 11, 1],
-      [30, 27, -14, 0.34, 16, 1.55],
-      [43, 33, -19, 0.45, 18, 1.8],
+      [18.6, 17.5, -11.8, 0.22, 16, 1.35],
+      [30.5, 31, -14, 0.34, 16, 2.05],
+      [44, 37, -19, 0.45, 18, 2.25],
     ];
+    // line-array boxes are drawn as instances: hundreds of cabinets for a handful of draws
+    const staticRig = new THREE.Group();
     const mastParts: THREE.Mesh[] = [];
     for (const [hx, hy, hz, turn, boxes, sc] of HANGS)
     for (const side of [-1, 1]) {
@@ -73,15 +75,69 @@ export class Speakers {
         box.add(b, f);
         arr.add(box);
       }
+      arr.userData.instanced = true;
       for (const cx of [-0.6, 0.6]) {
         const c = new THREE.Mesh(chain, rigMat);
         c.scale.y = 1.2;
         c.position.set(cx, 0.6, 0);
         arr.add(c);
       }
-      this.group.add(arr);
+      staticRig.add(arr);
     }
     for (const m of mastParts) this.group.add(m);
+
+    // a long front row of subwoofers across the whole stage front, three high
+    const subFaceTex = subFaceTexture();
+    const subFaceMat = new THREE.MeshStandardMaterial({ map: subFaceTex, roughness: 0.75, metalness: 0.2 });
+    const subFace = new THREE.PlaneGeometry(1.36, 0.71);
+    this.disposables.push(subFaceTex, subFaceMat, subFace);
+    for (let x = -21.7; x <= 21.8; x += 1.45) {
+      if (Math.abs(x) < 6) continue; // leave the centre open for the view of the DJ
+      for (let h = 0; h < 3; h++) {
+        const g = new THREE.Group();
+        g.position.set(x, 0.38 + h * 0.76, -8.9);
+        const f = new THREE.Mesh(subFace, subFaceMat);
+        f.position.z = 0.505;
+        g.add(new THREE.Mesh(subBody, body), f);
+        staticRig.add(g);
+      }
+    }
+
+    // delay towers out in the crowd, so the back of the field gets the sound too
+    const truss = new THREE.BoxGeometry(0.7, 1, 0.7);
+    this.disposables.push(truss);
+    for (const [tx, tz] of [[-24, 42], [24, 42], [-30, 92], [30, 92]] as [number, number][]) {
+      const tower = new THREE.Group();
+      tower.position.set(tx, 0, tz);
+      const pole = new THREE.Mesh(truss, rigMat);
+      pole.scale.y = 17;
+      pole.position.y = 8.5;
+      const base = new THREE.Mesh(truss, body);
+      base.scale.set(3.2, 1.2, 3.2);
+      base.position.y = 0.6;
+      const arm = new THREE.Mesh(truss, rigMat);
+      arm.scale.set(0.5, 0.5, 3);
+      arm.position.set(0, 16.8, 1.2);
+      tower.add(pole, base, arm);
+      const arr = new THREE.Group();
+      arr.position.set(0, 16.4, 2.6);
+      arr.scale.setScalar(1.5);
+      let y = 0, tilt = 0;
+      for (let i = 0; i < 10; i++) {
+        tilt += i < 4 ? 0.015 : 0.06;
+        y -= 0.44;
+        const box = new THREE.Group();
+        box.position.set(0, y, Math.sin(tilt) * 0.6);
+        box.rotation.x = tilt;
+        const f = new THREE.Mesh(lineFace, grilleMat);
+        f.position.z = 0.376;
+        box.add(new THREE.Mesh(lineBody, body), f);
+        arr.add(box);
+      }
+      tower.add(arr);
+      staticRig.add(tower);
+    }
+    this.group.add(instancify(staticRig));
 
     // Ground subwoofer stacks in front of the stage, behind the barrier
     const cab = (w: THREE.Vector3, rotY: number) => {
@@ -125,4 +181,56 @@ export class Speakers {
   dispose() {
     this.disposables.forEach((d) => d.dispose());
   }
+}
+
+/** Merge every mesh in a static group into one instanced mesh per geometry and material. */
+function instancify(src: THREE.Group): THREE.Group {
+  src.updateMatrixWorld(true);
+  const buckets = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material; list: THREE.Matrix4[] }>();
+  src.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const mat = m.material as THREE.Material;
+    const key = m.geometry.uuid + mat.uuid;
+    const b = buckets.get(key) ?? { geo: m.geometry, mat, list: [] };
+    b.list.push(m.matrixWorld.clone());
+    buckets.set(key, b);
+  });
+  const out = new THREE.Group();
+  for (const { geo, mat, list } of buckets.values()) {
+    const im = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((mx, i) => im.setMatrixAt(i, mx));
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    out.add(im);
+  }
+  return out;
+}
+
+/** Subwoofer front: two black cones behind a dark mesh grille, drawn once into a texture. */
+function subFaceTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 134;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#121216';
+  g.fillRect(0, 0, 256, 134);
+  for (const cx of [68, 188]) {
+    const grd = g.createRadialGradient(cx, 67, 6, cx, 67, 58);
+    grd.addColorStop(0, '#3a3a42');
+    grd.addColorStop(0.18, '#0b0b0d');
+    grd.addColorStop(0.85, '#18181c');
+    grd.addColorStop(0.92, '#4a4a52');
+    grd.addColorStop(1, '#121216');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.arc(cx, 67, 58, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  for (let y = 0; y < 134; y += 4) for (let x = (y / 4) % 2 ? 2 : 0; x < 256; x += 4) g.fillRect(x, y, 2, 2);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
 }

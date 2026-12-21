@@ -39,8 +39,8 @@ varying vec3 vWorldP;
 varying float vFacingCam;
 int clipFor(int mood, float h){
   if (mood == 0) return h < 0.55 ? 0 : 1;
-  if (mood == 1) return h < 0.42 ? 1 : (h < 0.88 ? 2 : 4);
-  if (mood == 2) return h < 0.5 ? 4 : (h < 0.8 ? 2 : 5);
+  if (mood == 1) return h < 0.35 ? 0 : (h < 0.88 ? 1 : 2);
+  if (mood == 2) return h < 0.45 ? 1 : (h < 0.8 ? 2 : 4);
   if (mood == 3) return h < 0.5 ? 3 : (h < 0.82 ? 2 : 5);
   return h < 0.45 ? 5 : (h < 0.75 ? 1 : 0);
 }
@@ -260,7 +260,7 @@ export class RealCrowd {
       const iAnim = new Float32Array(n * 4);
       list.forEach((p, i) => {
         iPos.set([p.x, p.z, facing(p.x, p.z), 0.88 + rnd() * 0.2], i * 4);
-        iAnim.set([rnd(), rnd() * 4, rnd() < 0.12 ? 0.5 : 1, 0.8 + rnd() * 0.4], i * 4);
+        iAnim.set([rnd(), rnd() * 4, 0.85 + rnd() * 0.25, 0.8 + rnd() * 0.4], i * 4);
       });
       const tier: Tier = { variant: v, meshes: [], mats: [] };
       const parts: [THREE.BufferGeometry | null, 'body' | 'hair'][] = [[v.body, 'body'], [v.hair, 'hair']];
@@ -388,7 +388,7 @@ export class RealCrowd {
     const farPick = assignDistinct(far, nv, rnd, 4);
     far.forEach((p, i) => {
       iPos.set([p.x, p.z, facing(p.x, p.z), 0.88 + rnd() * 0.2], i * 4);
-      iAnim.set([farPick[i], rnd() * 2, rnd() < 0.15 ? 0.5 : 1, rnd()], i * 4);
+      iAnim.set([farPick[i], rnd() * 4, 0.85 + rnd() * 0.25, rnd()], i * 4);
     });
     geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 4));
     geo.setAttribute('iAnim', new THREE.InstancedBufferAttribute(iAnim, 4));
@@ -416,7 +416,7 @@ export class RealCrowd {
           vec3 fwd = vec3(sin(iPos.z), 0.0, cos(iPos.z));
           float view = dot(fwd, toCam) > 0.0 ? 1.0 : 0.0;
           float clip = step(0.5, uDropMix + (iAnim.w - 0.5) * 0.6);
-          float f = floor(fract((uBeatTime * iAnim.z + iAnim.y) / 2.0) * uFR);
+          float f = floor(fract((uBeatTime * iAnim.z + iAnim.y) / mix(4.0, 2.0, uDropMix)) * uFR);
           float tile = iAnim.x * uTilesPerVariant + (clip * uFR + f) * 2.0 + view;
           vec2 cell = vec2(mod(tile, uGrid.x), uGrid.y - 1.0 - floor(tile / uGrid.x));
           vUv = (cell + uv) / uGrid;
@@ -463,7 +463,9 @@ export class RealCrowd {
       }
     }
     for (const t of this.tiers) {
-      const beats = t.variant.clipDuration.map((d) => Math.max(1, Math.round(d / beat)));
+      // relaxed half-time movement, full tempo only while a drop is on
+      const slow = this.moodA === 3 && this.mix === 0 ? 1 : 2;
+      const beats = t.variant.clipDuration.map((d) => Math.max(1, Math.round(d / beat)) * slow);
       for (const m of t.mats) {
         const u = m.userData.u;
         u.uClipBeats.value = beats;

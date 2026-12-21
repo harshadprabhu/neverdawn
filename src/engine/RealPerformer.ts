@@ -223,12 +223,14 @@ export class RealPerformer {
     }
 
     // body clip for the mode; dance clips time-stretched to the tempo
-    const base = f.energy > 0.55 ? 'bounce' : 'groove';
+    // natural pace: groove most of the time, the bigger bounce only when a drop is on
+    const base = f.state === 'drop' && f.energy > 0.8 ? 'bounce' : 'groove';
     const clipName = this.mode === 'decks' ? base : this.mode;
     this.play(clipName);
     if (this.current) {
       const d = this.current.getClip().duration;
-      const beats = Math.max(1, Math.round(d / beatLen));
+      // half-time outside drops, so the body moves at a relaxed, human speed
+      const beats = Math.max(2, Math.round(d / beatLen)) * (f.state === 'drop' ? 1 : 2);
       this.current.timeScale = d / (beats * beatLen);
     }
     this.mixer.update(dt);
@@ -245,7 +247,7 @@ export class RealPerformer {
       switch (move) {
         case 'jog': {
           t.copy(pts.jog[ch]);
-          const a = time * 2.2 + i;
+          const a = time * 1.1 + i;
           t.x += Math.cos(a) * 0.04;
           t.z += Math.sin(a) * 0.04;
           c.jogNudge[ch] += dt * 0.6 * arm.weight;
@@ -253,7 +255,7 @@ export class RealPerformer {
         }
         case 'scratch': {
           t.copy(pts.jog[ch]);
-          const sc = Math.sin(beatT * Math.PI * 4) * 0.05;
+          const sc = Math.sin(beatT * Math.PI * 2) * 0.05;
           t.x += sc;
           c.jogNudge[ch] += (sc - this.prevScratch[i]) * 18 * arm.weight;
           this.prevScratch[i] = sc;

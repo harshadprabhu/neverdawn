@@ -41,7 +41,7 @@ export interface PerformerConfig {
 export const PERFORMERS: PerformerConfig[] = [
   {
     id: 'nova-vex',
-    name: 'NOVA VEX',
+    name: 'NEVERDAWN',
     genre: 'Melodic techno',
     tagline: 'Rolling basslines, bright arps, big drops',
     description:
@@ -64,7 +64,7 @@ export const PERFORMERS: PerformerConfig[] = [
     },
     gestures: { style: 'technical', hype: 0.55, scratch: 0.5, headNod: 0.8 },
     crowdProfile: { baseEnergy: 0.55, jumpiness: 0.8 },
-    ledText: 'NOVA VEX',
+    ledText: 'NEVERDAWN',
     bpm: 126,
   },
 ];

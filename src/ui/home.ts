@@ -41,6 +41,8 @@ const MODES = [
   { name: 'Music', status: 'Phase 2', live: false, text: 'Abstract 3D visualisers without the club around you, with themes you can switch mid-track.' },
 ];
 
+import { lineupCards } from './lineup';
+
 export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void }) {
   root.innerHTML = `
   <div class="home">
@@ -58,30 +60,18 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
       </div>
     </section>
 
-    <section id="lineup" class="band">
-      <h2>Tonight's headliner</h2>
-      <div class="lineup">
-        ${PERFORMERS.map(
-          (p) => `
-          <article class="dj-card">
-            ${portrait(p)}
-            <div class="dj-body">
-              <div class="dj-genre">${p.genre}</div>
-              <h3>${p.name}</h3>
-              <p>${p.description}</p>
-              <button class="ghost" data-enter="${p.id}">Select DJ</button>
-            </div>
-          </article>`,
-        ).join('')}
-        <aside class="lineup-note"><p>${PERFORMERS[0].name} is an original, fictional performer created for this festival. Inside, every DJ you pick brings their own original performer, with their own look, moves and stage colours.</p></aside>
-      </div>
-    </section>
 
     <section id="modes" class="band">
       <h2>Three ways in</h2>
       <div class="modes">
         ${MODES.map((m) => `<div class="mode ${m.live ? 'live' : ''}"><span class="chip">${m.status}</span><h3>${m.name}</h3><p>${m.text}</p></div>`).join('')}
       </div>
+    </section>
+
+    <section class="band home-lineup" aria-label="Tonight's lineup">
+      <h2>Tonight's lineup</h2>
+      <p class="muted">Tap a DJ to start the show with their set.</p>
+      <div class="lineup">${lineupCards('button')}</div>
     </section>
 
     <section id="sound" class="band sound">
@@ -97,13 +87,19 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
 
     <footer class="foot">
       <span>NEVERDAWN · free preview</span>
-      <span>Fictional performer · original music · unbranded sound system</span>
+      <span>Music from each DJ's own SoundCloud · original 3D performers · unbranded sound system</span>
     </footer>
   </div>`;
 
   const stopCanvas = startHeroCanvas(root.querySelector('.hero-canvas') as HTMLCanvasElement);
   root.querySelectorAll<HTMLButtonElement>('[data-enter]').forEach((b) => {
     b.addEventListener('click', () => opts.onEnter(b.dataset.enter || undefined), { once: true });
+  });
+  root.querySelectorAll<HTMLButtonElement>('.home-lineup .lineup-card').forEach((b) => {
+    b.addEventListener('click', () => {
+      sessionStorage.setItem('neverdawn-dj', b.dataset.artist!);
+      opts.onEnter();
+    }, { once: true });
     b.addEventListener('pointerenter', opts.onPreload, { once: true });
     b.addEventListener('focus', opts.onPreload, { once: true });
   });

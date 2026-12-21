@@ -10,10 +10,11 @@ import type { CameraMode } from '../engine/CameraRig';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
+import { lineupCards } from './lineup';
 import { SPOTIFY_ARTISTS, soundcloudEmbedUrl, type SpotifyArtist } from '../config/spotify';
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
-const CAMS: [CameraMode, string][] = [['free', 'Free look'], ['cinematic', 'Cinematic'], ['booth', 'Booth']];
+const CAMS: [CameraMode, string][] = [['free', 'Free look'], ['cinematic', 'Cinematic'], ['eagle', 'Eagle view'], ['booth', 'Booth']];
 const QUALS: (QualityLevel | 'auto')[] = ['auto', 'low', 'medium', 'high', 'ultra'];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -53,7 +54,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       </div>
     </div>
     <div class="phone-sheet glass" role="dialog" aria-label="Menu" hidden>
-      <h4>Camera</h4>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="panel-head"><h4>Camera</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       <div class="seg wide">${CAMS.map(([m, l]) => `<button data-proxy-cam="${m}">${l}</button>`).join('')}</div>
       <button class="sheet-row" data-proxy="music">${ICON.music}<span>Pick a DJ</span></button>
       <button class="sheet-row" data-proxy="full">${ICON.full}<span>Full screen</span></button>
@@ -61,11 +63,13 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <button class="sheet-row" data-proxy="exit">${ICON.close}<span>Leave the festival</span></button>
     </div>
     <div class="rotate-tip glass" hidden>${ICON.rotate}<span>Turn your phone sideways for the full view</span><button aria-label="Close tip">✕</button></div>
-    <div class="hint glass">${isPhone() ? '<b>Swipe</b> to look around, <b>pinch</b> to zoom.' : '<b>Look around:</b> drag, or swipe with one finger. <b>Zoom:</b> scroll or pinch. Zoom out to rise above the crowd.'}</div>
+    <div class="hint glass">${isPhone() ? '<b>Swipe</b> to look around, <b>pinch</b> to zoom. Try <b>Eagle view</b> in the menu.' : '<b>Look around:</b> drag, or swipe with one finger. <b>Zoom:</b> scroll or pinch. Zoom out to rise above the crowd.'}</div>
     <div class="toast glass" hidden></div>
     <button class="tap-start" hidden><span class="tap-ring"></span><b>Tap to start the show</b><small>Your browser waits for a tap before it plays sound</small></button>
+    <div class="scrim" hidden></div>
     <div class="panel glass" role="dialog" aria-label="Settings" hidden>
-      <h4>Sound</h4>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="panel-head"><h4>Sound</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       <div class="presets">${PRESETS.map((p) => `<button data-preset="${p.id}"><b>${p.label}</b><span>${p.blurb}</span></button>`).join('')}</div>
       <p class="fine">Stereo processing in your browser. Not Dolby Atmos or certified surround.</p>
       <h4>Graphics</h4>
@@ -74,10 +78,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <label class="check"><input type="checkbox" id="reduce-flash"> Reduce flashing lights</label>
       <p class="fine">Keyboard: Space play or pause · C camera · F full screen · H hide controls</p>
     </div>
-    <div class="panel glass music-panel" role="dialog" aria-label="Music" hidden>
-      <h4>Pick a DJ</h4>
-      <p class="fine">Audio from each DJ's own SoundCloud. Each pick brings its own original performer and stage colours.</p>
-      <div class="artists">${SPOTIFY_ARTISTS.map((a, i) => `<button class="src" data-artist="${i}"><b>${a.name}</b><span>${a.genre}</span></button>`).join('')}</div>
+    <div class="panel glass music-panel" role="dialog" aria-label="Tonight's lineup" hidden>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="lineup-head">
+        <div><h4>Tonight's lineup</h4><p class="fine">Tap a DJ to switch. Audio from each DJ's own SoundCloud.</p></div>
+        <div class="lineup-btns"><button class="lineup-shuffle" data-lineup="shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg><span>Shuffle</span></button><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
+      </div>
+      <div class="lineup" role="listbox" aria-label="DJs">${lineupCards()}
+      </div>
     </div>
     <div class="spotify-dock" hidden>
       <div class="dock-main">
@@ -298,6 +306,12 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   // the DJ's music plays in SoundCloud's slim audio player at the bottom; the show runs on its own beat
   const openSpotify = (a: SpotifyArtist) => {
     current = SPOTIFY_ARTISTS.indexOf(a);
+    userPaused = false;
+    root.querySelectorAll<HTMLButtonElement>('.lineup-card').forEach((c) => {
+      const on = +c.dataset.artist! === current;
+      c.classList.toggle('on', on);
+      c.setAttribute('aria-selected', String(on));
+    });
     audio.stopAll();
     spotifyOn = true;
     engine.featureSource = 'autopilot';
@@ -368,6 +382,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const setPlaying = (on: boolean) => {
     isPlaying = on;
     dock.classList.toggle('playing', on);
+    musicPanel.classList.toggle('is-playing', on);
     if (on) { tapStart.hidden = true; dock.classList.remove('nudge'); }
   };
   // Browsers only start sound after a tap. If the player hasn't started by itself, ask for
@@ -407,7 +422,9 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         widget = w;
         w.bind(SC.Widget.Events.READY, () => {
           showSound(w);
-          window.setTimeout(() => { if (!isPlaying && !userPaused && widget === w) tapStart.hidden = false; }, 1500);
+          // the Enter tap already counts as the go-ahead for sound: start straight away
+          if (!userPaused) w.play();
+          window.setTimeout(() => { if (!isPlaying && !userPaused && widget === w) tapStart.hidden = false; }, 1800);
         });
         w.bind(SC.Widget.Events.PLAY, () => { setPlaying(true); showSound(w); w.getPosition((ms) => engine.autopilot.setPlayback(true, ms / 1000)); });
         w.bind(SC.Widget.Events.PLAY_PROGRESS, ((e: { currentPosition: number }) => {
@@ -478,7 +495,11 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   );
   // the show opens with a random DJ from the list; the Enter tap lets their video start with sound
   engine.featureSource = 'autopilot';
-  openSpotify(SPOTIFY_ARTISTS[Math.floor(Math.random() * SPOTIFY_ARTISTS.length)]);
+  $<HTMLButtonElement>('[data-lineup="shuffle"]').addEventListener('click', () => randomDj());
+  // a DJ picked on the homepage plays first; otherwise a random one
+  const picked = Number(sessionStorage.getItem('neverdawn-dj') ?? NaN);
+  sessionStorage.removeItem('neverdawn-dj');
+  openSpotify(SPOTIFY_ARTISTS[Number.isInteger(picked) && SPOTIFY_ARTISTS[picked] ? picked : Math.floor(Math.random() * SPOTIFY_ARTISTS.length)]);
 
   // ---- spectrum strip ---------------------------------------------------------------
   const spec = $<HTMLCanvasElement>('.spectrum');
@@ -533,6 +554,42 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   }
   rotateTip.querySelector('button')!.addEventListener('click', () => (rotateTip.hidden = true));
 
+  // ---- closing menus: Close button, tap outside, swipe down, Esc, and the phone's Back --
+  const scrim = $<HTMLDivElement>('.scrim');
+  const overlays = [panel, musicPanel, sheet];
+  const anyOpen = () => overlays.some((o) => !o.hidden);
+  const closeAll = () => { togglePanel(false); toggleMusic(false); openSheet(false); };
+  let backEntry = false;
+  const syncOverlays = () => {
+    const open = anyOpen();
+    scrim.hidden = !open;
+    if (open && !backEntry) {
+      history.pushState({ neverdawnMenu: true }, '');
+      backEntry = true;
+    } else if (!open && backEntry) {
+      backEntry = false;
+      if ((history.state as { neverdawnMenu?: boolean } | null)?.neverdawnMenu) history.back();
+    }
+  };
+  const watcher = new MutationObserver(syncOverlays);
+  overlays.forEach((o) => watcher.observe(o, { attributes: true, attributeFilter: ['hidden'] }));
+  const onPop = () => {
+    if (!backEntry) return;
+    backEntry = false;
+    closeAll();
+  };
+  window.addEventListener('popstate', onPop);
+  scrim.addEventListener('click', closeAll);
+  root.querySelectorAll<HTMLButtonElement>('[data-close]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); closeAll(); }));
+  overlays.forEach((o) => {
+    let y0 = -1;
+    o.addEventListener('pointerdown', (e) => {
+      const r = o.getBoundingClientRect();
+      y0 = e.clientY - r.top < 56 && exp.classList.contains('phone') ? e.clientY : -1;
+    });
+    o.addEventListener('pointerup', (e) => { if (y0 >= 0 && e.clientY - y0 > 60) closeAll(); y0 = -1; });
+  });
+
   // ---- idle hiding + keyboard ---------------------------------------------------------
   let idleTimer = 0;
   const wake = () => {
@@ -549,6 +606,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT') return;
     wake();
+    if (e.key === 'Escape' && anyOpen()) { closeAll(); return; }
     const k = e.key.toLowerCase();
     if (e.key === ' ') {
       e.preventDefault();
@@ -564,6 +622,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
 
   return () => {
     window.removeEventListener("resize", layout);
+    window.removeEventListener('popstate', onPop);
+    watcher.disconnect();
   window.removeEventListener('keydown', onKey);
     document.removeEventListener('securitypolicyviolation', onCsp);
     window.clearTimeout(idleTimer);

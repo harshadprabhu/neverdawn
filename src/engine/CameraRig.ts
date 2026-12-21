@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import type { AudioFeatures } from '../audio/Analyzer';
 import { STAGE } from './Stage';
 
-export type CameraMode = 'free' | 'cinematic' | 'booth';
+export type CameraMode = 'free' | 'cinematic' | 'booth' | 'eagle';
 
 interface Shot {
   beats: number;
@@ -59,6 +59,14 @@ const DROP_SHOT = 0;
 
 export class CameraRig {
   mode: CameraMode = 'free';
+  // eagle view: an orbit high over the grounds (yaw around, elevation up to straight down)
+  private eYaw = 0;
+  private eEl = 1.05;
+  private eDist = 150;
+  private eDistTarget = 150;
+  private readonly eTarget = new THREE.Vector3(0, 0, 18);
+  private lastTouch = 0;
+  private panMid: { x: number; y: number } | null = null;
   private yaw = 0; // 0 = facing the stage (-z)
   private pitch = 0.12;
   private yawV = 0;
@@ -98,12 +106,42 @@ export class CameraRig {
     on('pointermove', (e) => {
       const p = this.pointers.get(e.pointerId);
       if (!p) return;
+      this.lastTouch = performance.now();
+      if (this.mode === 'eagle') {
+        if (this.pointers.size === 1) {
+          const k = e.pointerType === 'touch' ? 0.006 : 0.005;
+          this.eYaw -= (e.clientX - p.x) * k;
+          this.eEl = THREE.MathUtils.clamp(this.eEl + (e.clientY - p.y) * k * 0.7, 0.25, 1.53);
+          p.x = e.clientX;
+          p.y = e.clientY;
+          return;
+        }
+        p.x = e.clientX;
+        p.y = e.clientY;
+        if (this.pointers.size === 2) {
+          const d = this.pinchSpan();
+          if (this.pinchDist > 0) this.eDistTarget = THREE.MathUtils.clamp(this.eDistTarget * (this.pinchDist / Math.max(1, d)), 30, 260);
+          this.pinchDist = d;
+          // two fingers moving together pan across the grounds
+          const [a, b] = [...this.pointers.values()];
+          const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          if (this.panMid) {
+            const s2 = this.eDist * 0.0016;
+            const dx = (mid.x - this.panMid.x) * s2, dz = (mid.y - this.panMid.y) * s2;
+            const c = Math.cos(this.eYaw), sn = Math.sin(this.eYaw);
+            this.eTarget.x = THREE.MathUtils.clamp(this.eTarget.x - dx * c - dz * sn, -90, 90);
+            this.eTarget.z = THREE.MathUtils.clamp(this.eTarget.z + dx * sn - dz * c, -60, 140);
+          }
+          this.panMid = mid;
+        }
+        return;
+      }
       if (this.pointers.size === 1) {
         const k = e.pointerType === 'touch' ? 0.0052 : 0.0042;
         this.yawV = -(e.clientX - p.x) * k * 60;
         this.pitchV = (e.clientY - p.y) * k * 60;
         this.yaw += -(e.clientX - p.x) * k;
-        this.pitch = THREE.MathUtils.clamp(this.pitch + (e.clientY - p.y) * k, -0.75, 1.25);
+        this.pitch = THREE.MathUtils.clamp(this.pitch + (e.clientY - p.y) * k, -1.45, 1.35);
       }
       p.x = e.clientX;
       p.y = e.clientY;
@@ -115,7 +153,7 @@ export class CameraRig {
     });
     const up = (e: PointerEvent) => {
       this.pointers.delete(e.pointerId);
-      if (this.pointers.size < 2) this.pinchDist = 0;
+      if (this.pointers.size < 2) { this.pinchDist = 0; this.panMid = null; }
     };
     on('pointerup', up);
     on('pointercancel', up);
@@ -123,6 +161,11 @@ export class CameraRig {
       'wheel',
       (e) => {
         e.preventDefault();
+        if (this.mode === 'eagle') {
+          this.eDistTarget = THREE.MathUtils.clamp(this.eDistTarget * Math.exp(Math.sign(e.deltaY) * Math.min(0.2, Math.abs(e.deltaY) * 0.002)), 30, 260);
+          this.lastTouch = performance.now();
+          return;
+        }
         this.zoomTarget = THREE.MathUtils.clamp(this.zoomTarget + Math.sign(e.deltaY) * Math.min(0.15, Math.abs(e.deltaY) * 0.0015), -1, 1);
         this.onInteract?.();
       },
@@ -153,6 +196,11 @@ export class CameraRig {
       this.yaw = Math.PI;
       this.pitch = 0.0;
       this.zoomTarget = 0;
+    } else if (m === 'eagle') {
+      this.eYaw = 0.35;
+      this.eEl = 1.05;
+      this.eDist = this.eDistTarget = 150;
+      this.eTarget.set(0, 0, 18);
     } else if (m === 'free') {
       this.yaw = 0;
       this.pitch = 0.12;
@@ -165,15 +213,15 @@ export class CameraRig {
     const kr = 1.6 * dt;
     if (this.keys.has('ArrowLeft')) this.yaw += kr;
     if (this.keys.has('ArrowRight')) this.yaw -= kr;
-    if (this.keys.has('ArrowUp')) this.pitch = Math.min(1.25, this.pitch + kr);
-    if (this.keys.has('ArrowDown')) this.pitch = Math.max(-0.75, this.pitch - kr);
+    if (this.keys.has('ArrowUp')) this.pitch = Math.min(1.35, this.pitch + kr);
+    if (this.keys.has('ArrowDown')) this.pitch = Math.max(-1.45, this.pitch - kr);
     if (this.keys.has('+') || this.keys.has('=')) this.zoomTarget = Math.max(-1, this.zoomTarget - dt);
     if (this.keys.has('-') || this.keys.has('_')) this.zoomTarget = Math.min(1, this.zoomTarget + dt);
 
     // inertia after release
     if (this.pointers.size === 0) {
       this.yaw += this.yawV * dt;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + this.pitchV * dt, -0.75, 1.25);
+      this.pitch = THREE.MathUtils.clamp(this.pitch + this.pitchV * dt, -1.45, 1.35);
       const damp = Math.exp(-dt * 5);
       this.yawV *= damp;
       this.pitchV *= damp;
@@ -184,7 +232,19 @@ export class CameraRig {
     this.zoom += (this.zoomTarget - this.zoom) * (1 - Math.exp(-dt * 6));
 
     let targetFov = 60;
-    if (this.mode === 'cinematic') {
+    if (this.mode === 'eagle') {
+      // slow drift around the grounds when nobody is steering
+      if (performance.now() - this.lastTouch > 2500) this.eYaw += dt * 0.025;
+      if (this.keys.has('ArrowLeft')) this.eYaw += kr;
+      if (this.keys.has('ArrowRight')) this.eYaw -= kr;
+      if (this.keys.has('ArrowUp')) this.eEl = Math.min(1.53, this.eEl + kr * 0.6);
+      if (this.keys.has('ArrowDown')) this.eEl = Math.max(0.25, this.eEl - kr * 0.6);
+      this.eDist += (this.eDistTarget - this.eDist) * (1 - Math.exp(-dt * 4));
+      const c = Math.cos(this.eEl);
+      this.pos.set(this.eTarget.x + Math.sin(this.eYaw) * c * this.eDist, this.eTarget.y + Math.sin(this.eEl) * this.eDist, this.eTarget.z + Math.cos(this.eYaw) * c * this.eDist);
+      this.look.copy(this.eTarget);
+      targetFov = 50;
+    } else if (this.mode === 'cinematic') {
       if (f.dropPulse > 0.95 && this.lastDrop <= 0.95) this.cut(DROP_SHOT, f, time);
       const s = SHOTS[this.shot];
       const elapsedBeats = f.beatCount - this.shotStartBeat;
@@ -203,8 +263,8 @@ export class CameraRig {
       const pivot = this.mode === 'booth' ? new THREE.Vector3(0, STAGE.floorY + 1.95, STAGE.djZ - 1.4) : new THREE.Vector3(STAGE.userSpot.x, 1.68, STAGE.userSpot.z);
       const dir = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
       const out = Math.max(0, this.zoom);
-      const back = out * (this.mode === 'booth' ? 3 : 11);
-      const rise = out * (this.mode === 'booth' ? 1.5 : 7);
+      const back = out * (this.mode === 'booth' ? 3 : 22);
+      const rise = out * (this.mode === 'booth' ? 1.5 : 28);
       const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
       this.pos.copy(pivot).addScaledVector(flat, -back).add(new THREE.Vector3(0, rise, 0));
       // subtle bob with the beat so you feel part of the crowd
