@@ -68,12 +68,11 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <p class="fine">Plays in Spotify's own player. Spotify's rules don't allow the lights to follow its songs, so the show runs on its own beat while Spotify plays.</p>
       <div class="artists">${SPOTIFY_ARTISTS.map((a, i) => `<button class="src" data-artist="${i}"><b>${a.name}</b><span>${a.genre}</span></button>`).join('')}</div>
     </div>
-    <div class="spotify-dock glass" hidden>
-      <div class="dock-head"><b class="dock-title"></b><button class="ghost small" data-act="spotify-close">Back to the live set</button></div>
+    <div class="spotify-dock" hidden>
       <div class="dock-frame"></div>
-      <p class="fine dock-note">The lights are following the show's own beat, not the song.</p>
+      <button class="dock-close" data-act="spotify-close" aria-label="Stop Spotify and go back to the live set" title="Back to the live set">✕</button>
     </div>
-    <div class="loader glass" hidden><div class="bar"><i></i></div><span>Bringing in the crowd…</span></div>
+    <div class="loader" hidden aria-label="Bringing in the crowd"><div class="bar"><i></i></div></div>
     <div class="hud-bottom glass">
       <button class="play" aria-label="Pause"></button>
       <label class="vol"><span class="sr">Volume</span>${ICON.vol}<input type="range" min="0" max="1" step="0.01" id="volume"></label>
@@ -261,27 +260,27 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     dock.hidden = true;
     dockFrame.innerHTML = '';
     engine.featureSource = 'audio';
+    engine.setAct(null);
+    $<HTMLElement>('.now-dj b').textContent = performer.name;
+    $<HTMLElement>('.dj-genre-hud').textContent = performer.genre;
   };
   const openSpotify = (a: SpotifyArtist) => {
     audio.stopAll();
     spotifyOn = true;
     engine.featureSource = 'autopilot';
-    $<HTMLElement>('.dock-title').textContent = a.name;
-    $<HTMLElement>('.now-track .title').textContent = a.name;
-    $<HTMLElement>('.now-track .artist').textContent = 'On Spotify · plays in the Spotify player';
+    engine.setAct({ name: a.name, look: a.look });
+    $<HTMLElement>('.now-dj b').textContent = a.name;
+    $<HTMLElement>('.dj-genre-hud').textContent = a.genre;
+    $<HTMLElement>('.now-track .title').textContent = 'Playing on Spotify';
+    $<HTMLElement>('.now-track .artist').textContent = 'Performer is an original character';
     dockFrame.innerHTML = '';
+    // Spotify's compact player: one slim row with its logo, the track and play controls
     const frame = document.createElement('iframe');
     frame.src = spotifyEmbedUrl(a);
     frame.title = `${a.name} on Spotify`;
     frame.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-    frame.loading = 'lazy';
-    const link = document.createElement('a');
-    link.href = spotifyArtistUrl(a);
-    link.target = '_blank';
-    link.rel = 'noopener';
-    link.className = 'ghost small open-spotify';
-    link.textContent = `Open ${a.name} in Spotify`;
-    dockFrame.append(frame, link);
+    frame.height = '80';
+    dockFrame.append(frame);
     dock.hidden = false;
     toggleMusic(false);
   };
@@ -289,8 +288,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const onCsp = (e: SecurityPolicyViolationEvent) => {
     if (spotifyOn && /spotify/.test(e.blockedURI)) {
       dockFrame.querySelector('iframe')?.remove();
-      $<HTMLElement>('.dock-note').textContent =
-        "This viewer doesn't allow Spotify's player, so it opens in Spotify. Hosted on its own website, the player appears here.";
+      const a = SPOTIFY_ARTISTS.find((x) => x.name === $<HTMLElement>('.now-dj b').textContent);
+      const link = document.createElement('a');
+      link.className = 'dock-link';
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.href = a ? spotifyArtistUrl(a) : 'https://open.spotify.com';
+      link.innerHTML = `<span class="sp-logo" aria-hidden="true"></span>Playing ${a ? a.name : 'music'} on Spotify · open`;
+      dockFrame.append(link);
     }
   };
   document.addEventListener('securitypolicyviolation', onCsp);

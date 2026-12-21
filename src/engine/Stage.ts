@@ -450,6 +450,14 @@ export class Stage {
     if (this.figureMat) this.figureMat.uniforms.uFigure.value += (ft - this.figureMat.uniforms.uFigure.value) * (1 - Math.exp(-dt * 0.9));
   }
 
+  /** Change the name shown on every LED screen. */
+  setText(text: string) {
+    for (const m of this.led) {
+      (m.uniforms.uText.value as THREE.Texture).dispose();
+      m.uniforms.uText.value = textMask(text);
+    }
+  }
+
   dispose() {
     this.disposables.forEach((d) => d.dispose());
     this.led.forEach((m) => {

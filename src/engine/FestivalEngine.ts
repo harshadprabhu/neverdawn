@@ -23,6 +23,7 @@ import { Stage } from './Stage';
 import { MegaStage } from './MegaStage';
 import { LiveFeed } from './LiveFeed';
 import { ShowFx } from './ShowFx';
+import type { ActLook } from '../config/spotify';
 import { Pyro } from './Pyro';
 import { RealCrowd } from './RealCrowd';
 import { RealPerformer } from './RealPerformer';
@@ -78,6 +79,8 @@ export class FestivalEngine {
   private stage!: Stage;
   private mega!: MegaStage;
   private fx!: ShowFx;
+  /** the act on stage while an artist's music plays from Spotify; null = the house performer */
+  private act: { name: string; look: ActLook } | null = null;
   private feed: LiveFeed | null = null;
   private booth!: Booth;
   private performer!: Performer | RealPerformer;
@@ -161,9 +164,14 @@ export class FestivalEngine {
     this.particles = new Particles(this.show, q.haze);
     this.speakers = new Speakers();
     this.scene.add(this.stage.group, this.mega.group, this.fx.group, this.booth.group, this.lighting.group, this.particles.group, this.speakers.group, this.pyro.group);
+    if (this.act) {
+      this.stage.setText(this.act.name.toUpperCase());
+      this.mega.setScreenText(this.act.name.toUpperCase());
+    } else this.mega.setScreenText(this.performerCfg.ledText);
     if (q.imag > 0) {
-      this.feed = new LiveFeed(q.imag, this.stage.videoScreens);
+      this.feed = new LiveFeed(q.imag, [...this.stage.videoScreens, this.mega.gateScreen]);
       this.stage.videoOn = true;
+      this.mega.videoOn = true;
     }
     this.setupPost();
     this.resize();
@@ -180,7 +188,7 @@ export class FestivalEngine {
     if (this.assets) {
       try {
         this.crowd = new RealCrowd(this.show, this.assets.crowd, this.renderer, q.nearCrowd, q.farCrowd);
-        this.performer = new RealPerformer(this.assets.dj, this.performerCfg, this.booth);
+        this.performer = this.makeRealPerformer();
         this.realistic = true;
       } catch (e) {
         console.error(e);
@@ -197,6 +205,35 @@ export class FestivalEngine {
   }
 
   /** Load the realistic DJ and crowd (≈ 12 MB), then swap them in. */
+  private makeRealPerformer() {
+    const a = this.assets!;
+    const look = this.act?.look ?? null;
+    const body = look && look.body !== 'dj' ? a.crowd[look.body] ?? a.dj : a.dj;
+    return new RealPerformer(body, this.performerCfg, this.booth, look);
+  }
+
+  /** Put an original performer styled for this artist's music on stage, with the artist's name on the screens. */
+  setAct(act: { name: string; look: ActLook } | null) {
+    this.act = act;
+    if (act) this.show.setColors(...act.look.palette);
+    else this.show.setPerformer(this.performerCfg);
+    const text = act ? act.name.toUpperCase() : this.performerCfg.ledText;
+    this.stage.setText(text);
+    this.mega.setScreenText(text);
+    if (this.assets && this.realistic) {
+      this.scene.remove(this.performer.group);
+      this.performer.dispose();
+      try {
+        this.performer = this.makeRealPerformer();
+      } catch (e) {
+        console.error(e);
+        this.act = null;
+        this.performer = this.makeRealPerformer();
+      }
+      this.scene.add(this.performer.group);
+    }
+  }
+
   async loadCharacters(onProgress?: (done: number, total: number) => void) {
     const files = [DJ_FILE, ...CROWD_FILES];
     let done = 0;

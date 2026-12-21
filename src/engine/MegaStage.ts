@@ -12,7 +12,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLSL_FOG, type Show } from './show';
-import { STAGE } from './Stage';
+import { STAGE, NO_VIDEO } from './Stage';
+import { textMask } from './textures';
 import type { AudioFeatures } from '../audio/Analyzer';
 
 const GATE = { x: 0, y: 25, z: -36, inner: 20, outer: 29 };
@@ -40,6 +41,11 @@ export class MegaStage {
   private readonly lasers: TowerLaser[] = [];
   private readonly tmp = new THREE.Vector3();
   private laserLevel = 0;
+  /** the round screen inside the gate; the live feed draws into its uVideo */
+  gateScreen!: THREE.ShaderMaterial;
+  videoOn = false;
+  private modeBeat = 0;
+  private modeIdx = 0;
 
   constructor(private readonly show: Show, opts: { flags: number; towerLasers: number }) {
     this.buildGate();
@@ -96,27 +102,51 @@ export class MegaStage {
     this.group.add(ring);
     this.disposables.push(ringMat, ring.geometry);
 
-    // the "sun" inside the gate: a soft disc that brightens toward dawn on a drop
-    const discMat = new THREE.ShaderMaterial({
-      uniforms: { ...u },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
+    // the round screen inside the gate: artist name, beat visuals and the live camera feed, never blank
+    const screenMat = new THREE.ShaderMaterial({
+      uniforms: {
+        ...u,
+        uVideo: { value: NO_VIDEO as THREE.Texture },
+        uVideoMix: { value: 0 },
+        uText: { value: textMask('NEVERDAWN') },
+        uMode: { value: new THREE.Vector3(0, 0.6, 1) },
+      },
       vertexShader: /* glsl */ `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
       fragmentShader: /* glsl */ `
-        uniform float uTime,uBass,uDrop,uEnergy; uniform vec3 uColA,uColC; varying vec2 vP;
+        uniform float uTime,uBass,uHigh,uBeat,uPhase,uEnergy,uDrop,uBuild,uFlash;
+        uniform vec3 uColA,uColB,uColC; uniform sampler2D uVideo; uniform sampler2D uText; uniform vec3 uMode;
+        varying vec2 vP;
         void main(){
-          float r = length(vP) / ${GATE.inner.toFixed(1)};
-          float core = pow(max(1.0 - r, 0.0), 1.6);
-          float rays = pow(abs(sin(atan(vP.y, vP.x) * 9.0 + uTime*0.3)), 30.0) * (1.0 - r);
-          vec3 c = mix(uColC, vec3(1.0, 0.6, 0.25), 0.4 + 0.6*uDrop) * (core * (0.12 + 0.35*uBass*uEnergy + 0.9*uDrop) + rays*0.25*(0.3 + uDrop));
-          gl_FragColor = vec4(c, 1.0);
+          vec2 p = vP / ${GATE.inner.toFixed(1)};
+          float r = length(p);
+          vec2 g = (p*0.5 + 0.5) * 110.0;
+          vec2 cuv = (floor(g) + 0.5) / 110.0;
+          float led = smoothstep(0.52, 0.2, length(fract(g) - 0.5));
+          vec2 cp = cuv*2.0 - 1.0;
+          float rr = length(cp), a = atan(cp.y, cp.x);
+          // beat visuals: a kaleidoscope of rings and petals
+          float k = abs(mod(a*3.0/3.14159 + uTime*0.08, 2.0) - 1.0);
+          float rings = pow(0.5 + 0.5*sin(rr*14.0 - uTime*(2.0 + 5.0*uEnergy) - uPhase*6.2831), 4.0) * (0.35 + uBass);
+          float petals = pow(0.5 + 0.5*sin(k*8.0 + rr*6.0 - uTime*1.5), 6.0) * (0.3 + uHigh);
+          vec3 vis = mix(uColA, uColB, rr) * rings + uColC * petals + vec3(1.0, 0.65, 0.3) * uDrop * pow(max(1.0 - rr, 0.0), 2.0) + uColA * 0.06;
+          // the name across the middle
+          vec2 tuv = vec2((cuv.x - 0.5)*1.2 + 0.5, (cuv.y - 0.5)*3.4 + 0.5);
+          float txt = (tuv.x > 0.0 && tuv.x < 1.0 && tuv.y > 0.0 && tuv.y < 1.0) ? texture2D(uText, tuv).r : 0.0;
+          vec3 tcol = mix(uColB*0.12 + vis*0.25, vec3(1.0), txt) * (0.75 + 0.5*uBeat);
+          // live camera feed, centre crop of the portrait picture
+          vec2 vuv = vec2(cuv.x, 0.5 + (cuv.y - 0.5)*0.5625);
+          vec3 vid = pow(clamp(texture2D(uVideo, vuv).rgb, 0.0, 1.0), vec3(0.4545));
+          vec3 col = vis*uMode.z + tcol*uMode.y + vid*uMode.x;
+          col = col * led * 1.5 + vec3(0.012, 0.012, 0.02) + vec3(uFlash*0.4);
+          col *= smoothstep(1.0, 0.985, r);
+          gl_FragColor = vec4(col, 1.0);
         }`,
     });
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(GATE.inner, 96), discMat);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(GATE.inner, 96), screenMat);
     disc.position.set(GATE.x, GATE.y, GATE.z - 0.4);
     this.group.add(disc);
-    this.disposables.push(discMat, disc.geometry);
+    this.gateScreen = screenMat;
+    this.disposables.push(screenMat, disc.geometry);
 
     // halo arcs above the gate
     for (let i = 0; i < 2; i++) {
@@ -378,7 +408,31 @@ export class MegaStage {
     }
   }
 
+  setScreenText(text: string) {
+    (this.gateScreen.uniforms.uText.value as THREE.Texture).dispose();
+    this.gateScreen.uniforms.uText.value = textMask(text);
+  }
+
   update(dt: number, f: AudioFeatures, time: number) {
+    // round screen: rotate between camera, name and visuals every 16 beats; name on builds, visuals on drops
+    if (f.beat && f.beatCount - this.modeBeat >= 16) {
+      this.modeBeat = f.beatCount;
+      this.modeIdx = (this.modeIdx + 1) % 3;
+    }
+    const cam = this.videoOn ? 1 : 0;
+    const mt =
+      f.state === 'build' ? [0, 1, 0.5]
+      : f.state === 'drop' ? (this.modeIdx === 1 ? [0, 0.8, 1] : [0.4 * cam, 0.2, 1])
+      : f.state === 'breakdown' ? [cam, 0.3, 1 - cam * 0.7]
+      : f.state === 'silent' ? [0, 1, 0.4]
+      : this.modeIdx === 0 && cam ? [1, 0.15, 0.1]
+      : this.modeIdx === 1 ? [0, 1, 0.45]
+      : [0, 0.25, 1];
+    const mv = this.gateScreen.uniforms.uMode.value as THREE.Vector3;
+    const mk = 1 - Math.exp(-dt * 2.5);
+    mv.x += (mt[0] - mv.x) * mk;
+    mv.y += (mt[1] - mv.y) * mk;
+    mv.z += (mt[2] - mv.z) * mk;
     // tower lasers: full on drops, a few on builds, faint in the groove, off when calm
     const target =
       f.state === 'drop' ? 1
@@ -407,6 +461,7 @@ export class MegaStage {
   }
 
   dispose() {
+    (this.gateScreen?.uniforms.uText.value as THREE.Texture | undefined)?.dispose();
     this.disposables.forEach((d) => d.dispose());
   }
 }

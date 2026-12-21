@@ -77,3 +77,19 @@ anyPerf.arms.forEach((arm: any, i: number) => {
 });
 const head = dj.scene.getObjectByName('Head').getWorldPosition(new THREE.Vector3());
 console.log('DJ head at', head.toArray().map((x: number) => x.toFixed(2)).join(','), 'hands', hands.map((h) => h.toArray().map((x) => x.toFixed(2)).join(',')).join(' | '));
+
+// ---- 3. every artist's act: body loads, hands reach the decks, accessory sits on the head ----
+const { SPOTIFY_ARTISTS } = await import('../src/config/spotify.ts');
+const crowdCache: Record<number, any> = {};
+for (const a of SPOTIFY_ARTISTS) {
+  const body = a.look.body === 'dj' ? dj : (crowdCache[a.look.body] ??= await load(`assets-src/models/crowd/c${a.look.body}.glb`));
+  const p: any = new RealPerformer(body, PERFORMERS[0], booth, a.look);
+  for (let i = 0; i < 120; i++) { feats.beatPhase = (i % 28) / 28; p.update(1 / 60, feats, i / 60); }
+  p.group.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(p.group);
+  const miss = p.arms.map((arm: any) => arm.hand.getWorldPosition(new THREE.Vector3()).distanceTo(arm.target));
+  const headObj = p.group.getObjectByName('Head');
+  const accY = headObj && headObj.children.length ? headObj.children[headObj.children.length - 1].getWorldPosition(new THREE.Vector3()).y : NaN;
+  const ok = miss.every((m: number) => m < 0.05);
+  console.log(`${a.name.padEnd(19)} body=${String(a.look.body).padEnd(3)} height=${(box.max.y - box.min.y).toFixed(2)} m  hand miss=${miss.map((m: number) => m.toFixed(3)).join('/')}  accessory y=${accY.toFixed(2)}  ${ok ? 'PASS' : 'FAIL'}`);
+}

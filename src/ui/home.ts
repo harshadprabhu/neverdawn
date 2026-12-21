@@ -88,7 +88,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
       <div>
         <h2>The music</h2>
         <p>The set you hear, <b>Neon Horizon</b>, is original music generated live in your browser, so it's free to play anywhere. It builds, drops and breaks down like a real festival set, and the whole show reacts to what's actually playing.</p>
-        <p>Inside, you can also play your own audio file. It stays on your device and drives the same lights and crowd.</p><p>Or pick one of ten top DJs to listen to on Spotify. Spotify's rules don't allow the lights to follow its songs, so the show runs on its own beat while Spotify plays.</p>
+        <p>Inside, you can also play your own audio file. It stays on your device and drives the same lights and crowd.</p><p>Or pick one of eleven top DJs to listen to on Spotify. Spotify's rules don't allow the lights to follow its songs, so the show runs on its own beat while Spotify plays.</p>
       </div>
       <div>
         <h2>The sound</h2>

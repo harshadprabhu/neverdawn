@@ -60,3 +60,12 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Giant original figure on the main screen | ✅ | faceless "Dawnkeeper" silhouette, not a real person |
 | Phone lights in the crowd, LED edge lines, string lights on towers, flags | ✅ | |
 | Cinematic: wide, zoom in/out, flyover, drone top-down and orbit shots | ✅ | |
+
+## Round 4 (21 Dec 2026)
+| Feature | Status | Notes |
+|---|---|---|
+| Spotify as a slim bar: Spotify's compact 80 px player docked at the bottom, ✕ to leave | ✅ | no big panel over the show |
+| Loading shown as a thin line at the top, no box over the stage | ✅ | |
+| Each of 11 artist picks puts a different original performer on stage | ✅ | body, outfit colours, generic accessory (visor, cap, halo, shades, LED band), stage colours and energy, styled on genre; no lookalikes, masks or helmets (tested: hands reach the decks for all 11) |
+| Marshmello added to the Spotify picks | ✅ | |
+| Round screen inside the Sun Gate: artist name, beat visuals, live camera feed | ✅ | never blank |

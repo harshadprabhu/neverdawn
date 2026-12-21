@@ -74,6 +74,14 @@ export class Show {
     };
   }
 
+  /** Stage colours for an act: three main colours, plus white for the beams. */
+  setColors(a: string, b: string, c: string) {
+    this.palette = [a, b, c, a, b, c, '#ffffff'].map((x) => new THREE.Color(x));
+    this.u.uColA.value.copy(this.palette[0]);
+    this.u.uColB.value.copy(this.palette[1]);
+    this.u.uColC.value.copy(this.palette[2]);
+  }
+
   setPerformer(p: PerformerConfig) {
     this.palette = [p.palette.primary, p.palette.secondary, p.palette.accent, ...p.palette.beam].map((c) => new THREE.Color(c));
     this.u.uColA.value.copy(this.palette[0]);

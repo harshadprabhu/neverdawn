@@ -12,6 +12,8 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { AudioFeatures } from '../audio/Analyzer';
 import type { PerformerConfig } from '../config/performers';
+import type { ActLook } from '../config/spotify';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Booth } from './Booth';
 import { STAGE } from './Stage';
 
@@ -70,20 +72,39 @@ export class RealPerformer {
   private readonly prevScratch = [0, 0];
   private readonly disposables: { dispose(): void }[] = [];
 
-  constructor(gltf: GLTF, private readonly cfg: PerformerConfig, private readonly booth: Booth) {
-    const model = gltf.scene;
+  private readonly cfg: PerformerConfig;
+
+  constructor(gltf: GLTF, cfg: PerformerConfig, private readonly booth: Booth, look?: ActLook | null) {
+    this.cfg = look ? { ...cfg, gestures: { ...cfg.gestures, hype: look.hype, scratch: look.scratch } } : cfg;
+    // each performer is its own copy, so outfits can be recoloured without touching the shared model
+    const model = cloneSkinned(gltf.scene) as THREE.Group;
     this.group.add(model);
     this.group.position.set(0, STAGE.floorY, STAGE.djZ);
     model.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) {
         m.frustumCulled = false;
-        const mat = m.material as THREE.MeshStandardMaterial;
+        const mat = (m.material as THREE.MeshStandardMaterial).clone();
         mat.envMapIntensity = 0.8;
-        this.disposables.push(m.geometry, mat);
-        if (mat.map) this.disposables.push(mat.map);
+        if (look) {
+          const n = mat.name.toLowerCase();
+          if (look.tee && (n.includes('tee'))) mat.color.set(look.tee);
+          if (look.jeans && n.includes('jeans')) mat.color.set(look.jeans);
+          if (look.phones && n.includes('headphones')) mat.color.set(look.phones);
+        }
+        m.material = mat;
+        this.disposables.push(mat);
       }
     });
+    // crowd bodies come in different heights: stand them all at about 1.8 m so the hands reach the decks
+    this.group.updateMatrixWorld(true);
+    if (look && look.body !== 'dj') {
+      const box = new THREE.Box3().setFromObject(model);
+      const h = box.max.y - box.min.y;
+      if (h > 0.5) model.scale.multiplyScalar(1.8 / h);
+      this.group.updateMatrixWorld(true);
+    }
+    if (look && look.accessory !== 'none') this.addAccessory(model, look);
     this.mixer = new THREE.AnimationMixer(model);
     for (const [k, n] of Object.entries(CLIP_NAMES)) {
       const clip = gltf.animations.find((a) => a.name === n);
@@ -103,6 +124,52 @@ export class RealPerformer {
       this.arms.push({ upper, fore, hand, a, b, side, target: new THREE.Vector3(), weight: 0 });
     }
     this.play('bounce', 0);
+  }
+
+  /** A generic glowing accessory (visor, cap, halo, shades or LED band), fixed to the head bone. */
+  private addAccessory(model: THREE.Object3D, look: ActLook) {
+    const head = model.getObjectByName('Head');
+    const top = model.getObjectByName('HeadTop_End');
+    if (!head) return;
+    const hp = head.getWorldPosition(new THREE.Vector3());
+    const tp = top ? top.getWorldPosition(new THREE.Vector3()) : hp.clone().add(new THREE.Vector3(0, 0.2, 0));
+    const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(look.accent).multiplyScalar(1.6), toneMapped: false });
+    const solid = new THREE.MeshStandardMaterial({ color: look.accent, roughness: 0.4, metalness: 0.2, emissive: new THREE.Color(look.accent).multiplyScalar(0.25) });
+    const dark = new THREE.MeshStandardMaterial({ color: '#08080a', roughness: 0.15, metalness: 0.6 });
+    this.disposables.push(glow, solid, dark);
+    const acc = new THREE.Group();
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.x = rx;
+      acc.add(m);
+      this.disposables.push(geo);
+    };
+    const fz = 0.085; // the face is a little in front of the head bone
+    switch (look.accessory) {
+      case 'visor':
+        add(new THREE.BoxGeometry(0.2, 0.034, 0.05), glow, 0, -0.115, fz);
+        break;
+      case 'shades':
+        add(new THREE.BoxGeometry(0.068, 0.036, 0.015), dark, -0.038, -0.118, fz + 0.022);
+        add(new THREE.BoxGeometry(0.068, 0.036, 0.015), dark, 0.038, -0.118, fz + 0.022);
+        add(new THREE.BoxGeometry(0.17, 0.008, 0.012), dark, 0, -0.105, fz + 0.022);
+        break;
+      case 'cap':
+        add(new THREE.CylinderGeometry(0.098, 0.104, 0.07, 20), solid, 0, -0.03, 0.005);
+        add(new THREE.BoxGeometry(0.17, 0.012, 0.11), solid, 0, -0.06, fz + 0.04);
+        add(new THREE.TorusGeometry(0.101, 0.006, 6, 32), glow, 0, -0.062, 0.005, Math.PI / 2);
+        break;
+      case 'halo':
+        add(new THREE.TorusGeometry(0.15, 0.012, 8, 48), glow, 0, 0.12, 0, Math.PI / 2);
+        break;
+      case 'band':
+        add(new THREE.TorusGeometry(0.1, 0.011, 8, 40), glow, 0, -0.06, 0.005, Math.PI / 2);
+        break;
+    }
+    acc.position.set(hp.x, tp.y, hp.z);
+    acc.updateMatrixWorld(true);
+    head.attach(acc);
   }
 
   private play(name: string, fade = 0.45) {
