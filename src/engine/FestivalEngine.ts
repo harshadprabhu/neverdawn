@@ -30,6 +30,9 @@ import { RealCrowd } from './RealCrowd';
 import { RealPerformer } from './RealPerformer';
 import { CROWD_FILES, DJ_FILE, loadGLTF } from './characters';
 import { AutoPilot } from '../audio/AutoPilot';
+import { LensPass } from './LensPass';
+import { STAGE } from './Stage';
+const STAGE_DJ = { y: STAGE.floorY + 1.6, z: STAGE.djZ };
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export interface EngineStats {
@@ -279,20 +282,40 @@ export class FestivalEngine {
     if (!q.bloom) return;
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), { type: THREE.HalfFloatType, samples: q.msaa });
+    // depth of field needs the scene's depth; only the high tiers pay for it
+    const dof = q.level === 'high' || q.level === 'ultra';
+    if (dof) rt.depthTexture = new THREE.DepthTexture(Math.max(1, size.x), Math.max(1, size.y));
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.lens = null;
+    if (dof) {
+      this.lens = new LensPass(this.camera);
+      this.composer.addPass(this.lens);
+    }
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x * q.bloomResolution, size.y * q.bloomResolution), 0.7, 0.5, 0.86);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     // a camera-like finish after tone mapping: soft vignette and fine film grain, so it reads less like a game
     this.grade = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.035 }, uVig: { value: 0.32 } },
+      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.035 }, uVig: { value: 0.32 }, uTexel: { value: new THREE.Vector2(1 / size.x, 1 / size.y) } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uGrain, uVig; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uGrain, uVig; uniform vec2 uTexel; varying vec2 vUv;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main(){
-          vec4 c = texture2D(tDiffuse, vUv);
           vec2 d = vUv - 0.5;
+          // lens: a little colour fringing towards the corners, like real glass
+          vec2 ca = d * 0.004;
+          vec4 c = texture2D(tDiffuse, vUv);
+          c.r = texture2D(tDiffuse, vUv + ca).r;
+          c.b = texture2D(tDiffuse, vUv - ca).b;
+          // anamorphic streaks: very bright lights smear sideways
+          vec3 streak = vec3(0.0);
+          for (int i = 1; i <= 6; i++) {
+            float o = float(i) * 9.0 * uTexel.x;
+            vec3 s1 = texture2D(tDiffuse, vUv + vec2(o, 0.0)).rgb, s2 = texture2D(tDiffuse, vUv - vec2(o, 0.0)).rgb;
+            streak += (max(s1 - 0.85, 0.0) + max(s2 - 0.85, 0.0)) * (1.0 - float(i) / 7.0);
+          }
+          c.rgb += streak * vec3(0.35, 0.5, 1.0) * 0.18;
           float v = 1.0 - uVig * smoothstep(0.25, 0.75, length(d * vec2(1.0, 0.8)));
           float g = (h(vUv * 1024.0 + fract(uTime) * 97.0) - 0.5) * uGrain;
           // gentle contrast curve, slightly lifted blacks like a camera, a touch less saturation
@@ -305,6 +328,8 @@ export class FestivalEngine {
     });
     this.composer.addPass(this.grade);
   }
+
+  private lens: LensPass | null = null;
 
   private resize() {
     const w = Math.max(1, this.container.clientWidth);
@@ -319,6 +344,7 @@ export class FestivalEngine {
       this.composer.setPixelRatio(pr);
       this.composer.setSize(w, h);
       this.bloom?.resolution.set(w * pr * q.bloomResolution, h * pr * q.bloomResolution);
+      this.grade?.uniforms.uTexel.value.set(1 / (w * pr), 1 / (h * pr));
     }
     // point sprites are sized in pixels: keep them consistent across screen sizes
     this.particles?.setScale((h * pr) / 900);
@@ -390,6 +416,16 @@ export class FestivalEngine {
     this.rig.update(dt, f, this.time);
     if (this.bloom) this.bloom.strength = 0.6 + 0.3 * f.bass * f.energy + 0.45 * this.show.u.uFlash.value;
     if (this.grade) this.grade.uniforms.uTime.value = this.time;
+    if (this.lens) {
+      // soft background on close shots of the DJ, sharp everywhere else
+      const mode = this.rig.mode;
+      const want = mode === 'booth' ? 0.55 : mode === 'cinematic' && this.camera.fov < 42 ? 1 : 0;
+      const u = this.lens.uniforms;
+      u.uAmount.value += (want - u.uAmount.value) * (1 - Math.exp(-dt * 3));
+      const djDist = this.camera.position.distanceTo(new THREE.Vector3(0, STAGE_DJ.y, STAGE_DJ.z));
+      u.uFocus.value = mode === 'booth' ? 1.6 : djDist;
+      this.lens.enabled = u.uAmount.value > 0.01;
+    }
     this.feed?.update(this.renderer, this.scene, f, this.time);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
