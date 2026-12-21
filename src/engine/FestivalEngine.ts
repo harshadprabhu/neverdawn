@@ -8,6 +8,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { AudioFeatures } from '../audio/Analyzer';
 import type { PerformerConfig } from '../config/performers';
@@ -124,7 +125,7 @@ export class FestivalEngine {
     quality: QualityLevel,
   ) {
     this.qualityLevel = quality;
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });
     RealPerformer.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -293,12 +294,12 @@ export class FestivalEngine {
       this.lens = new LensPass(this.camera);
       this.composer.addPass(this.lens);
     }
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x * q.bloomResolution, size.y * q.bloomResolution), 0.7, 0.5, 0.86);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x * q.bloomResolution, size.y * q.bloomResolution), 0.85, 0.55, 0.8);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     // a camera-like finish after tone mapping: soft vignette and fine film grain, so it reads less like a game
     this.grade = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.035 }, uVig: { value: 0.32 }, uTexel: { value: new THREE.Vector2(1 / size.x, 1 / size.y) }, uStreak: { value: dof ? 1 : 0 } },
+      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.025 }, uVig: { value: 0.16 }, uTexel: { value: new THREE.Vector2(1 / size.x, 1 / size.y) }, uStreak: { value: dof ? 1 : 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
       fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uGrain, uVig, uStreak; uniform vec2 uTexel; varying vec2 vUv;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -322,13 +323,21 @@ export class FestivalEngine {
           // gentle contrast curve, slightly lifted blacks like a camera, a touch less saturation
           vec3 col = c.rgb * v + g;
           float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-          col = mix(vec3(l), col, 0.9);
+          col = mix(vec3(l), col, 1.08); // keep the stage colours vivid
           col = col * (1.0 + 0.08 * (col - 0.5)) + 0.008;
           gl_FragColor = vec4(col, c.a);
         }`,
     });
     this.composer.addPass(this.grade);
+    // without multisampling, smooth the edges of people and trusses with FXAA
+    this.fxaa = null;
+    if (!q.msaa) {
+      this.fxaa = new ShaderPass(FXAAShader);
+      this.fxaa.uniforms.resolution.value.set(1 / size.x, 1 / size.y);
+      this.composer.addPass(this.fxaa);
+    }
   }
+  private fxaa: ShaderPass | null = null;
 
   private lens: LensPass | null = null;
 
@@ -346,6 +355,7 @@ export class FestivalEngine {
       this.composer.setSize(w, h);
       this.bloom?.resolution.set(w * pr * q.bloomResolution, h * pr * q.bloomResolution);
       this.grade?.uniforms.uTexel.value.set(1 / (w * pr), 1 / (h * pr));
+      this.fxaa?.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
     }
     // point sprites are sized in pixels: keep them consistent across screen sizes
     this.particles?.setScale((h * pr) / 900);
@@ -435,7 +445,7 @@ export class FestivalEngine {
     this.crowd.update(dt, f);
     this.speakers.update(f.bass, f.beatPulse);
     this.rig.update(dt, f, this.time);
-    if (this.bloom) this.bloom.strength = 0.6 + 0.3 * f.bass * f.energy + 0.45 * this.show.u.uFlash.value;
+    if (this.bloom) this.bloom.strength = 0.8 + 0.5 * f.bass * f.energy + 0.6 * this.show.u.uFlash.value;
     if (this.grade) this.grade.uniforms.uTime.value = this.time;
     if (this.lens) {
       // soft background on close shots of the DJ, sharp everywhere else

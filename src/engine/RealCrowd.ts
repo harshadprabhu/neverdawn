@@ -265,8 +265,9 @@ export class RealCrowd {
       const iAnim = new Float32Array(n * 4);
       list.forEach((p, i) => {
         iPos.set([p.x, p.z, facing(p.x, p.z), 0.88 + rnd() * 0.2], i * 4);
-        iAnim.set([rnd(), Math.floor(rnd() * 4) * 2, 1, 0.8 + rnd() * 0.4], i * 4);
+        iAnim.set([rnd(), Math.floor(rnd() * 8) + (rnd() - 0.5) * 0.12, 1, 0.8 + rnd() * 0.4], i * 4);
       });
+      if (v.bodyMap) { v.bodyMap.anisotropy = 4; v.bodyMap.needsUpdate = true; }
       const tier: Tier = { variant: v, meshes: [], mats: [] };
       const parts: [THREE.BufferGeometry | null, 'body' | 'hair'][] = [[v.body, 'body'], [v.hair, 'hair']];
       for (const [src, kind] of parts) {
@@ -301,12 +302,12 @@ export class RealCrowd {
 
   /** Render every character type into a sprite atlas, then draw far dancers as cards. */
   private buildImpostors(renderer: THREE.WebGLRenderer, far: CrowdSlot[], rnd: () => number, facing: (x: number, z: number) => number) {
-    const FR = 4; // frames per clip
-    const CLIPSET = [2, 3]; // bounce (groove) and cheer (drop)
-    const TW = 64, TH = 128;
+    const FR = 6; // frames per clip
+    const CLIPSET = [1, 3]; // own groove dance and cheer (drop)
+    const TW = 80, TH = 160;
     const tilesPerVariant = FR * CLIPSET.length * 2;
     const nv = this.tiers.length;
-    const cols = 32;
+    const cols = 48;
     const rows = Math.ceil((nv * tilesPerVariant) / cols);
     const atlas = new THREE.WebGLRenderTarget(cols * TW, rows * TH, { samples: 0 });
     atlas.texture.generateMipmaps = true;
@@ -395,7 +396,7 @@ export class RealCrowd {
     const farPick = assignDistinct(far, nv, rnd, 4);
     far.forEach((p, i) => {
       iPos.set([p.x, p.z, facing(p.x, p.z), 0.88 + rnd() * 0.2], i * 4);
-      iAnim.set([farPick[i], Math.floor(rnd() * 4) * 2, 1, rnd()], i * 4);
+      iAnim.set([farPick[i], Math.floor(rnd() * 8) + (rnd() - 0.5) * 0.12, 1, rnd()], i * 4);
     });
     geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 4));
     geo.setAttribute('iAnim', new THREE.InstancedBufferAttribute(iAnim, 4));
@@ -423,7 +424,7 @@ export class RealCrowd {
           vec3 fwd = vec3(sin(iPos.z), 0.0, cos(iPos.z));
           float view = dot(fwd, toCam) > 0.0 ? 1.0 : 0.0;
           float clip = step(0.5, uDropMix + (iAnim.w - 0.5) * 0.6);
-          float f = floor(fract((uBeatTime * iAnim.z + iAnim.y) / 2.0) * uFR);
+          float f = floor(fract((uBeatTime * iAnim.z + iAnim.y) / mix(8.0, 6.0, clip)) * uFR);
           float tile = iAnim.x * uTilesPerVariant + (clip * uFR + f) * 2.0 + view;
           vec2 cell = vec2(mod(tile, uGrid.x), uGrid.y - 1.0 - floor(tile / uGrid.x));
           vUv = (cell + uv) / uGrid;
@@ -439,7 +440,7 @@ export class RealCrowd {
         ${GLSL_POOLS}
         void main(){
           vec4 t = texture2D(uAtlas, vUv);
-          if (t.a < 0.45) discard;
+          if (t.a < 0.3) discard;
           t.rgb = crowdOutfit(t.rgb, vId);
           vec3 stage = mix(uColA, uColB, 0.5 + 0.5 * sin(vW.x * 0.05));
           vec3 col = t.rgb * (0.35 + stage * (0.25 + 0.6 * uBass * uEnergy + uFlash)) + t.rgb * poolLight(vW.xz) * 0.8;
