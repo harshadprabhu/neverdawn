@@ -313,6 +313,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const openSpotify = (a: SpotifyArtist) => {
     current = SPOTIFY_ARTISTS.indexOf(a);
     userPaused = false;
+    previewSkips = 0;
     root.querySelectorAll<HTMLButtonElement>('.lineup-card').forEach((c) => {
       const on = +c.dataset.artist! === current;
       c.classList.toggle('on', on);
@@ -347,7 +348,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     getCurrentSoundIndex(cb: (i: number) => void): void;
     getSounds(cb: (s: unknown[]) => void): void;
     getPosition(cb: (ms: number) => void): void;
-    getCurrentSound(cb: (s: { id?: number; bpm?: number | null; title?: string; user?: { username?: string }; artwork_url?: string | null; duration?: number } | null) => void): void;
+    getCurrentSound(cb: (s: { id?: number; bpm?: number | null; policy?: string; full_duration?: number; title?: string; user?: { username?: string }; artwork_url?: string | null; duration?: number } | null) => void): void;
     seekTo(ms: number): void;
   };
   const fmt = (ms: number) => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -360,6 +361,18 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       $<HTMLElement>('.dock-title').textContent = snd.title ?? '';
       $<HTMLElement>('.dock-artist').textContent = snd.user?.username ?? '';
       duration = snd.duration ?? 0;
+      // SoundCloud only lets some tracks play as 30-second previews in players like this one:
+      // skip those, and move on to the next DJ if every track they have is a preview
+      const preview = snd.policy === 'SNIP' || (!!snd.full_duration && !!snd.duration && snd.full_duration - snd.duration > 5000);
+      if (preview) {
+        previewSkips++;
+        if (previewSkips > 30) {
+          previewSkips = 0;
+          showToast(`${SPOTIFY_ARTISTS[current]?.name ?? 'This DJ'} only has previews on SoundCloud right now, so here's the next DJ.`, 4000);
+          nextDj(1);
+        } else w.getCurrentSoundIndex((i) => w.getSounds((all) => (i >= all.length - 1 ? nextDj(1) : (w.next(), w.play()))));
+        return;
+      }
       // the show's beat grid: the track's own tempo if SoundCloud lists one, else the DJ's usual tempo
       const a = SPOTIFY_ARTISTS[current];
       if (snd.id !== gridTrack) {
@@ -373,6 +386,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   seek.addEventListener('change', () => { dragging = false; widget?.seekTo((+seek.value / 1000) * duration); });
   let widget: SCWidget | null = null;
   let gridTrack: number | undefined;
+  let previewSkips = 0;
   let current = -1;
   let scApi: Promise<void> | null = null;
   const loadScApi = () =>

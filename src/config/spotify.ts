@@ -40,6 +40,8 @@ export interface SpotifyArtist {
   bpm: number;
   /** what plays from SoundCloud, as shown on the lineup card */
   set: string;
+  /** shown as a tribute on the lineup card */
+  tribute?: boolean;
   /** known drop times (seconds) for particular SoundCloud tracks, by track id */
   drops?: Record<string, number[]>;
 }
@@ -55,8 +57,9 @@ export const SPOTIFY_ARTISTS: SpotifyArtist[] = [
     look: { body: 'models/acts/armin.json', accessory: 'none', accent: '#7fd4ff', palette: ['#1a3cff', '#18d4c8', '#d8f4ff'], hype: 0.5, scratch: 0.1 }, videos: ['_MbTDC_2-Yo', 'mdn4vKFq3DE', 'pmf3I-ZBCVQ', '4h8-9X_JTJI', 'FkbkVbL6a6Y'], soundcloud: 'https://soundcloud.com/arminvanbuuren', bpm: 138, set: 'Latest tracks' },
   { name: 'Charlotte de Witte', genre: 'Techno', id: '1lJhME1ZpzsEa5M0wW6Mso',
     look: { body: 'models/acts/witte.json', accessory: 'none', accent: '#ff1a2e', palette: ['#ff1a2e', '#3a0008', '#ffffff'], hype: 0.25, scratch: 0.2 }, videos: ['LokGuI6R4Bg'], soundcloud: 'https://soundcloud.com/charlottedewittemusic/tomorrowland2025closing', bpm: 135, set: 'Tomorrowland 2025 closing set' },
-  { name: 'Alok', genre: 'Brazilian bass / house', id: '0NGAZxHanS9e0iNHpR8f2W',
-    look: { body: 'models/acts/alok.json', accessory: 'none', accent: '#1fe07a', palette: ['#0fbf5a', '#ffd21f', '#12d8d0'], hype: 0.8, scratch: 0.3 }, videos: ['s5hYsovkg9k', 'KfZyV1VOvZA', 'ZcMB0MbZ1L8', '07yl3_zj1Dw'], soundcloud: 'https://soundcloud.com/livealok', bpm: 124, set: 'Latest tracks' },
+  // tribute to Tim Bergling (1989-2018); the performer is an original character, not a likeness
+  { name: 'Avicii', genre: 'Progressive house', id: '1vCWHaC5f2uS3yhpwWbIA6', tribute: true,
+    look: { body: 'models/acts/avicii.json', accessory: 'none', accent: '#f5c26b', palette: ['#f5a623', '#3fd0c9', '#fff1d6'], hype: 0.7, scratch: 0.2 }, videos: [], soundcloud: 'https://soundcloud.com/aviciiofficial', bpm: 128, set: 'Tribute' },
   { name: 'Calvin Harris', genre: 'Dance pop / house', id: '7CajNmpbOovFoOoasH2HaY',
     look: { body: 'models/acts/harris.json', accessory: 'none', accent: '#ff7b54', palette: ['#ff6b4a', '#ffb36b', '#39b7ff'], hype: 0.6, scratch: 0.2 }, videos: ['GEqcQnf05cw', 'Tz8ullZfVvo', '8NCvtqKmKHI', '0ylnK2stNKs'], soundcloud: 'https://soundcloud.com/calvinharris', bpm: 126, set: 'Latest tracks' },
   { name: 'Peggy Gou', genre: 'House', id: '2mLA48B366zkELXYx7hcDN',

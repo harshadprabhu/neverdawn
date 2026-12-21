@@ -301,3 +301,4 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .dock-ctl .mc-tap { font: 800 10px var(--display); letter-spacing: 0.06em; border: 1px solid rgba(255,255,255,0.25); }
 .dock-ctl .mc-tap.hit { animation: tap-hit 0.25s ease-out; }
 @keyframes tap-hit { 0% { background: #fff; color: #120c18; } 100% { background: transparent; color: #fff; } }
+.lc-tribute { position: absolute; right: 10px; top: 10px; padding: 3px 8px; border-radius: 999px; background: rgba(10,8,14,0.55); border: 1px solid rgba(255,241,214,0.5); color: #fff1d6; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
