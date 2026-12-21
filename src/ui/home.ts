@@ -5,6 +5,9 @@ import { SPOTIFY_ARTISTS } from '../config/spotify';
 import { mountSeason } from './seasonal';
 import { onCounts, startCounters } from './counters';
 
+const CREATOR_URL = 'https://www.linkedin.com/in/harshadprabhu';
+const LI_LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="4" fill="#0a66c2"/><path fill="#fff" d="M7.1 9.6H4.7V19h2.4V9.6zM5.9 5.2a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zM19.3 13.6c0-2.5-1.3-4.2-3.6-4.2-1.2 0-2.1.6-2.5 1.3V9.6h-2.3V19h2.4v-4.9c0-1.3.4-2.4 1.8-2.4 1.3 0 1.7 1.1 1.7 2.5V19h2.5v-5.4z"/></svg>';
+
 export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void }) {
   root.innerHTML = `
   <div class="home nd">
@@ -24,6 +27,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
           </div>
           <p class="nd-fine">A festival in your browser · free · no sign&#8209;up · phones, laptops and TVs · sound on</p>
           <p class="nd-count" aria-live="polite" hidden><span class="nc-online" hidden><i aria-hidden="true"></i><b></b> here now</span><span class="nc-visits" hidden><b></b> visits so far</span></p>
+          <a class="nd-creator" href="${CREATOR_URL}" target="_blank" rel="noopener" aria-label="Created by Harshad Prabhu, on LinkedIn">Created by ${LI_LOGO}<span>Harshad Prabhu</span></a>
         </div>
       </div>
     </section>
@@ -53,7 +57,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     </section>
 
     <footer class="foot nd-foot">
-      <span>Neverdawn · free</span>
+      <span>Neverdawn · free · created by <a href="${CREATOR_URL}" target="_blank" rel="noopener">Harshad Prabhu</a></span>
       <span>Music from each DJ's own SoundCloud · original 3D performers · unbranded sound system</span>
       <span class="credits">Crowd people: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>) · Performers: ara3d and MakeHuman (CC0) · Engine: three.js</span>
     </footer>
