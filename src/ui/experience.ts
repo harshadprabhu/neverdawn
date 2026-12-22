@@ -47,8 +47,10 @@ const ICON = {
 };
 
 export interface MountOptions {
-  /** settles when the entrance animation is over: heavy model parsing waits for it */
+  /** settles when the entrance animation is over */
   entrance?: Promise<void>;
+  /** the crowd, the DJ and the booth are ready to show (or gave up): nothing heavy is left to do */
+  onShowReady?: () => void;
   /** the first frame of the show is on screen (or it failed to start) */
   onFirstFrame?: () => void;
   /** the music has started, or it is waiting for a tap (or could not load) */
@@ -56,23 +58,13 @@ export interface MountOptions {
 }
 
 export function mountExperience(root: HTMLElement, performer: PerformerConfig, onExit: () => void, opts: MountOptions = {}) {
-  // never let a lost signal hold the crowd back for good
-  // the crowd's models are unpacked once the doors are gone and the music is going: unpacking takes
-  // the main thread, and on phones SoundCloud's player shares it, so it would hold the music back
-  let musicGo!: () => void;
-  const musicGoing = new Promise<void>((r) => (musicGo = r));
   let musicTold = false;
   const musicReady = () => {
     if (musicTold) return;
     musicTold = true;
-    musicGo();
     opts.onMusic?.();
   };
   const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
-  if (opts.entrance) {
-    const after = opts.entrance.then(() => Promise.race([musicGoing, sleep(3500)]));
-    holdParsing(Promise.race([after, sleep(15000)]));
-  }
   const audio = getAudioEngine();
   const prefs = loadPrefs();
   root.innerHTML = `
@@ -224,6 +216,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   engine.onError = (msg) => showToast(msg, 0);
   engine.start();
   void engine.firstFrame.then(() => opts.onFirstFrame?.());
+  // The crowd, the DJ and the booth get ready behind the doors (the entrance waits for them):
+  // building their shaders takes a phone seconds, and built in view, each one froze the show.
+  // Their models are unpacked as they arrive, once the stage's first frame is up.
+  holdParsing(Promise.race([engine.firstFrame, sleep(10000)]));
   const disposeHud = wantsPerfHud() ? mountPerfHud(document.body, engine, () => isPlaying) : null;
   const hintTimer = window.setTimeout(() => hint.remove(), 9000);
 
@@ -584,7 +580,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const loader = $<HTMLDivElement>('.loader');
   const bar = $<HTMLElement>('.loader .bar i');
   loader.hidden = false;
-  engine
+  const characters = engine
     .loadCharacters((done, total) => {
       bar.style.width = `${Math.round((done / total) * 100)}%`;
     })
@@ -593,6 +589,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       loader.hidden = true;
       showToast(`The realistic crowd could not load, so the simple one is shown. (${(e as Error)?.message ?? e})`, 7000);
     });
+  void Promise.all([characters, engine.studioReady]).then(() => opts.onShowReady?.());
 
 
   // ---- spectrum strip ---------------------------------------------------------------

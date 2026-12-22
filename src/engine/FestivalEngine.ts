@@ -182,10 +182,25 @@ export class FestivalEngine {
     // Blender-built booth and PA: swap in when they arrive (the simple versions show meanwhile)
     const gen = ++this.studioGen;
     const booth = this.booth, speakers = this.speakers;
-    loadGLTF('models/studio/booth.json').then((g) => { if (gen === this.studioGen) booth.setStudio(g.scene); }).catch(() => undefined);
-    Promise.all([loadGLTF('models/studio/line-array-hang.json'), loadGLTF('models/studio/subwoofer-2x18.json')])
-      .then(([h, sub]) => { if (gen === this.studioGen) speakers.setStudio(h.scene, sub.scene); })
+    // (their shaders are built in the background first: built on the spot, each one froze the show
+    // for a moment on phones, a few seconds after the doors opened)
+    const boothIn = loadGLTF('models/studio/booth.json')
+      .then(async (g) => {
+        await this.prepare(g.scene);
+        if (gen === this.studioGen) booth.setStudio(g.scene);
+      })
       .catch(() => undefined);
+    const paIn = Promise.all([loadGLTF('models/studio/line-array-hang.json'), loadGLTF('models/studio/subwoofer-2x18.json')])
+      .then(async ([h, sub]) => {
+        // the PA is drawn instanced, which needs shaders of its own: build them on a stand-in copy
+        const standIn = new Speakers();
+        standIn.setStudio(h.scene, sub.scene);
+        await this.prepare(standIn.group);
+        standIn.dispose();
+        if (gen === this.studioGen) speakers.setStudio(h.scene, sub.scene);
+      })
+      .catch(() => undefined);
+    void Promise.all([boothIn, paIn]).then(() => this.studioDone());
     this.scene.add(this.stage.group, this.mega.group, this.fx.group, this.booth.group, this.lighting.group, this.particles.group, this.speakers.group, this.pyro.group);
     if (this.act) {
       this.stage.setText(this.act.name.toUpperCase());
@@ -279,6 +294,20 @@ export class FestivalEngine {
    * Get models ready to appear without a stall: their pictures go to the graphics card a few per
    * frame (else all at once on their first frame), then their shaders compile in the background.
    */
+  /**
+   * Compile shaders in the background for how they will really be drawn. With bloom on, the scene
+   * is drawn into an off-screen image first, and three.js builds a different shader for that than
+   * for drawing straight to the screen: compiled for the screen, every shader was built a second
+   * time, synchronously, on its first real frame (a stall of a second or more on phones).
+   */
+  private compileFor(obj: THREE.Object3D, targetScene: THREE.Scene | null = null) {
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.composer ? this.composer.readBuffer : null);
+    const done = this.renderer.compileAsync(obj, this.camera, targetScene);
+    this.renderer.setRenderTarget(prev);
+    return done.catch(() => undefined);
+  }
+
   private async prepare(...groups: THREE.Object3D[]) {
     const textures = new Set<THREE.Texture>();
     const add = (v: unknown) => {
@@ -305,7 +334,7 @@ export class FestivalEngine {
     const holder = new THREE.Group();
     const parents = groups.map((g) => g.parent);
     holder.add(...groups);
-    await this.renderer.compileAsync(holder, this.camera, this.scene).catch(() => undefined);
+    await this.compileFor(holder, this.scene);
     groups.forEach((g, i) => (parents[i] ? parents[i]!.add(g) : holder.remove(g)));
   }
 
@@ -340,6 +369,9 @@ export class FestivalEngine {
    * and froze the show for seconds right after the doors opened).
    */
   private judgeFrom = Infinity;
+  private studioDone!: () => void;
+  /** the Blender-built booth and PA are on stage (or failed to load) */
+  readonly studioReady = new Promise<void>((r) => (this.studioDone = r));
   /** what the realistic characters' loading is doing now (shown by the ?perf overlay) */
   loadPhase = 'starting';
 
@@ -566,7 +598,7 @@ export class FestivalEngine {
     if (!this.compiled) {
       // compile every shader before the first frame, in the background where the GPU driver can
       // (KHR_parallel_shader_compile), instead of freezing the page for seconds on frame one
-      this.compiled = this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined);
+      this.compiled = this.compileFor(this.scene);
       void this.compiled.then(() => { if (this.wanted) { this.wanted = false; this.start(); } });
       return;
     }
