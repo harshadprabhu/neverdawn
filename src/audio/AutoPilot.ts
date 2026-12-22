@@ -21,6 +21,13 @@ const TOTAL = PLAN.reduce((n, p) => n + p[1], 0);
 /** when the next sung line starts, seconds */
 const coming = (v: number[], t: number) => { for (let i = 0; i < v.length; i += 3) if (v[i] > t) return v[i] / 10; return undefined; };
 
+/**
+ * Lyrics are timed to be read, a little ahead of the voice. Measured against the records themselves (where they
+ * get louder after 2,777 written line starts, 136 songs) the singing comes in 0.17 s later; the rest is the
+ * phone's own sound delay.
+ */
+export const VOICE_LATE = 0.2;
+
 export class AutoPilot {
   readonly features: AudioFeatures = {
     bass: 0, lowMid: 0, mid: 0, high: 0, level: 0.5, beat: false, beatPulse: 0, beatPhase: 0, beatCount: 0,
@@ -46,6 +53,8 @@ export class AutoPilot {
   private fold = 1;
   private mouths: string[] = [];
   private belts: number[] = [];
+  /** the song's usual time for a syllable, seconds */
+  private pace = 0.3;
   /** set briefly by a crowd shout-out: a full drop-style burst */
   boost = 0;
 
@@ -85,6 +94,8 @@ export class AutoPilot {
     }
     this.mouths = s.m?.split(' ') ?? [];
     this.belts = s.v ? loudLines(s.v, this.levels, s.d, this.mouths) : [];
+    const each = this.mouths.map((m, i) => s.v![i * 3 + 1] / 10 / (m.length + 1)).sort((a, b) => a - b);
+    this.pace = each[Math.floor(each.length / 2)] ?? 0.3;
     const n = Math.floor(this.beats());
     this.lastBeat = this.features.beatCount = n;
   }
@@ -98,12 +109,13 @@ export class AutoPilot {
     return a ? +(a[Math.round((beat / this.fold) * 2)] ?? 0) / 9 : 0.5;
   };
 
-  /** which syllable of a sung line it is: a line's last one is held, the others share the time evenly */
-  private syllable(line: number, u: number): [number, number] {
+  /** which syllable of a sung line it is, how far through, and how long it's held: they go at the song's pace, and the last one takes the time that's left */
+  private syllable(line: number, at: number, len: number): [number, number, number] {
     const m = this.mouths[line];
-    if (!m) return [-1, 0];
-    const x = u * (m.length + (m.length > 1 ? 1 : 0)), k = Math.min(m.length - 1, Math.floor(x));
-    return [+m[k], k === m.length - 1 && m.length > 1 ? (x - k) / 2 : x - k];
+    if (!m) return [-1, 0, 0];
+    const step = m.length > 1 ? Math.min(len / (m.length + 1), this.pace * 1.15) : len, k = Math.min(m.length - 1, Math.floor(at / step));
+    const hold = k === m.length - 1 ? len - k * step : step;
+    return [+m[k], Math.min(1, (at - k * step) / hold), hold];
   }
 
   /** the song's loudness now, against its own quietest and loudest */
@@ -129,9 +141,9 @@ export class AutoPilot {
 
   /** who's singing or leading at this moment */
   private songNow(): SongNow {
-    const s = this.score!, t = this.t * 10, v = s.v;
+    const s = this.score!, t = Math.max(0, this.t - VOICE_LATE) * 10, v = s.v;
     const loud = this.loudness();
-    let voice = -1, turn = 0, next = Infinity, since = Infinity, shape = -1, through = 0, end = 0, belt = 0;
+    let voice = -1, turn = 0, next = Infinity, since = Infinity, shape = -1, through = 0, hold = 0, end = 0, belt = 0;
     if (v) {
       let prev = -1, ahead = -1;
       for (let i = 0; i < v.length; i += 3) {
@@ -143,7 +155,7 @@ export class AutoPilot {
         end = (v[prev] + v[prev + 1]) / 10;
         if (since < 0) {
           voice = v[prev + 2];
-          [shape, through] = this.syllable(prev / 3, (t - v[prev]) / v[prev + 1]);
+          [shape, through, hold] = this.syllable(prev / 3, (t - v[prev]) / 10, v[prev + 1] / 10);
         }
       }
       if (ahead >= 0) next = (v[ahead] - t) / 10;
@@ -152,6 +164,7 @@ export class AutoPilot {
       belt = voice >= 0 ? Math.max(was, next < 0.5 ? soon : 0) : next < 0.7 ? soon : next + since < 3 ? Math.min(was, soon) : since < 0.4 ? was : 0;
       turn = voice >= 0 ? voice : ahead >= 0 && (next < 2.5 || prev < 0) ? v[ahead + 2] : prev >= 0 ? v[prev + 2] : 0;
     }
+    const up = voice >= 0 ? belt * (0.15 + 0.85 * Math.max(0, Math.min(1, (hold - 0.45) / 0.35))) * Math.max(0, Math.min(1, (loud - 0.3) / 0.3)) : 0;
     let lead: SongNow['lead'] = turn === RAP ? 'rap' : 'voice';
     if (s.s) lead = s.s;
     else if (v?.length && voice < 0 && next > 2.5) {
@@ -164,7 +177,7 @@ export class AutoPilot {
       lead = loud < 0.3 ? 'none' : k % 2 ? 'drums' : 'guitar';
     }
     const part = this.parts.find((x) => this.t < x.to);
-    return { timed: !!v?.length, voice, turn, next, since, lead, loud, belt, shape, through, toPart: part ? this.beats(part.to) - this.beats() : Infinity, hit: this.hit };
+    return { timed: !!v?.length, voice, turn, next, since, lead, loud, belt, up, shape, through, hold, toPart: part ? this.beats(part.to) - this.beats() : Infinity, hit: this.hit };
   }
 
   /** A crowd shout-out: a few seconds of full drop energy with a burst at the start. */

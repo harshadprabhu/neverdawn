@@ -1,12 +1,17 @@
 {
  "base": "Adults/Male_Adult_10",
- "top": "#17181c",
+ "top": "#111114",
  "bottom": "#23272e",
  "shoes": "#d8d8d8",
  "sleeves": "long",
- "hair": "#0e0c0c",
  "girth": 0.96,
- "beard": "#15110f",
- "beardFull": 0.35,
+ "beard": "#0f0b0a",
+ "beardFull": 0.95,
+ "beardStyle": "chin",
+ "spikes": [
+  "#0d0b0b",
+  "#8a1713"
+ ],
+ "earrings": "#c9ccd2",
  "closeup": true
 }

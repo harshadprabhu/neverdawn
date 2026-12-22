@@ -97,17 +97,39 @@ export function sungLines(lrc: string): Line[] {
   const said = new Map<string, number>();
   for (const r of rows) if (r.text) said.set(bare(r.text), (said.get(bare(r.text)) ?? 0) + 1);
   const out: Line[] = [];
+  // the song's own pace, seconds a syllable, from the lines that run on into the next one: a slow song holds its notes
+  const shapes = rows.map((r) => (r.text ? mouthShapes(r.text) || '0' : ''));
+  const paces = rows.flatMap((r, i) => (r.text && rows[i + 1]?.text && rows[i + 1].t - r.t < 9 && shapes[i].length > 2 ? [(rows[i + 1].t - r.t) / shapes[i].length] : [])).sort((a, b) => a - b);
+  const pace = paces.length > 5 ? Math.min(0.8, paces[Math.floor(paces.length * 0.45)]) : 0;
   rows.forEach((r, i) => {
     if (!r.text) return;
     const next = i + 1 < rows.length ? rows[i + 1].t : r.t + 6;
     const room = next - r.t;
     if (room < 0.15) return;
     const chars = r.text.replace(/[^\p{L}\p{N}]/gu, '').length;
-    // how long the line is sung: by its length at a singing pace, up to the next line
-    const len = Math.min(room - 0.08, Math.max(0.7, 0.5 + chars * 0.1));
+    // how long the line is sung: by its length at the song's pace, its last note held, up to the next line
+    const len = Math.min(room - 0.12, Math.max(0.7, 0.5 + chars * 0.1, shapes[i].length * pace + 0.5));
     const who = /^\(.*\)$/.test(r.text) ? BACKING : chars / room > 11.5 && chars > 16 ? RAP : LEAD;
-    out.push([r.t, r.t + len, who, (said.get(bare(r.text)) ?? 0) > 1, mouthShapes(r.text) || '0']);
+    out.push([r.t, r.t + len, who, (said.get(bare(r.text)) ?? 0) > 1, shapes[i]]);
   });
+  return out;
+}
+
+/** A verse has one voice: a slower line among rapped ones is rapped too, a lone fast line among sung ones is sung. A song with only a few fast lines has no rap at all. */
+export function steadyVoices(v: number[], c: number[]): number[] {
+  const out = v.slice(), part = (t: number) => { for (let k = 0; k < c.length; k += 2) if (t < c[k]) return k * 2; else if (t <= c[k + 1]) return k * 2 + 1; return c.length * 2; };
+  const own = Array.from({ length: v.length / 3 }, (_, i) => i).filter((i) => v[i * 3 + 2] !== BACKING);
+  if (own.filter((i) => v[i * 3 + 2] === RAP).length < own.length * 0.22) { for (const i of own) out[i * 3 + 2] = LEAD; return out; }
+  for (let round = 0; round < 3; round++) {
+    const was = out.slice();
+    own.forEach((i, k) => {
+      const t = v[i * 3], near = own.slice(Math.max(0, k - 3), k + 4).filter((j) => j !== i && part(v[j * 3]) === part(t) && Math.abs(v[j * 3] - t) < 120);
+      if (near.length < 3) return;
+      const raps = near.filter((j) => was[j * 3 + 2] === RAP).length / near.length;
+      if (raps >= 0.5) out[i * 3 + 2] = RAP;
+      else if (raps < 0.3) out[i * 3 + 2] = LEAD;
+    });
+  }
   return out;
 }
 
@@ -137,7 +159,7 @@ export function pickLines(hits: LyricsHit[], title: string, artist: string, seco
     if (j - i >= 2 && best[j][1] - best[i][0] > 8) c.push(Math.round(best[i][0] * 10), Math.round(best[j][1] * 10));
     i = j;
   }
-  return { v: best.flatMap(([s, e, w]) => [Math.round(s * 10), Math.round((e - s) * 10), w]), c, m: best.map((l) => l[4]).join(' ') };
+  return { v: steadyVoices(best.flatMap(([s, e, w]) => [Math.round(s * 10), Math.round((e - s) * 10), w]), c), c, m: best.map((l) => l[4]).join(' ') };
 }
 
 export const packLevels = (levels: number[]) => levels.map((x) => String(Math.max(0, Math.min(99, Math.round(x)))).padStart(2, '0')).join('');

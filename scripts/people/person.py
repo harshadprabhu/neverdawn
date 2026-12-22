@@ -4,8 +4,10 @@
 
 The recipe names the Rocketbox person and the colours of their clothes:
     { "base": "Adults/Male_Adult_11", "top": "#1b1b20", "bottom": "#23262e", "shoes": "#111", "hair": "#2a1c15",
-      "height": 1.0, "girth": 1.0, "beard": "#1a1512", "beardFull": 0.6 }
-`girth` under 1 makes a leaner body (not the head, hands or feet); `beard` paints a short one, `beardFull` how dense.
+      "height": 1.0, "girth": 1.0, "beard": "#1a1512", "beardFull": 0.6,
+      "beardStyle": "chin", "spikes": ["#0c0a0a", "#7d1512"], "earrings": "#c9ccd2" }
+`girth` under 1 makes a leaner body (not the head, hands or feet); `beard` paints a short one, `beardFull` how dense, "chin" only a chin beard;
+`spikes` swaps the hair for a short spiky cut, some of the front tips in the second colour.
 Clothes keep their folds and shading: only the colour changes. Skin is left alone. Bones get
 Mixamo-style names, so the band code drives every character the same way. No clips are written:
 all performers share one motion file (moves.py).
@@ -208,6 +210,10 @@ def beard(img, mesh, slot, arm):
     def amount(p):
         # how much beard grows at a point of the face (z up, the face looks towards -y)
         x, z, back = abs(p.x), p.z, p.y - lip.y
+        if R.get('beardStyle') == 'chin':
+            drop = low.z - z
+            half = wide * (0.92 + 0.3 * step(drop, 0.010, 0.026))
+            return step(drop, 0.006 + 0.007 * step(x, 0, 0.012), 0.011 + 0.007 * step(x, 0, 0.012)) * step(half - x, -0.003, 0.004) * step(0.045 - back, 0, 0.012)
         jaw = step(back, 0.012, 0.05)                      # towards the ear the edge climbs to the sideburn
         edge = low.z - 0.004 + jaw * up * 0.42
         cheek = step(edge - z, -0.008, 0.016)
@@ -281,6 +287,124 @@ def lean(mesh, arm):
         v.co = inv @ (p + move)
 
 
+def spiky(mesh, arm, head_slot, head_img):
+    """Short hair worked up into spikes: tapered clumps growing out of the painted scalp, and small hoops in the ears."""
+    me, uv = mesh.data, mesh.data.uv_layers.active.data
+    M = mesh.matrix_world
+    px = np.asarray(head_img).astype(float).mean(axis=2)
+    h, w = px.shape
+    rng = np.random.default_rng(11)
+    eye, top = arm.matrix_world @ arm.data.bones['Face_LEye'].head_local, 0
+    roots, area = [], []
+    names = [g.name for g in mesh.vertex_groups]
+    ears = []
+    for p in me.polygons:
+        if p.material_index != head_slot:
+            continue
+        P = [M @ me.vertices[i].co for i in p.vertices]
+        U = [uv[l].uv for l in p.loop_indices]
+        ears += [q for q in P if eye.z - 0.075 < q.z < eye.z + 0.03 and q.y > eye.y + 0.04]
+        c = sum(P, P[0] * 0) / len(P)
+        q = sum((u.copy() for u in U), U[0] * 0) / len(U)
+        dark = px[min(h - 1, int((1 - q.y) * h)), min(w - 1, int(q.x * w))] < 62
+        if dark and c.z > eye.z + 0.022 + 0.012 * np.clip((c.y - eye.y - 0.08) / 0.05, -1, 1) and q.y > 0.5 and not (c.y < eye.y + 0.02 and c.z < eye.z + 0.05):
+            roots.append((P, p.normal.copy()))
+            area.append(p.area)
+            top = max(top, c.z)
+    area = np.array(area) / sum(area)
+    centre = eye * 0
+    centre.y, centre.z = eye.y + 0.085, eye.z + 0.01
+    V, F, UV, kind = [], [], [], []
+    placed = []
+    for k in rng.choice(len(roots), 9000, p=area):
+        P, n = roots[k]
+        r = rng.dirichlet(np.ones(len(P)))
+        root = sum((q * float(t) for q, t in zip(P, r)), P[0] * 0)
+        if any((root - o).length < 0.0098 for o in placed):
+            continue
+        placed.append(root)
+        high = np.clip((root.z - eye.z - 0.015) / (top - eye.z - 0.015), 0, 1)          # 0 by the ears, 1 on the crown
+        front = np.clip((centre.y - root.y) / 0.09, 0, 1)
+        d = (root - centre).normalized() * 0.75 + n * 0.45
+        d.z += 0.75 - 0.2 * high
+        d += type(d)(rng.normal(0, 0.2, 3))
+        d.normalize()
+        long = (0.021 + 0.027 * high ** 0.6) * rng.uniform(0.75, 1.3)
+        wide = 0.0075 * rng.uniform(0.8, 1.2) * (0.6 + 0.4 * high)
+        side = d.cross(type(d)((0.3, 0.2, 1))).normalized()
+        other = d.cross(side)
+        bend = type(d)(rng.normal(0, 0.12, 3)) * long
+        dyed = high > 0.55 and front > 0.15 and rng.random() < 0.3
+        turn, base = rng.uniform(0, 6.28), len(V)
+        for ring, (t, s) in enumerate(((-0.12, 1.0), (0.4, 0.74), (0.75, 0.36))):
+            for j in range(4):
+                a = turn + j * np.pi / 2
+                V.append(root + d * (long * t) + bend * (t * t) + (side * np.cos(a) + other * np.sin(a) * 0.6) * (wide * s))
+        V.append(root + d * long + bend)
+        lane = (0.5 if dyed else 0.0) + 0.02 + 0.3 * rng.random()
+        T = [(lane + 0.04 * j, max(t, 0.02)) for t in (0.0, 0.4, 0.75) for j in range(5)]
+        for ring in range(2):
+            for j in range(4):
+                a, b = base + ring * 4 + j, base + ring * 4 + (j + 1) % 4
+                F.append((a, b, b + 4, a + 4)); UV.append([T[ring * 5 + j], T[ring * 5 + j + 1], T[ring * 5 + j + 6], T[ring * 5 + j + 5]]); kind.append(0)
+        for j in range(4):
+            F.append((base + 8 + j, base + 8 + (j + 1) % 4, base + 12)); UV.append([T[10 + j], T[11 + j], (lane + 0.08, 0.98)]); kind.append(0)
+    print(len(placed), 'spikes')
+    if 'earrings' in R:
+        far = max(abs(q.x) for q in ears)
+        for sgn in (1, -1):
+            # the lobe: the lowest of what stands out from the head
+            lobe = min((q for q in ears if q.x * sgn > far * 0.8), key=lambda q: q.z)
+            c, base, A, B = lobe.copy(), len(V), 14, 5
+            c.z -= 0.002
+            for i in range(A):
+                for j in range(B):
+                    a, b = i / A * 6.2832, j / B * 6.2832
+                    rr = 0.0056 + 0.0011 * np.cos(b)
+                    V.append(c + type(c)((0.0011 * np.sin(b) + sgn * 0.0005, rr * np.cos(a), rr * np.sin(a))))
+            for i in range(A):
+                for j in range(B):
+                    F.append(tuple(base + (x % A) * B + y % B for x, y in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)))); UV.append([(0, 0)] * 4); kind.append(1)
+    m = bpy.data.meshes.new('spikes')
+    m.from_pydata([tuple(v) for v in V], [], F)
+    lay = m.uv_layers.new(name='UVMap')
+    for p, u, k in zip(m.polygons, UV, kind):
+        p.use_smooth, p.material_index = True, k
+        for l, c in zip(p.loop_indices, u):
+            lay.data[l].uv = c
+    m.validate()
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(m); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(m); bm.free()
+    # strands along each clump: black, and black running into the dyed colour towards the tip
+    W, H = 256, 128
+    a = np.zeros((H, W, 3))
+    strand = np.repeat(rng.uniform(0.55, 1.7, W)[None], H, 0)
+    t = np.linspace(1, 0, H)[:, None]
+    dye = np.clip((t - 0.25) / 0.35, 0, 1) * (np.arange(W)[None] >= W / 2)
+    a = (hexrgb(R['spikes'][0]) * (1 - dye[..., None]) + hexrgb(R['spikes'][1]) * dye[..., None]) * (strand * (0.55 + 0.6 * t))[..., None]
+    path = os.path.join(tempfile.mkdtemp(), 'hair.png')
+    Image.fromarray(a.clip(0, 255).astype('uint8'), 'RGB').save(path)
+    for label, rough, metal in (('Spikes', 0.5, 0), ('Metal', 0.28, 1)):
+        mat = bpy.data.materials.new(label)
+        mat.use_nodes = True
+        b = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        b.inputs['Roughness'].default_value, b.inputs['Metallic'].default_value = rough, metal
+        if metal:
+            b.inputs['Base Color'].default_value = (*((hexrgb(R.get('earrings', '#ccc')) / 255) ** 2.2), 1)
+        else:
+            t = mat.node_tree.nodes.new('ShaderNodeTexImage')
+            t.image = bpy.data.images.load(path)
+            t.image.name = 'spikes_color'
+            mat.node_tree.links.new(t.outputs['Color'], b.inputs['Base Color'])
+        m.materials.append(mat)
+    o = bpy.data.objects.new('spikes', m)
+    bpy.context.collection.objects.link(o)
+    g = o.vertex_groups.new(name='Head')
+    g.add(range(len(V)), 1.0, 'REPLACE')
+    o.parent = arm
+    o.modifiers.new('Armature', 'ARMATURE').object = arm
+
+
 def main():
     arm, meshes = load()
     if 'girth' in R:
@@ -327,6 +451,16 @@ def main():
                     img = crop_hair(img, mesh, i, arm)
                 if 'beard' in R:
                     img = beard(img, mesh, i, arm)
+                if 'spikes' in R:
+                    spiky(mesh, arm, i, img)
+                    # the painted hair underneath: as dark as the spikes, so no scalp shines through
+                    a = np.asarray(img).astype(float)
+                    hh = a.shape[0]
+                    k = np.clip((75 - a.mean(axis=2)) / 30, 0, 1)
+                    k[int(hh * 0.46):] = 0
+                    k[int(hh * 0.2):, int(hh * 0.3):int(hh * 0.7)] = 0  # (not the brows and nostrils)
+                    k = np.asarray(Image.fromarray((k * 255).astype('uint8')).filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(6))).astype(float)[..., None] / 255
+                    img = Image.fromarray((a * (1 - 0.6 * k)).astype('uint8'), 'RGB')
             mat.use_nodes = True
             nt = mat.node_tree
             nt.nodes.clear()
@@ -355,6 +489,16 @@ def main():
                 nt.links.new(n.outputs['Color'], nm.inputs['Color'])
                 nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
             mat.name = {'body': 'Clothes', 'head': 'Face', 'opacity': 'Hair'}[kind]
+    if 'spikes' in R:
+        # the old hairstyle's strands go
+        import bmesh
+        for mesh in meshes:
+            gone = {i for i, s in enumerate(mesh.material_slots) if s.material.name.startswith('Hair')}
+            bm = bmesh.new()
+            bm.from_mesh(mesh.data)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in gone], context='FACES')
+            bm.to_mesh(mesh.data)
+            bm.free()
     k = R.get('height', 1.0)
     arm.scale = (k, k, k)
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_animations=False, export_yup=True, export_skins=True, export_tangents=False, export_image_format='AUTO', export_def_bones=False)

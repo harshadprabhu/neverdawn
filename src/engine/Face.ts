@@ -55,7 +55,9 @@ export class Face {
     if (singing && song && song.shape >= 0) {
       const p = song.through, lips = song.shape % 3, before = Math.floor(song.shape / 3);
       // the consonant first, then the vowel opens fast and closes a little towards the next one
-      const vowel = THREE.MathUtils.smoothstep(p, before ? 0.12 : 0, before ? 0.38 : 0.25) * (1 - (0.55 - 0.4 * belt) * THREE.MathUtils.smoothstep(p, 0.55, 1));
+      // (a long note stays open right to its end, trembling a little, instead of closing halfway)
+      const long = THREE.MathUtils.smoothstep(song.hold, 0.35, 0.6), shake = long * 0.09 * Math.sin(time * 34);
+      const vowel = THREE.MathUtils.smoothstep(p, before ? 0.12 : 0, before ? 0.38 : 0.25) * (1 - (0.55 - 0.4 * belt) * THREE.MathUtils.smoothstep(p, 0.55 + 0.33 * long, 1)) * (1 + shake);
       const power = 0.8 + 0.35 * song.loud + 0.45 * belt;
       to.open = vowel * power * (lips === OPEN ? 1 : lips === SPREAD ? 0.5 : 0.62);
       if (lips === SPREAD) to.wide = vowel;

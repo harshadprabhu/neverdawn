@@ -218,8 +218,11 @@ class Member {
   readonly bone: Record<'hips' | 'spine' | 'spine2' | 'neck' | 'head', THREE.Bone>;
   private readonly lips: THREE.Object3D | null;
   private readonly mouthParts: Face;
-  /** singing out loud: eased, 0..1 */
+  /** singing out loud, and the head going up for a long note: eased, 0..1 */
   belt = 0;
+  headUp = 0;
+  /** the free hand while rapping: eased in and out */
+  rap = 0;
   readonly arms: { L: Arm; R: Arm };
   readonly home: THREE.Vector3;
   readonly pos: THREE.Vector3;
@@ -540,9 +543,9 @@ class Member {
   lookUp(a: number) {
     if (a < 0.01) return;
     const axis = this.local(1, 0, 0, new THREE.Vector3());
-    turnBone(this.waist, axis, -0.2 * a);
+    turnBone(this.waist, axis, -0.12 * a);
     this.waist.updateWorldMatrix(true, true);
-    turnBone(this.bone.neck, axis, -0.55 * a);
+    turnBone(this.bone.neck, axis, -0.34 * a);
     this.group.updateMatrixWorld(true);
   }
 
@@ -1030,6 +1033,8 @@ export class Band {
     const out = playing && f.song?.timed && this.sings(m, f.song.turn) ? f.song.belt : 0;
     m.belt += (out - m.belt) * damp(out > m.belt ? 5 : 3, dt);
     if (out > 0.35 && m.walking && (m.mode === 'footup' || m.mode === 'call' || m.mode === 'kneel')) m.mode = 'roam';
+    const high = out ? f.song!.up : 0;
+    m.headUp += (high - m.headUp) * damp(high > m.headUp ? 7 : 4, dt);
     const planted = out > 0.35 && (m.mode === 'roam' || m.mode === 'aside' || m.mode === 'kneel');
     if (planted) {
       m.goal.copy(m.pos);
@@ -1173,7 +1178,7 @@ export class Band {
     m.group.updateMatrixWorld(true);
     if (playing && clip !== 'walk' && clip !== 'run' && clip !== 'sit') m.nod((this.spec.headbang ?? 0.3) * 0.25 * pulse * (st === 'drop' ? 1 : 0.4) * (1 - 0.8 * m.belt));
     // (at a fixed mic they can only lift the chin: the lips stay on it)
-    m.lookUp(m.belt * (m.mode === 'stand' || m.mode === 'piano' || m.mode === 'keys' ? 0.35 : 1));
+    m.lookUp(m.headUp * (m.mode === 'stand' || m.mode === 'piano' || m.mode === 'keys' ? 0.35 : 1));
 
     const foot = m.mode === 'footup' && arrived && playing && !!this.wedge;
     m.footUp(foot ? _v3.copy(this.wedge!).add(_v2.set(0, m.ankle, -0.02)) : null, 0.05 * pulse, dt);
@@ -1190,6 +1195,33 @@ export class Band {
       rightIK = this.keyPoint(rig, 0.62 + 0.2 * hash(Math.floor(beatT)), press);
       rightPole = [0.8, -0.7, -0.6];
       onKeys = true;
+    }
+    // rapping: the free hand talks along, down on the beat
+    const rapping = playing && !!song && m.spec.role === 'mc' && !onKeys && !m.guitar && !foot && (m.mode === 'roam' || m.mode === 'aside') && this.sings(m, song.turn) && song.turn === RAP && (song.voice >= 0 || song.next + song.since < 2);
+    m.rap += ((rapping ? 1 : 0) - m.rap) * damp(7, dt);
+    let palm: [THREE.Vector3, THREE.Vector3] | null = null;
+    if (m.rap > 0.05) {
+      const move = Math.floor(hash(Math.floor(f.beatCount / 8) * 2.7 + m.home.x) * 4), ph = f.beatPhase, half = (ph * 2) % 1;
+      // the hand rises after a beat and drops fast onto the next one
+      const lift = (p: number) => Math.pow(Math.sin(Math.PI * Math.pow(p, 1.5)), 0.9), side = Math.sin((beatT * Math.PI) / 2);
+      const hand = shoulder(m.arms.L);
+      const hard = 0.7 + 0.5 * song!.hit(Math.ceil(beatT));
+      if (move === 0) { // chopping: edge of the hand down, out in front
+        hand.addScaledVector(fwd, 0.4).addScaledVector(up, -0.16 + 0.24 * lift(ph) * hard).addScaledVector(left, -0.04);
+        palm = [m.local(-0.1, 0.25 + 0.5 * lift(ph), 1), m.local(-1, 0, 0)];
+      } else if (move === 1) { // palm down, bouncing on the beat and lightly between, out to the side
+        hand.addScaledVector(fwd, 0.3).addScaledVector(up, -0.08 + 0.13 * lift(half) * (ph < 0.5 ? 0.6 : 1) * hard).addScaledVector(left, 0.2 + 0.1 * side);
+        palm = [m.local(0.35, 0.05, 1), m.local(0, -1, 0.1)];
+      } else if (move === 2) { // out to the crowd, over their heads, pushed forward on the beat
+        hand.addScaledVector(fwd, 0.36 + 0.13 * (1 - lift(ph))).addScaledVector(up, 0.13 + 0.07 * lift(ph)).addScaledVector(left, 0.08 + 0.12 * side);
+        palm = [m.local(0.1, 0.25, 1), m.local(-0.3, -0.9, 0.2)];
+      } else { // open hand turned up, sweeping across the bar as if laying the line out
+        hand.addScaledVector(fwd, 0.36).addScaledVector(up, -0.2 + 0.08 * lift(ph)).addScaledVector(left, 0.1 - 0.24 * Math.cos((beatT * Math.PI) / 2));
+        palm = [m.local(0.2, 0.2, 1), m.local(-0.35, 0.95, 0)];
+      }
+      leftIK = hand;
+      // and the shoulders go with it
+      m.nod((0.05 + 0.09 * (1 - lift(ph))) * m.rap);
     }
     const hasMic = !!m.handMic && !mallets && !onKeys && m.mode !== 'piano';
     // the mouth moves whenever they're singing: into the hand mic, a stand or the piano's mic
@@ -1228,7 +1260,8 @@ export class Band {
           m.reach(m.arms.R, rightIK ?? m.arms.R.smooth, rightPole, rightIK ? 1 : 0, dt, clapping ? 60 : 14);
           if (onKeys) m.lay(m.arms.R);
         }
-        m.reach(m.arms.L, leftIK ?? m.arms.L.smooth, [0.6, -1, 0.1], leftIK ? 1 : 0, dt, clapping ? 60 : 14);
+        m.reach(m.arms.L, leftIK ?? m.arms.L.smooth, [0.6, -1, 0.1], leftIK ? 1 : 0, dt, clapping ? 60 : palm ? 32 : 14);
+        if (palm && m.arms.L.w > 0.5) turnHand(m.arms.L, palm[0].normalize(), palm[1].normalize());
         if (onKeys) m.lay(m.arms.L);
         else setFingers(m.arms.L, leftFist ? 'fist' : 'open');
         if (!onKeys) setFingers(m.arms.R, hasMic ? 'fist' : 'open');

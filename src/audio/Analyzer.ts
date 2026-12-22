@@ -31,6 +31,10 @@ export interface SongNow {
   shape: number;
   /** how loud this line is sung against the song's other lines, 0..1, from just before it starts */
   belt: number;
+  /** the head goes up, 0..1: on the long, loud notes, hardly at all on the rest of a loud line */
+  up: number;
+  /** how long that syllable is held, seconds */
+  hold: number;
   /** how far through that syllable, 0..1 */
   through: number;
   /** beats until the next part of the song starts */

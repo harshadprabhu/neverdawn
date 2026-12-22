@@ -161,6 +161,7 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - SoundCloud's player is still in the code, switched off (`src/config/soundcloud.ts`).
 
 ## Singing (22 Dec 2026)
+- The voice comes in about 0.2 s after a lyric's written time (measured on 136 songs), so the lips wait for it. Long notes are held open to their end. The head goes up only on long loud notes; the rapper's free hand moves on the beat through the whole verse.
 - Lips follow the syllables of each sung line: open, wide and round vowels, lips together on m, b and p, teeth on the lip on f and v. 418 of the 506 songs have line times; in the rest the bands' singers move their mouths by rhythm and the DJs don't sing along.
 - On a loud line the singer stops, faces the crowd, tips the head back and sings with the mouth wide. Loud is measured against the song's other lines, or it's the chorus where a record keeps one steady level.
 - DJs sing along too, chin up on the loud lines.

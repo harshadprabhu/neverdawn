@@ -73,6 +73,7 @@ export class RealPerformer {
   private readonly face: Face;
   private readonly head: { bone: THREE.Object3D; posed: THREE.Quaternion } | null;
   private belt = 0;
+  private up = 0;
   private readonly arms: Arm[] = [];
   private readonly prevScratch = [0, 0];
   private readonly disposables: { dispose(): void }[] = [];
@@ -264,12 +265,13 @@ export class RealPerformer {
     if (this.head) this.head.posed.copy(this.head.bone.quaternion);
     this.group.updateMatrixWorld(true);
     // they sing along with the words, chin up on the loud lines
-    const song = f.playing && f.song?.timed ? f.song : undefined, out = song?.belt ?? 0;
+    const song = f.playing && f.song?.timed ? f.song : undefined, out = song?.belt ?? 0, up = song?.up ?? 0;
     this.belt += (out - this.belt) * (1 - Math.exp(-dt * (out > this.belt ? 5 : 3)));
+    this.up += (up - this.up) * (1 - Math.exp(-dt * (up > this.up ? 7 : 4)));
     this.face.update(!!song && song.voice >= 0, song, time, dt, this.belt);
-    if (this.head && this.belt > 0.01) {
+    if (this.head && this.up > 0.01) {
       const { bone } = this.head, parent = bone.parent!.getWorldQuaternion(_q1), world = _q2.copy(parent).multiply(bone.quaternion);
-      world.premultiply(_q3.setFromAxisAngle(_v1.set(1, 0, 0), -0.38 * this.belt));
+      world.premultiply(_q3.setFromAxisAngle(_v1.set(1, 0, 0), -0.3 * this.up));
       bone.quaternion.copy(parent.invert().multiply(world));
       bone.updateMatrixWorld(true);
     }

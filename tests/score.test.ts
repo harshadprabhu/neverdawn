@@ -1,7 +1,7 @@
 // the show follows the song: section, singer, solos and beat from a track's score
 import { readFileSync } from 'node:fs';
-import { AutoPilot } from '../src/audio/AutoPilot';
-import { beatGrid, loudLines, partsOf, pickLines, sungLines, unpackLevels, BACKING, LEAD, RAP } from '../src/audio/score';
+import { AutoPilot, VOICE_LATE } from '../src/audio/AutoPilot';
+import { beatGrid, loudLines, partsOf, pickLines, sungLines, unpackLevels, BACKING, LEAD, RAP, steadyVoices } from '../src/audio/score';
 
 let bad = 0;
 const check = (what: string, ok: boolean, note = '') => { console.log(`score: ${what} ${ok ? 'PASS' : 'FAIL'} ${note}`); if (!ok) bad++; };
@@ -36,7 +36,7 @@ ap.setScore(s);
 ap.update(0.01); // line times are whole tenths: keep the frames off those edges
 let wrong = 0, sung = 0, raps = 0, turns = 0, last = '';
 for (let i = 0; i < 216 * 30; i++) {
-  const f = ap.update(1 / 30), t = ((i + 1) / 30 + 0.01) * 10;
+  const f = ap.update(1 / 30), t = ((i + 1) / 30 + 0.01 - VOICE_LATE) * 10;
   let want = -1;
   for (let k = 0; k < s.v.length; k += 3) if (t >= s.v[k] && t < s.v[k] + s.v[k + 1]) want = s.v[k + 2];
   if (Math.abs((f.song!.voice >= 0 ? 1 : 0) - (want >= 0 ? 1 : 0)) > 0) wrong++;
@@ -73,4 +73,13 @@ for (const f of readdirSync(new URL('../public/scores/', import.meta.url))) {
   }
 }
 check('score files', songs > 250 && files === 21 && broken === 0, `${songs} songs in ${files} files, ${broken} broken`);
+{
+  const line = (kinds: string) => Array.from(kinds).flatMap((k, i) => [i * 20, 18, 'LRb'.indexOf(k)]), as = (v: number[]) => v.filter((_, i) => i % 3 === 2).map((k) => 'LRb'[k]).join('');
+  check('a verse keeps one voice', as(steadyVoices(line('RRRLRRLRLLLLLL'), [150, 280])) === 'RRRRRRRRLLLLLL' && as(steadyVoices(line('LLLLRLLLLbLL'), [])) === 'LLLLLLLLLbLL');
+  // the head goes up for held loud notes, never on the quiet lines
+  const p = new AutoPilot(); p.setTrack(120); p.setPlayback(true, 0); p.setScore(s);
+  let quietUp = 0, high = 0;
+  for (let i = 0; i < 216 * 30; i++) { const x = p.update(1 / 30).song!; if (x.belt < 0.2 && x.up > 0.12) quietUp++; if (x.up > 0.4) high++; }
+  check('the head is up on long loud notes only', quietUp < 15 && high > 60, `${(high / 30).toFixed(0)} s up, ${quietUp} quiet frames`);
+}
 if (bad) process.exit(1);
