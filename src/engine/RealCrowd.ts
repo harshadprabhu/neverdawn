@@ -80,15 +80,18 @@ vec3 rgb2hsv(vec3 c){ vec4 K = vec4(0.0, -1.0/3.0, 2.0/3.0, -1.0); vec4 p = mix(
 vec3 hsv2rgb(vec3 c){ vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }
 // every dancer gets their own outfit colours: clothing hues are rotated and neutral clothes tinted,
 // while skin-like tones are only nudged, so no two neighbours wear the same thing
+// (every test here is a soft edge: photo textures are grainy, and a hard cut-off flips pixel by
+// pixel, which showed up close as coloured specks on hair and faces)
 vec3 crowdOutfit(vec3 c, vec2 id){
   vec3 h = rgb2hsv(c);
-  bool skin = h.x < 0.11 && h.y > 0.18 && h.y < 0.72 && h.z > 0.12;
-  if (skin) return c * (0.92 + 0.16 * vh(id, 1.0));
-  float pick = vh(id, 2.0);
-  if (h.y > 0.14) { h.x = fract(h.x + vh(id, 3.0)); h.y = clamp(h.y * (0.7 + 0.6 * vh(id, 4.0)), 0.0, 1.0); }
-  else if (h.z > 0.28 && pick < 0.6) { h.x = vh(id, 5.0); h.y = 0.35 + 0.4 * vh(id, 6.0); }
-  h.z = clamp(h.z * (0.75 + 0.5 * vh(id, 7.0)), 0.0, 1.0);
-  return hsv2rgb(h);
+  float hueOff = abs(fract(h.x - 0.055 + 0.5) - 0.5);
+  float skin = (1.0 - smoothstep(0.055, 0.085, hueOff)) * smoothstep(0.17, 0.27, h.y) * (1.0 - smoothstep(0.78, 0.92, h.y));
+  float cloth = (1.0 - skin) * smoothstep(0.18, 0.45, h.z); // very dark: hair, shoes, shadow
+  float lum = clamp(h.z * (0.75 + 0.5 * vh(id, 7.0)), 0.0, 1.0);
+  vec3 dyed = hsv2rgb(vec3(fract(h.x + vh(id, 3.0)), clamp(h.y * (0.7 + 0.6 * vh(id, 4.0)), 0.0, 1.0), lum));
+  vec3 tinted = vh(id, 2.0) < 0.6 ? hsv2rgb(vec3(vh(id, 5.0), 0.35 + 0.4 * vh(id, 6.0), lum)) : c * (lum / max(h.z, 0.001));
+  vec3 outfit = mix(tinted, dyed, smoothstep(0.0, 0.65, h.y));
+  return mix(c * (0.92 + 0.16 * vh(id, 1.0)), outfit, cloth);
 }
 vec3 crowdHair(vec2 id){
   float k = vh(id, 9.0);
@@ -146,6 +149,9 @@ function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVar
         `#include <begin_vertex>
         transformed = (crowdSkin * vec4(transformed, 1.0)).xyz;
         transformed = crowdRot * (transformed * iPos.w) + vec3(iPos.x, 0.0, iPos.y);
+        // a camera moving through the crowd (changing views, zooming out from your spot) would see
+        // the inside of whoever it passes through: leave that person out while it's in their space
+        if (uBake < 0.5 && cameraPosition.y < 2.4 * iPos.w && distance(cameraPosition.xz, iPos.xy) < 0.62) transformed = vec3(iPos.x, -50.0, iPos.y);
         vWorldP = transformed;
         vHairTint = crowdHair(iPos.xy);
         vCrowdId = iPos.xy;`,
@@ -218,7 +224,7 @@ export interface CrowdSlot {
 }
 
 /** Jittered field of positions: dense up front, widening and thinning toward the horizon. */
-function layoutField(seed: number) {
+export function layoutField(seed: number) {
   let s = seed;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const slots: (CrowdSlot & { d: number })[] = [];
@@ -230,6 +236,7 @@ function layoutField(seed: number) {
       const px = x + (rnd() - 0.5) * sp * 0.75;
       const pz = z + (rnd() - 0.5) * sp * 0.75;
       if (Math.hypot(px - user.x, pz - user.z) < 1.0) continue;
+      if (Math.hypot(px - STAGE.crowdCam.x, pz - STAGE.crowdCam.z) < 1.25) continue;
       if (Math.hypot(Math.abs(px) - 16, pz - 14) < 1.8) continue;
       // keep clear of the sound desk tower
       if (Math.abs(px - FOH.x) < FOH.w / 2 + 1 && Math.abs(pz - FOH.z) < FOH.d / 2 + 1) continue;

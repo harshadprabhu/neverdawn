@@ -270,6 +270,7 @@ export function layoutCrowd(count: number, seed = 7): CrowdLayout {
       const px = x + (rnd() - 0.5) * spacing * 0.8;
       const pz = z + (rnd() - 0.5) * spacing * 0.8;
       if (Math.hypot(px - user.x, pz - user.z) < 1.05) continue;
+      if (Math.hypot(px - STAGE.crowdCam.x, pz - STAGE.crowdCam.z) < 1.25) continue;
       if (Math.hypot(Math.abs(px) - 16, pz - 14) < 1.8) continue;
       const toFront = Math.hypot(px * 0.8, pz + 4) / 42;
       const toUser = Math.hypot(px - user.x, pz - user.z) / 30;

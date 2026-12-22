@@ -217,9 +217,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .tap-start[hidden] { display: none; }
 .tap-start b { font: 700 18px var(--display); letter-spacing: 0.03em; }
 .tap-start small { font-size: 12px; color: var(--muted); }
-.tap-ring { width: 54px; height: 54px; border-radius: 50%; background: linear-gradient(135deg, var(--blue), var(--pink)); box-shadow: 0 0 0 0 rgba(255,47,179,0.6); animation: tap-pulse 1.6s infinite; position: relative; }
-.tap-ring::after { content: ''; position: absolute; left: 21px; top: 16px; border-left: 16px solid #fff; border-top: 11px solid transparent; border-bottom: 11px solid transparent; }
-@keyframes tap-pulse { 70% { box-shadow: 0 0 0 18px rgba(255,47,179,0); } 100% { box-shadow: 0 0 0 0 rgba(255,47,179,0); } }
+.tap-ring { width: 54px; height: 54px; border-radius: 50%; background: #ffb35c; position: relative; }
+.tap-ring::after { content: ''; position: absolute; left: 21px; top: 16px; border-left: 16px solid #1a0f08; border-top: 11px solid transparent; border-bottom: 11px solid transparent; }
 .spotify-dock.nudge .dock-frame { opacity: 1; outline: 2px solid var(--pink); outline-offset: 2px; border-radius: 4px; animation: pulse 1.2s infinite; }
 
 /* ---------- tablet layout: same controls, sized for a touch screen ---------- */
@@ -245,10 +244,6 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .lineup-shuffle svg { width: 18px; height: 18px; fill: currentColor; }
 @keyframes eq { 0%, 100% { height: 25%; } 50% { height: 100%; } }
 /* phones: a swipe row of big cards in a bottom sheet */
-.experience.phone .lineup { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; padding-bottom: 6px; margin: 0 -14px; padding-left: 14px; padding-right: 14px; scrollbar-width: none; }
-.experience.phone .lineup::-webkit-scrollbar { display: none; }
-.experience.phone .lineup-card { flex: 0 0 64%; scroll-snap-align: start; }
-.experience.phone.landscape .lineup-card { flex-basis: 38%; }
 .experience.phone .lineup-head .fine { display: none; }
 
 /* ---------- closing menus ---------- */
@@ -283,7 +278,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 /* ---------- crowd shout-outs and tap along ---------- */
 .shout-title { margin-top: 2px; }
 .shout-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
-.shout-btn { min-height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: linear-gradient(135deg, rgba(255,47,179,0.22), rgba(61,107,255,0.22)); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; }
+.shout-btn { min-height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; }
 .shout-btn:active { transform: scale(0.97); }
 .dock-ctl .mc-tap { font: 800 10px var(--display); letter-spacing: 0.06em; border: 1px solid rgba(255,255,255,0.25); }
 .dock-ctl .mc-tap.hit { animation: tap-hit 0.25s ease-out; }
@@ -355,7 +350,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 @media (prefers-reduced-motion: reduce) { .nd-enter { animation: none; } .nd-row::before, .nd-name { transition: none; } }
 
 /* ---------- cast to TV and TV mode ---------- */
-.cast-main { width: 100%; min-height: 50px; border: 0; border-radius: 8px; background: linear-gradient(135deg, var(--blue), var(--pink)); color: #fff; font: 700 15px var(--display); letter-spacing: 0.04em; cursor: pointer; margin: 4px 0 6px; }
+.cast-main { width: 100%; min-height: 50px; border: 0; border-radius: 4px; background: #ffb35c; color: #1a0f08; font: 700 16px var(--display); cursor: pointer; margin: 4px 0 6px; }
 .cast-steps { margin: 0 0 12px; padding-left: 18px; display: grid; gap: 8px; font-size: 14px; color: #dcd9f5; }
 .cast-steps b { color: #fff; }
 .tv-third, .tv-exit { display: none; }
