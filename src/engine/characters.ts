@@ -70,7 +70,7 @@ export function holdParsing(until: Promise<unknown>) {
   parseGate = until.catch(() => undefined);
 }
 // a frame's breathing room (with a timer too: a hidden tab gets no animation frames)
-const nextFrame = () =>
+export const nextFrame = () =>
   new Promise<void>((r) => {
     const t = setTimeout(r, 60);
     if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(() => { clearTimeout(t); r(); });
@@ -113,6 +113,14 @@ export interface BakedVariant {
   height: number;
   /** a posable copy for impostor rendering */
   gltf: GLTF;
+}
+
+const baked = new WeakMap<GLTF, BakedVariant>();
+/** A crowd character's baked dances, baked once per model (a quality change reuses them). */
+export function bakedVariant(gltf: GLTF): BakedVariant {
+  let v = baked.get(gltf);
+  if (!v) baked.set(gltf, (v = bakeVariant(gltf)));
+  return v;
 }
 
 /** Bake every clip of a crowd character into a bone-matrix texture. */

@@ -343,20 +343,6 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     }
   });
 
-  // ---- realistic characters: load after the stage is up ------------------------------
-  const loader = $<HTMLDivElement>('.loader');
-  const bar = $<HTMLElement>('.loader .bar i');
-  loader.hidden = false;
-  engine
-    .loadCharacters((done, total) => {
-      bar.style.width = `${Math.round((done / total) * 100)}%`;
-    })
-    .then(() => (loader.hidden = true))
-    .catch((e) => {
-      loader.hidden = true;
-      showToast(`The realistic crowd could not load, so the simple one is shown. (${(e as Error)?.message ?? e})`, 7000);
-    });
-
   // ---- music sources: live set, own file, Spotify ---------------------------------------
   const musicPanel = $<HTMLDivElement>('.music-panel');
   const dock = $<HTMLDivElement>('.spotify-dock');
@@ -590,6 +576,22 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const picked = Number(sessionStorage.getItem('neverdawn-dj') ?? NaN);
   sessionStorage.removeItem('neverdawn-dj');
   openSpotify(SPOTIFY_ARTISTS[Number.isInteger(picked) && SPOTIFY_ARTISTS[picked] ? picked : Math.floor(Math.random() * SPOTIFY_ARTISTS.length)]);
+
+  // ---- realistic characters: load after the stage is up and the first act is known -----
+  // (an act with its own model stands in for the default DJ, which then never downloads)
+  const loader = $<HTMLDivElement>('.loader');
+  const bar = $<HTMLElement>('.loader .bar i');
+  loader.hidden = false;
+  engine
+    .loadCharacters((done, total) => {
+      bar.style.width = `${Math.round((done / total) * 100)}%`;
+    })
+    .then(() => (loader.hidden = true))
+    .catch((e) => {
+      loader.hidden = true;
+      showToast(`The realistic crowd could not load, so the simple one is shown. (${(e as Error)?.message ?? e})`, 7000);
+    });
+
 
   // ---- spectrum strip ---------------------------------------------------------------
   const spec = $<HTMLCanvasElement>('.spectrum');
