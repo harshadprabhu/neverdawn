@@ -154,7 +154,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         <p class="fine">Ad-free, from <a href="${AUDIUS_LINKS.site}" target="_blank" rel="noopener">Audius</a>, where artists upload their own music. <a href="${AUDIUS_LINKS.licence}" target="_blank" rel="noopener">Licence</a>, <a href="${AUDIUS_LINKS.terms}" target="_blank" rel="noopener">terms</a>, <a href="${AUDIUS_LINKS.privacy}" target="_blank" rel="noopener">privacy</a></p>
       </section>
     </div>
-    <div class="player" hidden>
+    <div class="player${SOUNDCLOUD ? ' slim' : ''}" hidden>
       <div class="pl-video" hidden></div>
       <div class="pl-bar">
         <input class="pl-seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
@@ -462,6 +462,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     onTrack(t) {
       onNow = t;
       title.textContent = t.title;
+      // the one-line player cuts long names short, so the song is named in full at the top too
+      $<HTMLElement>('.dj-genre-hud').textContent = `${t.title}, ${t.artist}${t.preview ? ' (preview)' : ''}`;
       showBy();
       engine.autopilot.setTrack(SOUNDCLOUD_BPM[t.id] ?? SPOTIFY_ARTISTS[current].bpm);
     },

@@ -37,8 +37,8 @@ export function soundcloudApi(): Promise<SCApi> {
   }));
 }
 
-/** the picture layout fits the box with the names in full; nothing the widget shows is switched off */
-const LOOK = { auto_play: true, visual: true };
+/** SoundCloud's own one-line player, which it draws in a frame 20 px high: play, artist and song, logo. Light text, for our dark stage. */
+const LOOK = { auto_play: true, inverse: true };
 const embedUrl = (link: string) => `https://w.soundcloud.com/player/?${new URLSearchParams({ url: link, ...Object.fromEntries(Object.entries(LOOK).map(([k, v]) => [k, String(v)])) })}`;
 
 export class SoundCloudPlayer implements MusicPlayer {
@@ -88,6 +88,8 @@ export class SoundCloudPlayer implements MusicPlayer {
     const f = document.createElement('iframe');
     f.title = 'SoundCloud player';
     f.allow = 'autoplay; encrypted-media';
+    f.height = '20';
+    f.style.height = '20px';
     f.src = embedUrl(this.link);
     this.host.replaceChildren(f);
     const { Widget } = this.api!, E = Widget.Events, w = (this.widget = Widget(f));

@@ -5,7 +5,7 @@ Without that word in the address nothing changes, and it is refused on neverdawn
 
 ## How it works
 - `src/ui/soundcloudPlayer.ts` holds SoundCloud's own iframe and drives it through `https://w.soundcloud.com/player/api.js`.
-- The iframe stays in view, uncovered, in the player's existing box, with SoundCloud's logo, controls, artwork and links as SoundCloud draws them. Our bar also credits the uploader and links to the track.
+- The iframe stays in view and uncovered. It is SoundCloud's own one-line layout (a frame 20 px high): its play button, the artist and song, and its logo, as SoundCloud draws them. Beside it we add only previous, next and a thin progress line, and the song's full name at the top of the screen.
 - No audio is downloaded, extracted, proxied or analysed. The app has no SoundCloud key and calls no private address.
 
 | Widget event | What the show does |
@@ -18,9 +18,8 @@ Without that word in the address nothing changes, and it is refused on neverdawn
 | `ERROR`, or a track marked as blocked | The song is skipped |
 
 ## Limits
-- SoundCloud gives no beat or audio data, so movement follows tempo and position, not the sound itself. Tempo is known only where the uploader states it; otherwise the act's usual tempo is used, and TAP corrects it.
+- SoundCloud gives no beat or audio data, so movement follows tempo and position, not the sound itself. Tempo is known only where the uploader states it; otherwise the act's usual tempo is used.
 - Labels can still block a track by country or allow only a preview. The app can't change that.
-- On phones the widget may first show its own "Play on SoundCloud / Listen in browser" choice. It is left alone.
 
 ## Demo music
 Marked CC BY by the uploader and embeddable by anyone when checked on 22 Dec 2026: Nctrnm (HOMME, Transit, Core, Omni) and Josh Woodward (She Lost Her Wings, Memory Replaced, Bags of Water, California Lullabye).

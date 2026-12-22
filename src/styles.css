@@ -260,6 +260,15 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .experience.phone .pl-time, .experience.phone .mc-tap { display: none; }
 /* phone held sideways: shorter controls so the stage keeps the height */
 .experience.phone.landscape .pl-bar { flex-basis: 340px; }
+/* SoundCloud's one-line player, with only what it lacks beside it: previous, next, and the song's progress as
+   the top edge. When the visitor is still, our part fades and SoundCloud's line stays */
+.experience .player.slim.slim { left: 50%; right: auto; width: min(460px, calc(100% - 24px)); transform: translateX(-50%); flex-direction: row; align-items: center; justify-content: flex-start; gap: 0; height: 44px; padding: 0 4px 0 12px; border-radius: 6px; background: rgba(9,8,15,0.72); transition: background 0.4s ease; pointer-events: auto; }
+.experience .player.slim.slim .pl-video { flex: 1; width: auto; min-width: 0; height: 20px; background: none; border-radius: 0; }
+/* on a dark page a browser paints another site's light frame white; matching its scheme keeps it see-through */
+.player.slim .pl-video iframe { color-scheme: light; }
+.experience .player.slim.slim .pl-bar { display: flex; position: static; flex: none; height: 44px; padding: 0; background: none; }
+.player.slim :is(.pl-info, .pl-time, .pl-show, .mc-tap, [data-mc="play"], [data-mc="hide"]) { display: none; }
+.experience.idle .player.slim.slim:not(:focus-within) { background: none; }
 .experience.phone.landscape .panel, .experience.phone.landscape .phone-sheet { left: auto; width: min(380px, 60%); max-height: 100%; border-radius: 12px 0 0 0; }
 .experience.phone.landscape .hint { top: auto; bottom: 80px; }
 

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 let bad = 0;
 const check = (what: string, ok: boolean, note = '') => { console.log(`soundcloud: ${what} ${ok ? 'PASS' : 'FAIL'} ${note}`); if (!ok) bad++; };
 const g = globalThis as Record<string, unknown>;
-const box = () => ({ replaceChildren() {}, title: '', allow: '', src: '' });
+const box = () => ({ replaceChildren() {}, title: '', allow: '', src: '', height: '', style: {} });
 g.window = globalThis;
 g.document = { createElement: box };
 const { soundcloudDemo, soundcloudLink, soundcloudActs } = await import('../src/config/soundcloud');

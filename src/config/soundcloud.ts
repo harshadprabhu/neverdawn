@@ -28,7 +28,7 @@ export function soundcloudDemo(where?: { hostname: string; search: string }): { 
 }
 export const SOUNDCLOUD = soundcloudDemo(typeof location === 'undefined' ? undefined : location);
 
-/** Tempos the uploader gives in the playlist's own description. Other tracks use the act's tempo, or TAP. */
+/** Tempos the uploader gives in the playlist's own description. Other tracks use the act's tempo. */
 export const SOUNDCLOUD_BPM: Record<number, number> = { 339496784: 101, 339673195: 91, 339751794: 129 };
 
 /**
