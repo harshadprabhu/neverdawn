@@ -130,18 +130,6 @@ export class Analyzer {
     return s / ((b1 - b0 + 1) * 255);
   }
 
-  private known = 0;
-  /** The song's tempo where someone has measured it (0: work it out by ear). Beats still land where they're heard. */
-  setTempo(bpm: number) {
-    while (bpm > 0 && bpm < 80) bpm *= 2;
-    while (bpm > 170) bpm /= 2;
-    this.known = bpm > 0 ? 60 / bpm : 0;
-    this.intervals = [];
-    if (!this.known) return;
-    this.beatInterval = this.known;
-    this.features.bpm = Math.round(bpm);
-  }
-
   /** A crowd shout-out: a few seconds of full drop energy, if music is on. */
   shout(seconds: number) {
     this.dropHold = Math.max(this.dropHold, seconds);
@@ -210,7 +198,7 @@ export class Analyzer {
     if (rms > 0.004 && flux > mean + 1.4 * std && flux > 0.012 && since > minGap && raw.bass > this.ref.bass * 0.45) {
       f.beat = true;
       f.beatCount++;
-      if (since < 1.5 && !this.known) {
+      if (since < 1.5) {
         this.intervals.push(since);
         if (this.intervals.length > 24) this.intervals.shift();
         // trimmed mean of recent intervals (robust to missed or extra beats, no frame-rate bias)

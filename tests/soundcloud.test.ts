@@ -1,4 +1,4 @@
-// the SoundCloud proof of concept: where it may open, which links it takes, and its player's events
+// SoundCloud: the songs each act plays, the links the player takes, and its events
 import { readFileSync } from 'node:fs';
 
 let bad = 0;
@@ -7,14 +7,17 @@ const g = globalThis as Record<string, unknown>;
 const box = () => ({ replaceChildren() {}, title: '', allow: '', src: '', height: '', style: {} });
 g.window = globalThis;
 g.document = { createElement: box };
-const { soundcloudDemo, soundcloudLink, soundcloudActs } = await import('../src/config/soundcloud');
+const { soundcloudLink } = await import('../src/config/soundcloud');
 
 check('tracks, playlists and profiles', ['a/b', 'a/sets/b', 'a'].every((p) => soundcloudLink(`https://soundcloud.com/${p}?si=1`) === `https://soundcloud.com/${p}`));
 check('other links are refused', ['http://soundcloud.com/a/b', 'https://soundcloud.com.evil.example/a', 'https://evil.example/soundcloud.com/a', 'javascript:alert(1)', 'https://api.soundcloud.com/tracks/1/stream', 'https://soundcloud.com/', '', null].every((u) => soundcloudLink(u) === null));
-check('only when asked for in the address', !!soundcloudDemo('?soundcloud') && ['', '?perf', '?q=soundcloud'].every((s) => soundcloudDemo(s) === null) && soundcloudDemo() === null);
-check('a link from elsewhere is not played', soundcloudDemo('?soundcloud=https://evil.example/a')!.link === null);
-check('your own link goes first', soundcloudActs(soundcloudDemo('?soundcloud=https://soundcloud.com/a/b')!.link).every((a) => a.songs[0][0] === 'https://soundcloud.com/a/b'));
-check('one DJ act and one band, with valid links', soundcloudActs(null).map((a) => !!a.band).join() === 'false,true' && soundcloudActs(null).every((a) => a.songs.every(([u]) => soundcloudLink(u) === u)));
+const set = JSON.parse(readFileSync(new URL('../src/config/soundcloud-set.json', import.meta.url), 'utf8')) as Record<string, [string, string, number][]>;
+const { SPOTIFY_ARTISTS } = await import('../src/config/spotify');
+const songs = Object.values(set).flat();
+check('every song is a real song on SoundCloud', songs.every(([at, t, d]) => soundcloudLink(`https://soundcloud.com/${at}`) === `https://soundcloud.com/${at}` && !!t && d > 60 && d < 600), `${songs.length} songs`);
+check('nothing twice, 25 at most', Object.values(set).every((v) => v.length <= 25 && new Set(v.map(([at]) => at)).size === v.length && new Set(v.map(([, t]) => t.toLowerCase())).size === v.length));
+check('each act plays from one page, its own', Object.values(set).every((v) => new Set(v.map(([at]) => at.split('/')[0])).size === 1));
+check('all 21 acts are on, with songs', SPOTIFY_ARTISTS.length === 21 && SPOTIFY_ARTISTS.every((a) => a.songs.length > 0));
 
 // a stand-in widget: the events and their order as SoundCloud's own sends them
 const E = Object.fromEntries(['READY', 'PLAY', 'PLAY_PROGRESS', 'PAUSE', 'FINISH', 'SEEK', 'ERROR'].map((k) => [k, k]));
@@ -54,7 +57,7 @@ ev('PLAY', 6); ev('PLAY_PROGRESS', 6, 100); take(); at = 1;
 await new Promise((r) => setTimeout(r, 1050));
 ev('PLAY_PROGRESS', 6, 1200); ev('PLAY_PROGRESS', 6, 2300);
 check('a late answer about the track before is asked again, once', take().split('T6').length === 2);
-sounds = [sound(3, { duration: 30000 })]; at = 0;
+sounds = [sound(3, { policy: 'SNIP', duration: 30000 })]; at = 0;
 p.load('https://soundcloud.com/x/t3');
 ev('PLAY_PROGRESS', 6, 5000);
 check('the song before it is no longer heard', take() === 'off' && loaded.endsWith('/t3'));

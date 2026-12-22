@@ -156,11 +156,7 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - Front row: a fifth view, from a seat at the front with the whole stage in frame (drag to look round, pinch to zoom). Cinema cuts to it as well.
 
 ## Music (22 Dec 2026)
-- The DJs and bands play up to 25 of their own best-known songs each, from official YouTube uploads. YouTube's rules keep its small widescreen video on screen, and it may play adverts. A song it refuses is asked for twice, then skipped.
-- Ad-free: a search box in the lineup finds any song on [Audius](https://audius.co) (`src/audio/audius.ts`), and "Your pick" plays what's trending there, with no login, adverts or video. Lights, crowd and DJ follow the real sound through the analyser (on iPhones and iPads, the song's tempo, so music can carry on with the screen locked).
-- Our own player for both: title, artist, previous, play, next, seek; cover and volume for Audius songs. It hides itself, or folds to one button.
-- Allowed by Audius's Open Music License and API terms, linked in the lineup and on the homepage. Nothing it returns is kept after the visit.
+- The 21 DJs and bands play from their own SoundCloud pages, in SoundCloud's official one-line player (`docs/SOUNDCLOUD.md`): their best-known songs first, then their other releases there, up to 25 each. The list is `src/config/soundcloud-set.json`.
+- Play, pause, seek and song changes in SoundCloud's line move the show, just as our previous, next and progress line do.
+- A song its label blocks in the visitor's country is skipped; one that is only a preview there says so.
 - Eagle view sweeps in front of the stage instead of circling the grounds, so the stage stays in the picture, also on a phone held upright.
-
-## SoundCloud player: proof of concept (22 Dec 2026)
-- `?soundcloud` in the address runs the show on SoundCloud's official embedded player and Widget API; `?soundcloud=https://soundcloud.com/...` plays a track, playlist or profile of your own choice. See `docs/SOUNDCLOUD.md` for how it works and what must be agreed with SoundCloud before launch.

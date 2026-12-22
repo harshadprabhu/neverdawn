@@ -1,13 +1,14 @@
 /**
- * The acts: internationally known DJs and rock bands, whose music plays from their official YouTube
- * uploads. The visitor can also search Audius for any song there, with no adverts (audio/audius.ts).
+ * The acts: internationally known DJs and rock bands, whose music plays from their own SoundCloud pages
+ * (config/soundcloud.ts), or from official YouTube uploads.
  *
  * Their names appear only as a music choice. The on-stage performer stays an original
  * character; nothing here implies these artists are performing or endorse the festival.
  */
 import { BANDS, type BandSpec } from './bands';
 import SETLIST from './setlist.json';
-import { SOUNDCLOUD, soundcloudActs } from './soundcloud';
+import SC_SET from './soundcloud-set.json';
+import { SOUNDCLOUD } from './soundcloud';
 
 export type Accessory = 'none' | 'visor' | 'cap' | 'halo' | 'shades' | 'band';
 
@@ -38,10 +39,8 @@ export interface SpotifyArtist {
   look: ActLook;
   /** usual tempo for this act's style; the light show uses it for songs whose tempo isn't known */
   bpm: number;
-  /** what they play, best known first: [YouTube video id, title] (a SoundCloud link in its proof of concept) */
-  songs: [string, string][];
-  /** plays from Audius, without adverts: what's trending there, or what the visitor searched for (audio/audius.ts) */
-  free?: boolean;
+  /** what they play, best known first: [SoundCloud link or YouTube video id, title, seconds if known] */
+  songs: [string, string, number?][];
   /** shown as a tribute on the lineup card */
   tribute?: boolean;
   /** who the tribute remembers, as shown on the card */
@@ -52,7 +51,10 @@ export interface SpotifyArtist {
   band?: BandSpec;
 }
 
-/** What each act plays is in setlist.json: up to 25 of their best-known songs, from official YouTube uploads. */
+/**
+ * What each act plays, up to 25 songs: soundcloud-set.json has the songs on their own SoundCloud page
+ * (their best-known first, then their other releases there), setlist.json the YouTube uploads.
+ */
 const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
   { name: 'Martin Garrix', genre: 'Big room / progressive house', id: '60d24wfXkVzDSfLS6hyCjZ',
     look: { body: 'models/acts/garrix.json', accessory: 'none', accent: '#38e8ff', palette: ['#1f6bff', '#38e8ff', '#ffffff'], hype: 0.7, scratch: 0.3 }, bpm: 128 },
@@ -99,20 +101,21 @@ const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
     look: { body: 'dj', accessory: 'none', accent: '#ff3b30', palette: ['#ff3b30', '#ffffff', '#ffd23f'], hype: 0.8, scratch: 0 }, bpm: 130 },
   { name: 'Red Hot Chili Peppers', genre: 'Funk rock', band: BANDS['Red Hot Chili Peppers'],
     look: { body: 'dj', accessory: 'none', accent: '#ff6a1f', palette: ['#ff6a1f', '#ffd23f', '#3aff8a'], hype: 0.8, scratch: 0 }, bpm: 110 },
-  // ---- ad-free: not an artist, but the visitor's own pick from Audius
-  { name: 'Your pick', genre: 'Search for any song', free: true,
-    look: { body: 'models/acts/garrix.json', accessory: 'none', accent: '#4fd8c4', palette: ['#4fd8c4', '#ffb35c', '#ff5d8f'], hype: 0.8, scratch: 0.4 }, bpm: 128 },
 ];
-export const SPOTIFY_ARTISTS: SpotifyArtist[] = SOUNDCLOUD ? soundcloudActs(SOUNDCLOUD.link) : ACTS.map((a) => ({ ...a, songs: (SETLIST as unknown as Record<string, [string, string][]>)[a.name] ?? [] }));
+const YT_SET = SETLIST as unknown as Record<string, [string, string][]>;
+const songsOf = (act: string): SpotifyArtist['songs'] =>
+  SOUNDCLOUD ? ((SC_SET as unknown as Record<string, [string, string, number][]>)[act] ?? []).map(([at, title, s]) => [`https://soundcloud.com/${at}`, title, s]) : (YT_SET[act] ?? []);
+export const SPOTIFY_ARTISTS: SpotifyArtist[] = ACTS.map((a) => ({ ...a, songs: songsOf(a.name) }));
+/** The scores (audio/score.ts) are filed under the YouTube video of the same song. */
+export const scoreId = (act: string, [id, title]: SpotifyArtist['songs'][number]) => (SOUNDCLOUD ? YT_SET[act]?.find(([, t]) => t === title)?.[0] : id);
 
 /** The show categories picked at the start: only the chosen kind of act downloads. */
-export type Category = 'dj' | 'rock' | 'free';
+export type Category = 'dj' | 'rock';
 export const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'dj', label: 'DJs' },
   { id: 'rock', label: 'Bands' },
-  ...(SOUNDCLOUD ? [] : [{ id: 'free' as const, label: 'Ad-free' }]),
 ];
-export const categoryOf = (a: SpotifyArtist): Category => (a.free ? 'free' : a.band ? 'rock' : 'dj');
+export const categoryOf = (a: SpotifyArtist): Category => (a.band ? 'rock' : 'dj');
 
 /** the song's own page, for when the player is blocked */
 export const watchUrl = (id: string) => SOUNDCLOUD ? id : `https://www.youtube.com/watch?v=${id}`;

@@ -8,4 +8,3 @@
 - Spotify: official open.spotify.com embed player and links only. No Spotify audio is analysed, recorded or synced to visuals.
 - No real DJ or musician likenesses, photos or logos are used. NOVA VEX is a fictional performer.
 - three.js 0.187 (MIT) from jsDelivr.
-- Ad-free songs: streamed from [Audius](https://audius.co) under its [Open Music License](https://audius.org/open-music-license.pdf); nothing is stored here.

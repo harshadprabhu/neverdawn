@@ -218,21 +218,6 @@ export class AudioEngine {
     this.emit();
   }
 
-  private readonly wired = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>();
-  /** Send an audio element through the same analysis, presets and volume. Its files must allow it (CORS). */
-  playElement(el: HTMLMediaElement) {
-    this.set?.stop();
-    this.stopFile();
-    if (!this.wired.has(el)) {
-      const node = this.ctx.createMediaElementSource(el);
-      node.connect(this.input);
-      this.wired.set(el, node);
-    }
-    this.sourceActive = true;
-    this.sourceKind = 'stream';
-    this.emit();
-  }
-
   private stopFile() {
     if (this.fileNode) {
       try {

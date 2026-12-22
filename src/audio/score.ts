@@ -1,14 +1,13 @@
 /**
  * A song's "score": what the show needs to know to follow the music that's really playing.
  *
- * The YouTube player keeps its audio to itself, so the show can't listen to it. Two public things
+ * The music plays inside SoundCloud's (or YouTube's) own player, which keeps its audio to itself, so the show can't listen to it. Two public things
  * say enough about a song to follow it anyway:
  *   - the loudness picture (waveform) of the same recording on the act's own SoundCloud: 1800 levels,
  *     first to last second. From it come the quiet and loud parts, and often the beat.
  *   - the times of the sung lines, from LRCLIB (an open database of timed lyrics). Only the times are
  *     kept, never the words.
  * `scripts/songs/build-scores.ts` works these out ahead for the songs each act plays (public/scores).
- * The ad-free tracks are the site's own files, so theirs are measured from the music itself.
  */
 
 /** who carries a sung line: the lead voice, a rapped line, or backing vocals */

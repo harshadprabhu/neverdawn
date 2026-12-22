@@ -1,15 +1,9 @@
 /**
- * What plays the music, behind the show's own controls. Two kinds, one interface:
- *   - YouTubePlayer: an act's official videos, in YouTube's embedded player. YouTube asks that its player
- *     stays visible, at least 200 px each way with nothing over it, so the video keeps its corner even when
- *     the controls are hidden. YouTube may put an advert first: the show waits for the song itself.
- *   - StreamPlayer: ad-free songs from Audius (audio/audius.ts), in a plain audio element. Nothing to see,
- *     and it can carry on with the screen off, with the phone's own lock-screen controls. The sound goes
- *     through the audio engine, so the show hears it.
- * One element of each kind is kept from song to song, so the first tap's permission to make sound lasts.
+ * What plays the music, behind the show's own controls: SoundCloud's embedded player (soundcloudPlayer.ts),
+ * or YouTube's here, with an act's official videos. YouTube asks that its player stays visible, at least
+ * 200 px each way with nothing over it, and may put an advert first: the show waits for the song itself.
+ * One player is kept from song to song, so the first tap's permission to make sound lasts.
  */
-import type { AudioEngine } from '../audio/AudioEngine';
-import { streamUrl, trending } from '../audio/audius';
 import { SOUNDCLOUD } from '../config/soundcloud';
 import { soundcloudApi } from './soundcloudPlayer';
 
@@ -28,14 +22,11 @@ export interface PlayerEvents {
   onDead(): void;
 }
 export interface NowPlaying { id: number; title: string; artist: string; link: string; /** only a short part plays for this visitor */ preview: boolean }
-export interface SongInfo { title: string; artist: string; cover?: string }
 export interface MusicPlayer {
-  load(id: string, info: SongInfo): void;
+  load(id: string): void;
   play(): void;
   pause(): void;
   seek(seconds: number): void;
-  /** 0..1, where the page may set it (YouTube keeps its own) */
-  volume?(v: number): void;
   /** the next or previous track of the playlist that's on; false when there is none */
   skip?(by: 1 | -1): boolean;
   destroy(): void;
@@ -144,66 +135,11 @@ export class YouTubePlayer implements MusicPlayer {
   }
 }
 
-// ---- Audius ----------------------------------------------------------------------------------------
-let streamed: HTMLAudioElement | null = null;
-const streamEl = () => (streamed ??= Object.assign(new Audio(), { preload: 'auto', crossOrigin: 'anonymous' }));
-/** iPhones and iPads stop the audio engine when the screen locks, so there the music plays on its own */
-const APPLE_TOUCH = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-
-export class StreamPlayer implements MusicPlayer {
-  private readonly el = streamEl();
-  /** the show hears this music itself, so it needs no score */
-  readonly heard = !APPLE_TOUCH;
-  private readonly off: () => void;
-  private poll = 0;
-
-  constructor(private readonly on: PlayerEvents, step: (by: 1 | -1) => void, private readonly engine: AudioEngine) {
-    const say = { playing: () => on.onPlaying(true), pause: () => { if (!this.el.ended) on.onPlaying(false); }, ended: () => { on.onPlaying(false); on.onEnded(); }, error: () => { if (this.el.getAttribute('src')) { on.onPlaying(false); on.onBlocked(); } } };
-    for (const [k, f] of Object.entries(say)) this.el.addEventListener(k, f);
-    this.poll = window.setInterval(() => { if (!this.el.paused && this.el.currentTime > 0) this.on.onTime(this.el.currentTime, this.el.duration || 0); }, 250);
-    const ms = navigator.mediaSession;
-    const keys: [MediaSessionAction, MediaSessionActionHandler][] = [['play', () => this.play()], ['pause', () => this.pause()], ['nexttrack', () => step(1)], ['previoustrack', () => step(-1)], ['seekto', (d) => { const to = (d as { seekTo?: number }).seekTo; if (to !== undefined) this.seek(to); }]];
-    keys.forEach(([k, f]) => { try { ms?.setActionHandler(k, f); } catch { /* not offered here */ } });
-    this.off = () => {
-      for (const [k, f] of Object.entries(say)) this.el.removeEventListener(k, f);
-      keys.forEach(([k]) => { try { ms?.setActionHandler(k, null); } catch { /* not offered here */ } });
-      if (ms) ms.metadata = null;
-    };
-  }
-  load(id: string, info: SongInfo) {
-    this.el.src = streamUrl(id);
-    if (this.heard) this.engine.playElement(this.el);
-    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: info.title, artist: info.artist, album: 'Neverdawn', artwork: info.cover ? [{ src: info.cover, sizes: '480x480' }] : [] });
-    this.play();
-  }
-  play() {
-    if (this.heard) void this.engine.resume().catch(() => undefined);
-    void this.el.play().catch((e: Error) => { if (e.name === 'NotAllowedError') this.on.onNeedsTap(); });
-  }
-  pause() { this.el.pause(); }
-  seek(s: number) { this.el.currentTime = s; }
-  volume(v: number) {
-    if (this.heard) this.engine.setVolume(v);
-    else this.el.volume = v;
-  }
-  destroy() {
-    window.clearInterval(this.poll);
-    this.off();
-    this.el.pause();
-    this.el.removeAttribute('src');
-    this.el.load();
-  }
-}
-
 // ---- before the show opens -----------------------------------------------------------------------
 let linked = false;
 /** Start fetching what the first act needs, so its music is ready when the doors open. */
-export function warmMusic(free: boolean) {
+export function warmMusic() {
   if (SOUNDCLOUD) return void soundcloudApi().catch(() => undefined);
-  if (free) {
-    void trending().catch(() => undefined);
-    return;
-  }
   if (!linked) {
     linked = true;
     for (const href of ['https://www.youtube.com', 'https://i.ytimg.com', 'https://www.google.com']) {
@@ -211,15 +147,4 @@ export function warmMusic(free: boolean) {
     }
   }
   void youtubeApi().catch(() => undefined);
-}
-/** Call inside the Enter tap: phones let a sound start later only if its player was started by a tap (here, with a moment of silence). */
-export function unlockMusic() {
-  const el = streamEl();
-  if (el.getAttribute('src')) return;
-  const b = new Uint8Array(44 + 800).fill(128); // 0.1 s of 8-bit silence at 8 kHz
-  const v = new DataView(b.buffer), put = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
-  put(0, 'RIFF'); v.setUint32(4, 836, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); put(36, 'data'); v.setUint32(40, 800, true);
-  el.src = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
-  void el.play().catch(() => undefined);
 }

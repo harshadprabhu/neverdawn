@@ -111,7 +111,7 @@ export class SoundCloudPlayer implements MusicPlayer {
     this.widget!.getSounds((s) => {
       if (turn !== this.turn || this.gone) return;
       this.count = Math.max(1, s.length);
-      // BLOCK: not offered in the visitor's country
+      // BLOCK: the label doesn't offer it in the visitor's country, so SoundCloud won't play it
       const can = s.findIndex((x) => x.policy !== 'BLOCK');
       if (can < 0) return this.on.onBlocked();
       if (can > 0) this.widget!.skip(can);

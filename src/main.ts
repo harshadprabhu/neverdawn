@@ -6,7 +6,7 @@ import { leaveHome, renderHome } from './ui/home';
 import { SPOTIFY_ARTISTS } from './config/spotify';
 import { loadPrefs } from './ui/prefs';
 import { isPhone } from './ui/device';
-import { unlockMusic, warmMusic } from './ui/player';
+import { warmMusic } from './ui/player';
 
 const root = document.getElementById('root')!;
 let disposeView: (() => void) | null = null;
@@ -26,8 +26,8 @@ function firstPick() {
 /** A pointer reached Enter: fetch the show's code and get ready to play the first act's music. */
 function preload() {
   void loadExperience();
-  const a = firstPick();
-  warmMusic(!!a.free);
+  firstPick();
+  warmMusic();
 }
 
 let entering = false;
@@ -57,8 +57,7 @@ async function enterShow(performerId?: string) {
   void audio.ctx.resume().catch(() => undefined); // unlock audio inside the Enter tap, for your own tracks later
   const dj = firstPick();
   // the music gets ready during the entrance, so it's there when the doors open
-  warmMusic(!!dj.free);
-  unlockMusic();
+  warmMusic();
   const experience = loadExperience();
   // the homepage flies through the gate while the show's code arrives
   const dived = leaveHome();
@@ -139,7 +138,7 @@ function doorsMarkup(dj: (typeof SPOTIFY_ARTISTS)[number]) {
     <div class="nd-horizon" aria-hidden="true"></div>
     <div class="nd-doors-text">
       <p class="nd-next"><span>On now</span> ${esc(dj.name)}</p>
-      <p class="nd-fine">${esc(dj.genre)}${dj.free ? '' : `, ${dj.bpm} BPM`}</p>
+      <p class="nd-fine">${esc(dj.genre)}, ${dj.bpm} BPM</p>
     </div>
     <div class="nd-buffer" aria-hidden="true">
       <div class="nd-buf-arc"><i></i></div>
