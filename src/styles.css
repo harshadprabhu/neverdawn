@@ -234,19 +234,43 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .experience .player.slim.slim .pl-bar { display: flex; position: static; flex: none; height: 44px; padding: 0; background: none; }
 .player.slim :is(.pl-info, .pl-time, .pl-show, .mc-tap, [data-mc="play"], [data-mc="hide"]) { display: none; }
 .experience.idle .player.slim.slim:not(:focus-within) { background: none; }
-/* a song in YouTube's player: a small video, the title and three buttons */
-.yt-info { display: none; }
-.experience .player.slim.slim.yt, .experience.idle .player.slim.slim.yt:not(:focus-within) { height: auto; gap: 12px; padding: 10px 12px; border-radius: 12px; background: #141414; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
-.experience .player.slim.slim.yt .pl-video { flex: none; width: 110px; height: 62px; border-radius: 8px; background: #000; }
+/* a song in YouTube's player: no box, just the small video, the song in poster type and the controls, on the
+   dark at the foot of the picture. The progress is a string of stage lights that come on as the song plays */
+.player.slim:not(.yt) [data-mc="shuffle"] { display: none; }
+.experience .player.slim.yt.yt { --side: max(16px, calc(50% - 310px)); left: 0; right: 0; bottom: 0; width: auto; height: auto; transform: none; gap: 14px; padding: 46px var(--side) max(16px, env(safe-area-inset-bottom)); border-radius: 0; background: none; pointer-events: none; }
+.player.yt::before { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent, rgba(5,5,10,0.62) 42%, rgba(5,5,10,0.9)); pointer-events: none; transition: opacity 0.5s ease; }
+.experience .player.slim.yt.yt .pl-video { position: relative; flex: none; width: 110px; height: 62px; border-radius: 4px; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,0.14); }
 .player.yt .pl-video iframe { color-scheme: normal; }
-.experience .player.slim.slim.yt .pl-bar { display: none; }
-.player.yt .yt-info { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
-.yt-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.yt-controls { display: flex; flex-wrap: wrap; gap: 6px; }
-.yt-controls button { padding: 5px 8px; white-space: nowrap; border: 1px solid #383838; border-radius: 6px; background: #272727; color: #fff; font-size: 12px; cursor: pointer; transition: background 0.2s; }
-.yt-controls button:hover { background: #3a3a3a; }
-.yt-controls button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
-.yt-controls button.active { background: #1db954; color: #000; border-color: #1db954; font-weight: 600; }
+.experience .player.slim.yt.yt .pl-bar { flex: 1; min-width: 0; height: 62px; gap: 14px; }
+.experience .player.slim.yt.yt .pl-info { position: relative; display: grid; gap: 3px; }
+.player.yt .pl-title { font: 800 27px/1 var(--poster); letter-spacing: 0.01em; }
+.player.yt .pl-by { font-size: 13px; line-height: 1.2; color: #c9c6dc; }
+.experience:not(.phone) .player.slim.yt.yt .pl-time { position: relative; display: block; align-self: flex-end; margin-bottom: 11px; font-size: 13px; line-height: 1.2; color: #c9c6dc; }
+.experience .player.yt .pl-ctl { position: relative; align-items: center; gap: 4px; }
+.experience .player.yt .pl-ctl button { width: 40px; height: 44px; border-radius: 50%; }
+.experience .player.yt .pl-ctl button:hover { background: none; color: #ffb35c; }
+.experience .player.slim.yt.yt [data-mc="play"] { display: grid; width: 46px; height: 46px; margin: 0 4px; background: #fff; color: #08080f; transition: transform 0.15s ease; }
+.experience .player.slim.yt.yt [data-mc="play"]:hover { background: #fff; color: #08080f; transform: scale(1.06); }
+.player.yt [data-mc="play"] svg { width: 20px; height: 20px; }
+.player.yt [data-mc="play"] .i-play { transform: translateX(1px); }
+.player.yt [data-mc="shuffle"] { position: relative; color: #a6a3c2; }
+.player.yt [data-mc="shuffle"] svg { width: 20px; height: 20px; fill: none; stroke-width: 1.8; }
+.player.yt [data-mc="shuffle"][aria-pressed="true"] { color: #ffb35c; }
+.player.yt [data-mc="shuffle"][aria-pressed="true"]::after { content: ''; position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #ffb35c; }
+.player.yt .pl-seek { left: var(--side); right: var(--side); top: 16px; width: auto; height: 24px; }
+.player.yt .pl-seek::-webkit-slider-runnable-track { height: 6px; background: linear-gradient(90deg, #ff9d3c, #ffe6bd var(--at), rgba(255,255,255,0.3) var(--at)); -webkit-mask: radial-gradient(circle, #000 1.7px, transparent 2.3px) 0 50% / 10px 6px repeat-x; mask: radial-gradient(circle, #000 1.7px, transparent 2.3px) 0 50% / 10px 6px repeat-x; }
+.player.yt .pl-seek::-moz-range-track { height: 6px; background: linear-gradient(90deg, #ff9d3c, #ffe6bd var(--at), rgba(255,255,255,0.3) var(--at)); mask: radial-gradient(circle, #000 1.7px, transparent 2.3px) 0 50% / 10px 6px repeat-x; }
+.player.yt .pl-seek::-webkit-slider-thumb, .player.yt .pl-bar:hover .pl-seek::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; opacity: 0; }
+.player.yt .pl-seek::-moz-range-thumb, .player.yt .pl-bar:hover .pl-seek::-moz-range-thumb { width: 24px; height: 24px; opacity: 0; }
+/* nobody touching anything: only the video stays */
+.experience.idle .player.yt:not(:focus-within)::before { opacity: 0; }
+.experience.idle .player.yt .pl-bar:not(:focus-within) { pointer-events: none; }
+.experience.phone:not(.landscape) .player.slim.yt.yt { gap: 12px; }
+.experience.phone:not(.landscape) .player.slim.yt.yt .pl-bar { gap: 8px; }
+.experience.phone:not(.landscape) .player.yt [data-mc="prev"] { display: none; }
+.experience.phone .player.yt .pl-title { font-size: 23px; }
+.experience.phone .player.yt .pl-ctl { gap: 0; }
+@media (prefers-reduced-motion: reduce) { .player.yt::before, .experience .player.slim.yt.yt [data-mc="play"] { transition: none; } }
 .experience.phone.landscape .panel, .experience.phone.landscape .phone-sheet { left: auto; width: min(380px, 60%); max-height: 100%; border-radius: 12px 0 0 0; }
 .experience.phone.landscape .hint { top: auto; bottom: 80px; }
 

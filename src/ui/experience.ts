@@ -147,15 +147,12 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     </div>
     <div class="player slim" hidden>
       <div class="pl-video" hidden></div>
-      <div class="yt-info">
-        <div class="yt-title"></div>
-        <div class="yt-controls"><button data-yt="play">▶ Play</button><button data-yt="next">⏭ Next</button><button data-yt="shuffle" aria-pressed="false">🔀 Shuffle: Off</button></div>
-      </div>
       <div class="pl-bar">
         <input class="pl-seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
         <div class="pl-info"><b class="pl-title"></b><span class="pl-by"></span></div>
         <span class="pl-time"></span>
         <div class="pl-ctl">
+          <button data-mc="shuffle" aria-label="Shuffle" title="Shuffle" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 7h3.2c1.3 0 2.5.7 3.2 1.8l4.2 6.4c.7 1.1 1.9 1.8 3.2 1.8H21M3 17h3.2c1.3 0 2.5-.7 3.2-1.8l.7-1.1M13 9.9l.6-1.1C14.3 7.7 15.5 7 16.8 7H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
           <button data-mc="prev" aria-label="Previous song" title="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
           <button data-mc="play" aria-label="Play or pause" title="Play or pause"><svg viewBox="0 0 24 24"><path class="i-play" d="M7 5v14l12-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
           <button data-mc="next" aria-label="Next song" title="Next song"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
@@ -428,7 +425,6 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const setPlaying = (on: boolean) => {
     isPlaying = on;
     player.classList.toggle('playing', on);
-    $<HTMLElement>('[data-yt="play"]').textContent = on ? '⏸ Pause' : '▶ Play';
     musicPanel.classList.toggle('is-playing', on);
     if (on) { tapStart.hidden = true; player.classList.remove('nudge'); }
   };
@@ -506,7 +502,6 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     player.classList.toggle('yt', !sc);
     music ??= sc ? new SoundCloudPlayer(video, events) : new YouTubePlayer(video, events);
     $<HTMLElement>('.dj-genre-hud').textContent = name;
-    $<HTMLElement>('.yt-title').textContent = `${a.name} - ${name}`;
     video.hidden = false;
     player.classList.add('has-video');
     engine.featureSource = 'autopilot';
@@ -579,14 +574,25 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     openSpotify(a, last ? Math.max(0, a.songs.length - 1) : 0);
   };
   /** the act's next or previous song; past either end, the next or previous act */
-  let ytShuffle = false;
+  let ytShuffle = false, deck: number[] = [], dealt = 0;
+  /** a new order, starting from the song that's on */
+  const deal = (songs: number[]) => {
+    const rest = songs.filter((i) => i !== songIndex);
+    for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+    deck = [songIndex, ...rest];
+    dealt = 0;
+  };
   const step = (by: 1 | -1) => {
     const a = SPOTIFY_ARTISTS[current];
     // the small YouTube player goes round its own songs, in order or shuffled
     if (!onSoundCloud(a.songs[songIndex][0])) {
       const on = a.songs.flatMap(([id], i) => (onSoundCloud(id) ? [] : [i])), at = on.indexOf(songIndex);
-      const hop = ytShuffle && on.length > 1 ? 1 + Math.floor(Math.random() * (on.length - 1)) : by;
-      return openSpotify(a, on[(at + hop + on.length) % on.length]);
+      if (!ytShuffle) return openSpotify(a, on[(at + by + on.length) % on.length]);
+      // shuffled: every song once before any comes round again; back goes to the one before
+      if (deck[dealt] !== songIndex || deck.length !== on.length) deal(on);
+      dealt += by;
+      if (dealt >= deck.length) { deal(on); dealt = 1 % deck.length; }
+      return openSpotify(a, deck[(dealt = Math.max(0, dealt))]);
     }
     if (music?.skip?.(by)) return;
     if (a.songs[songIndex + by]) openSpotify(a, songIndex + by);
@@ -599,16 +605,6 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     openSpotify(SPOTIFY_ARTISTS[i]);
   };
   const playPause = () => { userPaused = isPlaying; if (isPlaying) music?.pause(); else music?.play(); };
-  root.querySelectorAll<HTMLButtonElement>('[data-yt]').forEach((b) =>
-    b.addEventListener('click', () => {
-      if (b.dataset.yt === 'play') return playPause();
-      if (b.dataset.yt === 'next') return step(1);
-      ytShuffle = !ytShuffle;
-      b.textContent = `🔀 Shuffle: ${ytShuffle ? 'On' : 'Off'}`;
-      b.classList.toggle('active', ytShuffle);
-      b.setAttribute('aria-pressed', String(ytShuffle));
-    }),
-  );
   root.querySelectorAll<HTMLButtonElement>('[data-mc]').forEach((b) =>
     b.addEventListener('click', () => {
       const act = b.dataset.mc;
@@ -619,6 +615,11 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         return;
       }
       if (act === 'hide' || act === 'show') return fold(act === 'hide');
+      if (act === 'shuffle') {
+        ytShuffle = !ytShuffle;
+        deck = [];
+        return b.setAttribute('aria-pressed', String(ytShuffle));
+      }
       if (act === 'play') playPause();
       else step(act === 'next' ? 1 : -1);
     }),
