@@ -534,7 +534,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     window.setTimeout(() => {
       if (isPlaying || userPaused) return;
       player.classList.add('nudge');
-      showToast(site === 'SoundCloud' ? 'Press play in the SoundCloud player to start the music.' : 'Tap the video to start the music.', 7000);
+      showToast(site === 'SoundCloud' ? 'Press play in the SoundCloud player to start the music.' : 'Press play to start the music.', 7000);
     }, 3000);
   });
   let firstTap = true;

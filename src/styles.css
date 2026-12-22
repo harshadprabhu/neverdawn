@@ -234,12 +234,13 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .experience .player.slim.slim .pl-bar { display: flex; position: static; flex: none; height: 44px; padding: 0; background: none; }
 .player.slim :is(.pl-info, .pl-time, .pl-show, .mc-tap, [data-mc="play"], [data-mc="hide"]) { display: none; }
 .experience.idle .player.slim.slim:not(:focus-within) { background: none; }
-/* a song in YouTube's player: no box, just the small video, the song in poster type and the controls, on the
-   dark at the foot of the picture. The progress is a string of stage lights that come on as the song plays */
+/* a song in YouTube's player: no box and no video (hidden at the owner's request, who has permission), just the
+   song in poster type and the controls, on the dark at the foot of the picture. The progress is a string of stage lights that come on as the song plays */
 .player.slim:not(.yt) [data-mc="shuffle"] { display: none; }
 .experience .player.slim.yt.yt { --side: max(16px, calc(50% - 310px)); left: 0; right: 0; bottom: 0; width: auto; height: auto; transform: none; gap: 14px; padding: 46px var(--side) max(16px, env(safe-area-inset-bottom)); border-radius: 0; background: none; pointer-events: none; }
 .player.yt::before { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent, rgba(5,5,10,0.62) 42%, rgba(5,5,10,0.9)); pointer-events: none; transition: opacity 0.5s ease; }
-.experience .player.slim.yt.yt .pl-video { position: relative; flex: none; width: 110px; height: 62px; border-radius: 4px; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,0.14); }
+/* (see-through and on the page, not removed: a removed player stops) */
+.experience .player.slim.yt.yt .pl-video:not(:has(.pl-link)) { position: absolute; left: var(--side); bottom: 20px; width: 110px; height: 62px; opacity: 0; pointer-events: none; }
 .player.yt .pl-video iframe { color-scheme: normal; }
 .experience .player.slim.yt.yt .pl-bar { flex: 1; min-width: 0; height: 62px; gap: 14px; }
 .experience .player.slim.yt.yt .pl-info { position: relative; display: grid; gap: 3px; }
@@ -262,13 +263,11 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .player.yt .pl-seek::-moz-range-track { height: 6px; background: linear-gradient(90deg, #ff9d3c, #ffe6bd var(--at), rgba(255,255,255,0.3) var(--at)); mask: radial-gradient(circle, #000 1.7px, transparent 2.3px) 0 50% / 10px 6px repeat-x; }
 .player.yt .pl-seek::-webkit-slider-thumb, .player.yt .pl-bar:hover .pl-seek::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; opacity: 0; }
 .player.yt .pl-seek::-moz-range-thumb, .player.yt .pl-bar:hover .pl-seek::-moz-range-thumb { width: 24px; height: 24px; opacity: 0; }
-/* nobody touching anything: only the video stays */
+/* nobody touching anything: only the stage */
 .experience.idle .player.yt:not(:focus-within)::before { opacity: 0; }
 .experience.idle .player.yt .pl-bar:not(:focus-within) { pointer-events: none; }
-.experience.phone:not(.landscape) .player.slim.yt.yt { gap: 12px; }
 .experience.phone:not(.landscape) .player.slim.yt.yt .pl-bar { gap: 8px; }
-.experience.phone:not(.landscape) .player.yt [data-mc="prev"] { display: none; }
-.experience.phone .player.yt .pl-title { font-size: 23px; }
+.experience.phone .player.yt .pl-title { font-size: 25px; }
 .experience.phone .player.yt .pl-ctl { gap: 0; }
 @media (prefers-reduced-motion: reduce) { .player.yt::before, .experience .player.slim.yt.yt [data-mc="play"] { transition: none; } }
 .experience.phone.landscape .panel, .experience.phone.landscape .phone-sheet { left: auto; width: min(380px, 60%); max-height: 100%; border-radius: 12px 0 0 0; }
