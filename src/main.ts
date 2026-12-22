@@ -5,6 +5,7 @@ import { leaveHome, renderHome } from './ui/home';
 import { SPOTIFY_ARTISTS } from './config/spotify';
 import { loadPrefs } from './ui/prefs';
 import { isPhone } from './ui/device';
+import { warmSoundCloud } from './ui/scWarm';
 
 const root = document.getElementById('root')!;
 let disposeView: (() => void) | null = null;
@@ -13,7 +14,23 @@ const loadExperience = () => import('./ui/experience');
 function showHome() {
   disposeView?.();
   window.scrollTo(0, 0);
-  disposeView = renderHome(root, { onEnter: enter, onPreload: () => void loadExperience() });
+  disposeView = renderHome(root, { onEnter: enter, onPreload: preload });
+}
+
+/** Who plays first: the DJ picked on the homepage, else a random one (the show reads the same pick). */
+function firstPick() {
+  let pick = Number(sessionStorage.getItem('neverdawn-dj') ?? NaN);
+  if (!Number.isInteger(pick) || !SPOTIFY_ARTISTS[pick]) {
+    pick = Math.floor(Math.random() * SPOTIFY_ARTISTS.length);
+    sessionStorage.setItem('neverdawn-dj', String(pick));
+  }
+  return SPOTIFY_ARTISTS[pick];
+}
+
+/** A pointer reached Enter: fetch the show's code and start SoundCloud's player for the first act. */
+function preload() {
+  void loadExperience();
+  warmSoundCloud(firstPick());
 }
 
 let entering = false;
@@ -41,13 +58,9 @@ async function enterShow(performerId?: string) {
   audio.setVolume(prefs.volume);
   const resumed = audio.resume().catch(() => undefined);
   void audio.ctx.resume().catch(() => undefined); // unlock audio inside the Enter tap, for your own tracks later
-  // who plays first: the DJ picked on the homepage, else a random one (the show reads the same pick)
-  let pick = Number(sessionStorage.getItem('neverdawn-dj') ?? NaN);
-  if (!Number.isInteger(pick) || !SPOTIFY_ARTISTS[pick]) {
-    pick = Math.floor(Math.random() * SPOTIFY_ARTISTS.length);
-    sessionStorage.setItem('neverdawn-dj', String(pick));
-  }
-  const dj = SPOTIFY_ARTISTS[pick];
+  const dj = firstPick();
+  // SoundCloud's player loads during the entrance, so the music is ready when the doors open
+  warmSoundCloud(dj);
   const experience = loadExperience();
   // the homepage flies through the gate while the show's code arrives
   const dived = leaveHome();
@@ -74,10 +87,14 @@ async function enterShow(performerId?: string) {
     document.body.append(doors);
     let firstFrame!: () => void;
     const shown = new Promise<void>((r) => (firstFrame = r));
-    disposeView = mountExperience(root, performer, exit, { entrance, onFirstFrame: firstFrame });
+    let musicOn!: () => void;
+    const music = new Promise<void>((r) => (musicOn = r));
+    disposeView = mountExperience(root, performer, exit, { entrance, onFirstFrame: firstFrame, onMusic: musicOn });
     // open onto a real picture: wait for the stage's first frame (its shaders compile in the
     // background meanwhile, and the doors show a buffering animation), capped for slow phones
     await Promise.race([shown.then(() => nextFrames(2)), wait(10000)]);
+    // and open with the music: give SoundCloud a moment to start, but never hold the doors for long
+    await Promise.race([music, wait(3000)]);
     doors.classList.add('is-open');
     await wait(reduceMotion() ? 300 : 1400);
     doors.remove();
