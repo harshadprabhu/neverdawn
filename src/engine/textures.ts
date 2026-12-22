@@ -61,7 +61,7 @@ export function brushedTexture() {
 }
 
 /** White text on black, used as a mask on LED surfaces. */
-export function textMask(text: string, w = 1024, h = 256, font = '900 150px "Space Grotesk", "Arial Black", sans-serif') {
+export function textMask(text: string, w = 1024, h = 256, font = '900 170px "Big Shoulders Display", "Arial Black", sans-serif') {
   const [c, g] = canvas(w, h);
   g.fillStyle = '#000';
   g.fillRect(0, 0, w, h);

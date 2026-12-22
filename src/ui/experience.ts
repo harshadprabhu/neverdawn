@@ -86,22 +86,21 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       </div>
     </div>
     <nav class="view-rail glass" aria-label="Camera view">
-      <div class="vr-head" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Camera</span></div>
       ${CAMS.map(([m, l, s]) => `<button data-cam="${m}" aria-label="${l}" title="${l} (C cycles)">${CAM_ICON[m]}<span>${s}</span></button>`).join('')}
     </nav>
     <div class="phone-sheet glass" role="dialog" aria-label="Menu" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
       <div class="panel-head"><h4>Crowd shout-out</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       <div class="shout-row">${SHOUTS.map(([k, l]) => `<button class="shout-btn" data-shout="${k}">${l}</button>`).join('')}</div>
-      <button class="sheet-row" data-proxy="music">${ICON.music}<span>Pick a DJ</span></button>
+      <button class="sheet-row" data-proxy="music">${ICON.music}<span>Lineup</span></button>
       <button class="sheet-row" data-proxy="cast">${ICON.cast}<span>Cast to TV</span></button>
       <button class="sheet-row" data-proxy="full">${ICON.full}<span>Full screen</span></button>
       <button class="sheet-row" data-proxy="settings">${ICON.gear}<span>Sound and graphics</span></button>
       <button class="sheet-row" data-proxy="exit">${ICON.close}<span>Leave the festival</span></button>
     </div>
-    <div class="hint glass">${isPhone() ? 'Change the <b>camera</b> on the right. In <b>Free</b>, swipe to look around and pinch to zoom.' : 'Change the <b>camera</b> on the right. In <b>Free</b>, drag to look around and scroll to zoom; zoom out to rise above the crowd.'}</div>
+    <div class="hint glass">${isPhone() ? 'Cameras are on the right. In Free, swipe to look around.' : 'Cameras are on the right. In Free, drag to look around and scroll to zoom.'}</div>
     <div class="toast glass" hidden></div>
-    <button class="tap-start" hidden><span class="tap-ring"></span><b>Tap to start the show</b><small>Your browser waits for a tap before it plays sound</small></button>
+    <button class="tap-start" hidden><span class="tap-ring"></span><b>Tap for sound</b><small>Browsers keep pages quiet until you tap.</small></button>
     <div class="scrim" hidden></div>
     <div class="panel glass cast-panel" role="dialog" aria-label="Cast to TV" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
@@ -134,7 +133,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     <div class="panel glass music-panel" role="dialog" aria-label="Tonight's lineup" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
       <div class="lineup-head">
-        <div><h4>Tonight's lineup</h4><p class="fine">Tap a DJ to switch. Audio from each DJ's own SoundCloud.</p></div>
+        <div><h4>Lineup</h4></div>
         <div class="lineup-btns"><button class="lineup-shuffle" data-lineup="shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg><span>Shuffle</span></button><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       </div>
       <div class="lineup" role="listbox" aria-label="DJs">${lineupCards()}
@@ -230,7 +229,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   engine.setStatsListener((s) => {
     stateEl.textContent = STATE_LABEL[s.state];
     stateEl.className = `state state-${s.state}`;
-    bpmEl.textContent = s.bpm > 0 ? `${s.bpm} BPM detected` : '';
+    bpmEl.textContent = s.bpm > 0 ? `${s.bpm} BPM` : '';
     perfEl.textContent = `${s.fps} fps · ${s.crowd.toLocaleString()} dancers${s.realistic ? '' : ' (simple)'} · ${s.quality} quality`;
   });
   const syncAudio = () => {
@@ -356,7 +355,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     spotifyOn = false;
     dock.hidden = true;
     dockFrame.innerHTML = '';
-    $<HTMLElement>('.now-track .title').textContent = 'Pick a DJ from the music menu';
+    $<HTMLElement>('.now-track .title').textContent = 'Nothing playing. Open the lineup to pick an act.';
     $<HTMLElement>('.now-track .artist').textContent = '';
   };
   // the DJ's music plays in SoundCloud's slim audio player at the bottom; the show runs on its own beat
@@ -376,8 +375,9 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     void engine.setAct({ name: a.name, look: a.look, band: a.band });
     $<HTMLElement>('.now-dj b').textContent = a.name;
     $<HTMLElement>('.dj-genre-hud').textContent = a.genre;
-    $<HTMLElement>('.now-track .title').textContent = 'Playing on SoundCloud';
-    $<HTMLElement>('.now-track .artist').textContent = 'Original performer';
+    // the SoundCloud strip at the bottom already shows the track
+    $<HTMLElement>('.now-track .title').textContent = '';
+    $<HTMLElement>('.now-track .artist').textContent = '';
     $<HTMLElement>('.dock-label').textContent = a.name;
     dockFrame.innerHTML = '';
     const frame = document.createElement('iframe');
@@ -422,14 +422,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         // previews one after another, a medley of the songs
         const toMedley = () => {
           medley = true;
-          showToast(`SoundCloud only lets most of ${a?.name ?? 'this band'}'s songs play as 30-second previews here, so this is a medley of them.`, 6000);
+          showToast(`Most of ${a?.name ?? 'this band'}'s tracks are 30-second previews on SoundCloud, so you'll hear a medley.`, 6000);
           w.skip(0);
           w.play();
         };
         if (previewSkips > 30) {
           previewSkips = 0;
           if (a?.band) return toMedley();
-          showToast(`${a?.name ?? 'This DJ'} only has previews on SoundCloud right now, so here's the next DJ.`, 4000);
+          showToast(`${a?.name ?? 'This act'} only has previews on SoundCloud. Skipping to the next act.`, 4000);
           nextDj(1);
         } else w.getCurrentSoundIndex((i) => w.getSounds((all) => (i >= all.length - 1 ? (a?.band ? toMedley() : nextDj(1)) : (w.next(), w.play()))));
         return;
@@ -471,7 +471,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     window.setTimeout(() => {
       if (isPlaying || userPaused) return;
       dock.classList.add('nudge');
-      showToast('Tap the play button in the SoundCloud strip at the bottom to start the sound.', 7000);
+      showToast('Press play in the SoundCloud strip at the bottom.', 7000);
     }, 2000);
   };
   tapStart.addEventListener('click', (e) => { e.stopPropagation(); startFromTap(); });
@@ -534,7 +534,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       if (act === 'tap') {
         const bpm = engine.autopilot.tap();
         b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');
-        if (bpm) showToast(`Locked to your taps: ${Math.round(bpm)} BPM`, 1600);
+        if (bpm) showToast(`${Math.round(bpm)} BPM from your taps`, 1600);
         return;
       }
       if (!widget) return act === 'next' ? nextDj(1) : act === 'prev' ? nextDj(-1) : undefined;
@@ -600,7 +600,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     .then(() => (loader.hidden = true))
     .catch((e) => {
       loader.hidden = true;
-      showToast(`The realistic crowd could not load, so the simple one is shown. (${(e as Error)?.message ?? e})`, 7000);
+      showToast(`Couldn't load the full crowd (${(e as Error)?.message ?? e}). Showing the simple one.`, 7000);
     });
   void Promise.all([characters, engine.studioReady]).then(() => opts.onShowReady?.());
 
@@ -661,7 +661,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   // copy of the show (Chrome's picker), or mirroring the whole screen or tab.
   const tryCast = async () => {
     if (castReq) {
-      try { await castReq.start(); showToast('Casting started. The TV plays the show and the music itself.', 4000); return; } catch { /* picker closed or no device */ }
+      try { await castReq.start(); showToast('Casting. The TV now plays the show and the music.', 4000); return; } catch { /* picker closed or no device */ }
     }
     toggleCast(true);
   };
