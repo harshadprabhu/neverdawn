@@ -26,8 +26,7 @@ function firstPick() {
 /** A pointer reached Enter: fetch the show's code and get ready to play the first act's music. */
 function preload() {
   void loadExperience();
-  firstPick();
-  warmMusic();
+  warmMusic(firstPick().songs[0][0]);
 }
 
 let entering = false;
@@ -57,7 +56,7 @@ async function enterShow(performerId?: string) {
   void audio.ctx.resume().catch(() => undefined); // unlock audio inside the Enter tap, for your own tracks later
   const dj = firstPick();
   // the music gets ready during the entrance, so it's there when the doors open
-  warmMusic();
+  warmMusic(dj.songs[0][0]);
   const experience = loadExperience();
   // the homepage flies through the gate while the show's code arrives
   const dived = leaveHome();

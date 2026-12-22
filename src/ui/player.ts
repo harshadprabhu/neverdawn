@@ -4,7 +4,7 @@
  * 200 px each way with nothing over it, and may put an advert first: the show waits for the song itself.
  * One player is kept from song to song, so the first tap's permission to make sound lasts.
  */
-import { SOUNDCLOUD } from '../config/soundcloud';
+import { onSoundCloud } from '../config/spotify';
 import { soundcloudApi } from './soundcloudPlayer';
 
 export interface PlayerEvents {
@@ -138,8 +138,8 @@ export class YouTubePlayer implements MusicPlayer {
 // ---- before the show opens -----------------------------------------------------------------------
 let linked = false;
 /** Start fetching what the first act needs, so its music is ready when the doors open. */
-export function warmMusic() {
-  if (SOUNDCLOUD) return void soundcloudApi().catch(() => undefined);
+export function warmMusic(first: string) {
+  if (onSoundCloud(first)) return void soundcloudApi().catch(() => undefined);
   if (!linked) {
     linked = true;
     for (const href of ['https://www.youtube.com', 'https://i.ytimg.com', 'https://www.google.com']) {

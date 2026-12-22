@@ -13,12 +13,11 @@ import { FestivalEngine } from '../engine/FestivalEngine';
 import { holdParsing } from '../engine/characters';
 import { YouTubePlayer, type MusicPlayer, type NowPlaying, type PlayerEvents } from './player';
 import { SoundCloudPlayer } from './soundcloudPlayer';
-import { SOUNDCLOUD } from '../config/soundcloud';
 import { mountPerfHud, wantsPerfHud } from './perfHud';
 import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
 import { lineupCards } from './lineup';
-import { CATEGORIES, SPOTIFY_ARTISTS, categoryOf, scoreId, watchUrl, type Category, type SpotifyArtist } from '../config/spotify';
+import { CATEGORIES, SPOTIFY_ARTISTS, categoryOf, onSoundCloud, scoreId, watchUrl, type Category, type SpotifyArtist } from '../config/spotify';
 import { indexesIn, pickAct, saveCategory, stepAct } from './category';
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
@@ -146,8 +145,12 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <div class="lineup" role="listbox" aria-label="Acts">${lineupCards()}
       </div>
     </div>
-    <div class="player${SOUNDCLOUD ? ' slim' : ''}" hidden>
+    <div class="player slim" hidden>
       <div class="pl-video" hidden></div>
+      <div class="yt-info">
+        <div class="yt-title"></div>
+        <div class="yt-controls"><button data-yt="play">▶ Play</button><button data-yt="next">⏭ Next</button><button data-yt="shuffle" aria-pressed="false">🔀 Shuffle: Off</button></div>
+      </div>
       <div class="pl-bar">
         <input class="pl-seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
         <div class="pl-info"><b class="pl-title"></b><span class="pl-by"></span></div>
@@ -416,7 +419,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   let songIndex = 0;
   /** what SoundCloud says is on: a playlist moves on by itself */
   let onNow: NowPlaying | null = null;
-  const site = SOUNDCLOUD ? 'SoundCloud' : 'YouTube';
+  let site = 'SoundCloud';
   let duration = 0, dragging = false, isPlaying = false, userPaused = false;
   /** songs in a row that wouldn't play here */
   let blocked = 0;
@@ -425,6 +428,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const setPlaying = (on: boolean) => {
     isPlaying = on;
     player.classList.toggle('playing', on);
+    $<HTMLElement>('[data-yt="play"]').textContent = on ? '⏸ Pause' : '▶ Play';
     musicPanel.classList.toggle('is-playing', on);
     if (on) { tapStart.hidden = true; player.classList.remove('nudge'); }
   };
@@ -496,7 +500,13 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     seek.style.setProperty('--at', '0%');
     duration = 0;
     markSong();
-    music ??= SOUNDCLOUD ? new SoundCloudPlayer(video, events) : new YouTubePlayer(video, events);
+    const sc = onSoundCloud(id);
+    site = sc ? 'SoundCloud' : 'YouTube';
+    if (music && music instanceof SoundCloudPlayer !== sc) { music.destroy(); music = null; }
+    player.classList.toggle('yt', !sc);
+    music ??= sc ? new SoundCloudPlayer(video, events) : new YouTubePlayer(video, events);
+    $<HTMLElement>('.dj-genre-hud').textContent = name;
+    $<HTMLElement>('.yt-title').textContent = `${a.name} - ${name}`;
     video.hidden = false;
     player.classList.add('has-video');
     engine.featureSource = 'autopilot';
@@ -529,7 +539,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     window.setTimeout(() => {
       if (isPlaying || userPaused) return;
       player.classList.add('nudge');
-      showToast(SOUNDCLOUD ? 'Press play in the SoundCloud player to start the music.' : 'Tap the video to start the music.', 7000);
+      showToast(site === 'SoundCloud' ? 'Press play in the SoundCloud player to start the music.' : 'Tap the video to start the music.', 7000);
     }, 3000);
   });
   let firstTap = true;
@@ -569,8 +579,15 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     openSpotify(a, last ? Math.max(0, a.songs.length - 1) : 0);
   };
   /** the act's next or previous song; past either end, the next or previous act */
+  let ytShuffle = false;
   const step = (by: 1 | -1) => {
     const a = SPOTIFY_ARTISTS[current];
+    // the small YouTube player goes round its own songs, in order or shuffled
+    if (!onSoundCloud(a.songs[songIndex][0])) {
+      const on = a.songs.flatMap(([id], i) => (onSoundCloud(id) ? [] : [i])), at = on.indexOf(songIndex);
+      const hop = ytShuffle && on.length > 1 ? 1 + Math.floor(Math.random() * (on.length - 1)) : by;
+      return openSpotify(a, on[(at + hop + on.length) % on.length]);
+    }
     if (music?.skip?.(by)) return;
     if (a.songs[songIndex + by]) openSpotify(a, songIndex + by);
     else nextDj(by, by < 0);
@@ -581,6 +598,17 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     const i = others[Math.floor(Math.random() * others.length)];
     openSpotify(SPOTIFY_ARTISTS[i]);
   };
+  const playPause = () => { userPaused = isPlaying; if (isPlaying) music?.pause(); else music?.play(); };
+  root.querySelectorAll<HTMLButtonElement>('[data-yt]').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (b.dataset.yt === 'play') return playPause();
+      if (b.dataset.yt === 'next') return step(1);
+      ytShuffle = !ytShuffle;
+      b.textContent = `🔀 Shuffle: ${ytShuffle ? 'On' : 'Off'}`;
+      b.classList.toggle('active', ytShuffle);
+      b.setAttribute('aria-pressed', String(ytShuffle));
+    }),
+  );
   root.querySelectorAll<HTMLButtonElement>('[data-mc]').forEach((b) =>
     b.addEventListener('click', () => {
       const act = b.dataset.mc;
@@ -591,7 +619,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         return;
       }
       if (act === 'hide' || act === 'show') return fold(act === 'hide');
-      if (act === 'play') { userPaused = isPlaying; if (isPlaying) music?.pause(); else music?.play(); }
+      if (act === 'play') playPause();
       else step(act === 'next' ? 1 : -1);
     }),
   );
