@@ -1,12 +1,12 @@
 /**
  * Show "autopilot": the lighting clock used while an act's music plays.
- * YouTube's audio can't be analysed (it plays inside YouTube's own frame), so the show
+ * SoundCloud's audio can't be analysed (it plays inside SoundCloud's own frame), so the show
  * follows the track's score instead (score.ts: its loudness, parts, beat and sung lines) at the
  * player's own position. Until a score arrives, or if there is none, it runs on a plain tempo grid:
  * the 16- and 32-bar phrases dance music is built on, with a big burst at every drop phrase.
  */
 import type { AudioFeatures, MusicState, SongNow } from './Analyzer';
-import { partsOf, unpackLevels, RAP, type Part, type Score } from './score';
+import { beatAt, partsOf, unpackLevels, RAP, type Part, type Score } from './score';
 
 const PLAN: [MusicState, number][] = [
   ['groove', 32],
@@ -17,6 +17,9 @@ const PLAN: [MusicState, number][] = [
   ['drop', 64],
 ];
 const TOTAL = PLAN.reduce((n, p) => n + p[1], 0);
+
+/** when the next sung line starts, seconds */
+const coming = (v: number[], t: number) => { for (let i = 0; i < v.length; i += 3) if (v[i] > t) return v[i] / 10; return undefined; };
 
 export class AutoPilot {
   readonly features: AudioFeatures = {
@@ -38,6 +41,10 @@ export class AutoPilot {
   private levels: number[] = [];
   /** quietest and loudest of the song's levels, to judge the rest by */
   private range: [number, number] = [0, 1];
+  /** the score's beats are followed (until the visitor taps their own), and how many of ours make one of its */
+  private follow = false;
+  private fold = 1;
+  private mouths: string[] = [];
   /** set briefly by a crowd shout-out: a full drop-style burst */
   boost = 0;
 
@@ -51,6 +58,7 @@ export class AutoPilot {
     this.drops = drops;
     this.score = null;
     this.features.song = undefined;
+    this.follow = false;
     this.offset = 0;
     this.t = 0;
     this.lastBeat = -1;
@@ -70,10 +78,30 @@ export class AutoPilot {
       while (bpm < 80) bpm *= 2;
       while (bpm > 180) bpm /= 2;
       this.features.bpm = bpm;
+      this.fold = bpm / s.b[0];
+      this.follow = s.b[1] !== undefined;
       this.offset = s.b[1] ?? 0;
     }
-    const n = Math.floor(Math.max(0, this.t - this.offset) / (60 / this.features.bpm));
+    this.mouths = s.m?.split(' ') ?? [];
+    const n = Math.floor(this.beats());
     this.lastBeat = this.features.beatCount = n;
+  }
+
+  /** beats since the first bar line, at time t: a band's own, where the score has followed them */
+  private beats(t = this.t) {
+    return Math.max(0, this.follow ? beatAt(this.score!, t) * this.fold : (t - this.offset) / (60 / this.features.bpm));
+  }
+  private readonly hit = (beat: number) => {
+    const a = this.follow ? this.score?.a : undefined;
+    return a ? +(a[Math.round((beat / this.fold) * 2)] ?? 0) / 9 : 0.5;
+  };
+
+  /** which syllable of a sung line it is: a line's last one is held, the others share the time evenly */
+  private syllable(line: number, u: number): [number, number] {
+    const m = this.mouths[line];
+    if (!m) return [-1, 0];
+    const x = u * (m.length + (m.length > 1 ? 1 : 0)), k = Math.min(m.length - 1, Math.floor(x));
+    return [+m[k], k === m.length - 1 && m.length > 1 ? (x - k) / 2 : x - k];
   }
 
   /** the song's loudness now, against its own quietest and loudest */
@@ -86,7 +114,9 @@ export class AutoPilot {
   private lastBreak: { from: number; lead: SongNow['lead'] } = { from: -1, lead: 'none' };
   /** who has a break between the sung lines: the guitar if the band plays through it, nobody if it's quiet */
   private breakLead(from: number, to: number) {
-    if (Math.abs(this.lastBreak.from - from) > 0.2) {
+    // a long one ends on the drummer, who brings the singer back in
+    if (this.lastBreak.from === from && this.lastBreak.lead === 'guitar' && to - from > 11 && to < this.score!.d - 1 && this.t > to - 2.5 - Math.max(5, (to - from) * 0.3)) return 'drums';
+    if (this.lastBreak.from !== from) {
       let sum = 0;
       const n = 24;
       for (let i = 0; i < n; i++) sum += this.loudness(from + ((to - from) * (i + 0.5)) / n);
@@ -99,28 +129,37 @@ export class AutoPilot {
   private songNow(): SongNow {
     const s = this.score!, t = this.t * 10, v = s.v;
     const loud = this.loudness();
-    let voice = -1, turn = 0, next = Infinity, since = Infinity;
+    let voice = -1, turn = 0, next = Infinity, since = Infinity, shape = -1, through = 0, end = 0;
     if (v) {
-      let prev = -1, coming = -1;
+      let prev = -1, ahead = -1;
       for (let i = 0; i < v.length; i += 3) {
-        if (v[i] > t) { coming = i; break; }
+        if (v[i] > t) { ahead = i; break; }
         prev = i;
       }
       if (prev >= 0) {
         since = (t - v[prev] - v[prev + 1]) / 10;
-        if (since < 0) voice = v[prev + 2];
+        end = (v[prev] + v[prev + 1]) / 10;
+        if (since < 0) {
+          voice = v[prev + 2];
+          [shape, through] = this.syllable(prev / 3, (t - v[prev]) / v[prev + 1]);
+        }
       }
-      if (coming >= 0) next = (v[coming] - t) / 10;
-      turn = voice >= 0 ? voice : coming >= 0 && (next < 2.5 || prev < 0) ? v[coming + 2] : prev >= 0 ? v[prev + 2] : 0;
+      if (ahead >= 0) next = (v[ahead] - t) / 10;
+      turn = voice >= 0 ? voice : ahead >= 0 && (next < 2.5 || prev < 0) ? v[ahead + 2] : prev >= 0 ? v[prev + 2] : 0;
     }
     let lead: SongNow['lead'] = turn === RAP ? 'rap' : 'voice';
     if (s.s) lead = s.s;
-    else if (v && voice < 0 && next > 2.5) {
+    else if (v?.length && voice < 0 && next > 2.5) {
       // between the lines: a short breath stays with the singer, a longer break belongs to the band
       const gap = Math.min(since, this.t) + next;
-      if (gap > 6.5 && since > 0.8) lead = this.breakLead(Math.max(0, this.t - since), Math.min(s.d, this.t + next));
+      if (gap > 6.5 && since > 0.8) lead = this.breakLead(end, coming(v, t) ?? s.d);
+    } else if (v && !v.length) {
+      // no words at all: the guitar and the drums take turns
+      const k = this.parts.findIndex((x) => this.t < x.to);
+      lead = loud < 0.3 ? 'none' : k % 2 ? 'drums' : 'guitar';
     }
-    return { timed: !!v, voice, turn, next, since, lead, loud };
+    const part = this.parts.find((x) => this.t < x.to);
+    return { timed: !!v?.length, voice, turn, next, since, lead, loud, shape, through, toPart: part ? this.beats(part.to) - this.beats() : Infinity, hit: this.hit };
   }
 
   /** A crowd shout-out: a few seconds of full drop energy with a burst at the start. */
@@ -138,7 +177,7 @@ export class AutoPilot {
       // a seek or a long stall: jump straight there. The beat count follows, but no beat fires
       // until the next real beat boundary (firing one here would flash the lights off the beat).
       this.t = position;
-      const n = Math.floor(Math.max(0, position - this.offset) / (60 / this.features.bpm));
+      const n = Math.floor(this.beats());
       this.lastBeat = n;
       this.features.beatCount = n;
     } else {
@@ -165,6 +204,7 @@ export class AutoPilot {
     while (bpm > 175) bpm /= 2;
     this.features.bpm = Math.round(bpm * 10) / 10;
     const beatLen = 60 / this.features.bpm;
+    this.follow = false;
     this.offset = ((this.t % beatLen) + beatLen) % beatLen;
     this.lastBeat = Math.floor((this.t - this.offset) / beatLen);
     return this.features.bpm;
@@ -174,7 +214,7 @@ export class AutoPilot {
     const beatLen = 60 / this.features.bpm;
     if (this.score) {
       const p = this.parts.find((x) => this.t < x.to) ?? this.parts[this.parts.length - 1];
-      if (p && this.t < this.score.d) return { state: p.state, inSec: Math.max(0, this.t - p.from) / beatLen, len: Math.max(0.1, p.to - p.from) / beatLen };
+      if (p && this.t < this.score.d) return { state: p.state, inSec: Math.max(0, beats - this.beats(p.from)), len: Math.max(0.1, this.beats(p.to) - this.beats(p.from)) };
       return { state: 'calm', inSec: 0, len: 1 };
     }
     // known drop times win over the phrase plan
@@ -196,8 +236,7 @@ export class AutoPilot {
     this.wall += dt;
     const paused = this.playing === false;
     if (!paused) this.t += dt;
-    const beatLen = 60 / f.bpm;
-    const beats = Math.max(0, this.t - this.offset) / beatLen;
+    const beats = this.beats();
     const n = Math.floor(beats);
     f.beatPhase = beats - n;
     // only forward: a small backward clock correction must not re-fire the beat just played

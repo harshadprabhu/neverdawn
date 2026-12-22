@@ -1,19 +1,18 @@
 // Works out a score (src/audio/score.ts) for every song in the set and writes public/scores/<act>.json.
 //   node --experimental-strip-types scripts/songs/build-scores.ts [act ...]
-// Songs: src/config/setlist.json. What is known about each: sources.json (length of the video; the
-// waveform of the same recording on the act's own SoundCloud, if it has one of that length).
-// Also uses LRCLIB (times of sung lines; the words are not kept) and Deezer (tempo).
+// Songs: src/config/soundcloud-set.json. sources.json has each track's length and the waveform picture
+// SoundCloud draws for it (both as its Widget API reports them).
+// Also uses LRCLIB (times of sung lines; of the words only the mouth's movements are kept) and Deezer (tempo).
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { beatGrid, levelsFromLines, levelsOf, packLevels, pickLines, searchTitle, type Score } from '../../src/audio/score.ts';
+import { accentsOf, barStart, beatGrid, followBeat, packBeats, levelsOf, packLevels, pickLines, searchTitle, type Score } from '../../src/audio/score.ts';
 
 const read = (p: string) => JSON.parse(fs.readFileSync(new URL(p, import.meta.url), 'utf8'));
-const songs: Record<string, [string, string][]> = read('../../src/config/setlist.json');
-const known: Record<string, Record<string, { d?: number; wave?: string; bpm?: number }>> = read('./sources.json');
-const usual: Record<string, number> = {}, bands = new Set<string>();
+const songs: Record<string, [string, string, number][]> = read('../../src/config/soundcloud-set.json');
+const known: Record<string, { d: number; wave: string }> = read('./sources.json');
+const usual: Record<string, number> = {};
 for (const m of fs.readFileSync(new URL('../../src/config/spotify.ts', import.meta.url), 'utf8').matchAll(/\{ name: (?:'([^']+)'|"([^"]+)")[\s\S]*?bpm: (\d+)/g)) {
   usual[m[1] ?? m[2]] = +m[3];
-  if (m[0].includes('band:')) bands.add(m[1] ?? m[2]);
 }
 const slug = (n: string) => n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 // answers are kept in $SCORE_CACHE (if set), so a second run only asks for what's missing
@@ -47,16 +46,16 @@ const q = encodeURIComponent;
 const only = process.argv.slice(2);
 const out: Record<string, Record<string, Score>> = {};
 const jobs = Object.entries(songs).filter(([a]) => !only.length || only.includes(a)).flatMap(([act, l]) => l.map(([id, title]) => ({ act, id, title })));
-const count: Record<string, { n: number; loud: number; lines: number; grid: number; tempo: number }> = {};
+const count: Record<string, { n: number; loud: number; lines: number; grid: number; live: number; tempo: number }> = {};
 
 async function work() {
   for (let j = jobs.shift(); j; j = jobs.shift()) {
-    const { act, id, title } = j, src = known[act][id];
-    const c = (count[act] ??= { n: 0, loud: 0, lines: 0, grid: 0, tempo: 0 });
+    const { act, id, title } = j, src = known[id];
+    const c = (count[act] ??= { n: 0, loud: 0, lines: 0, grid: 0, live: 0, tempo: 0 });
     c.n++;
-    const sec = src.d!, name = searchTitle(title), who = act.replace(/\.+$/, '');
+    const sec = src.d, name = searchTitle(title), who = act.replace(/\.+$/, '');
     const [wave, a, b, dz] = await Promise.all([
-      src.wave ? get(src.wave) : null,
+      get(`https://wave.sndcdn.com/${src.wave}`),
       get(`https://lrclib.net/api/search?track_name=${q(name)}&artist_name=${q(who)}`),
       get(`https://lrclib.net/api/search?q=${q(`${who} ${title.replace(/[()[\]]/g, ' ')}`)}`),
       get(`https://api.deezer.com/search?q=${q(`artist:"${who}" track:"${name}"`)}&limit=12`),
@@ -66,15 +65,20 @@ async function work() {
     const listed = KNOWN[`${act}|${title}`] ?? (hit ? (await get(`https://api.deezer.com/track/${hit.id}`))?.bpm || 0 : 0);
     const sung = pickLines([...(a ?? []), ...(b ?? [])], title, who, sec);
     const samples: number[] | undefined = wave?.samples;
-    // without the song's loudness: a band can still follow its sung lines; a DJ show keeps to the phrases
-    if (!samples && !(sung?.v.length && bands.has(act)) && !listed) continue;
-    const s: Score = { d: sec, w: samples ? packLevels(levelsOf(samples, sec)) : bands.has(act) && sung?.v.length ? packLevels(levelsFromLines(sung.v, sung.c, sec)) : '' };
+    if (!samples) continue;
+    const s: Score = { d: sec, w: packLevels(levelsOf(samples, sec)) };
     if (sung) Object.assign(s, sung);
-    const grid = samples ? beatGrid(samples, sec, listed || usual[act] || 120, listed > 0) : null;
-    if (grid) s.b = grid;
+    const grid = beatGrid(samples, sec, listed || usual[act] || 120, listed > 0);
+    if (grid) {
+      s.b = [grid[0], barStart(samples, sec, ...grid)];
+    } else {
+      const live = followBeat(samples, sec, listed || usual[act] || 120, listed > 0);
+      if (live) { Object.assign(s, packBeats(live.beats, samples, sec)); c.live++; }
+    }
+    if (s.b) s.a = accentsOf(samples, sec, s);
     else if (listed) s.b = [Math.round(listed * 10) / 10]; // the tempo is known, where its beats fall isn't
     (out[act] ??= {})[id] = s;
-    if (samples) c.loud++;
+    c.loud++;
     if (sung?.v.length) c.lines++;
     if (grid) c.grid++;
     if (s.b) c.tempo++;

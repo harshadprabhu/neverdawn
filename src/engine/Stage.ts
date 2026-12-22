@@ -34,7 +34,10 @@ export const FOCUS = {
   turn: 0,
   /** a band is on: the cameras stay with whoever is leading, wherever they go */
   band: false,
+  /** what the one in the lead plays: the cameras go to the hands */
+  plays: '' as '' | 'strings' | 'drums',
   reset() {
+    this.plays = '';
     this.band = false;
     this.head.set(0, STAGE.floorY + 1.55, STAGE.djZ);
     this.hands.set(0, STAGE.floorY + 1.05, STAGE.boothZ - 0.2);

@@ -90,6 +90,13 @@ const BAND_SHOTS: Shot[] = [
   SHOTS[14],
 ];
 
+/** the drummer sits high at the back behind everyone: over their shoulder, on the sticks, and from above */
+const DRUM_SHOTS: Shot[] = [
+  { beats: 8, fov: 36, pos: (t, o) => o.set(STAR.head.x + 2.3 - 0.5 * t, STAR.head.y + 0.55, STAR.head.z + 2.5), look: (_t, o) => o.set(STAR.head.x, STAR.head.y - 0.42, STAR.head.z + 0.3) },
+  { beats: 8, fov: 40, pos: (t, o) => o.set(STAR.head.x - 1.2 - 0.6 * t, STAR.head.y + 1.1, STAR.head.z + 2.1), look: (_t, o) => o.set(STAR.head.x, STAR.head.y - 0.6, STAR.head.z + 0.45) },
+  { beats: 8, fov: 50, pos: (t, o) => o.set(STAR.head.x + 1.1 - 0.5 * t, STAR.head.y + 0.6, STAR.head.z - 1.5), look: (_t, o) => o.set(STAR.head.x, STAR.head.y - 0.5, STAR.head.z + 1.6) },
+];
+
 export class CameraRig {
   mode: CameraMode = 'free';
   private turn = 0;
@@ -289,13 +296,18 @@ export class CameraRig {
       this.look.copy(this.eTarget);
       targetFov = 50;
     } else if (this.mode === 'cinematic') {
-      const shots = FOCUS.band ? BAND_SHOTS : SHOTS;
+      const shots = !FOCUS.band ? SHOTS : FOCUS.plays === 'drums' ? DRUM_SHOTS : BAND_SHOTS;
       if (this.shot >= shots.length) this.cut(0, f, time);
       const ease2 = 1 - Math.exp(-dt * 4.5);
       STAR.head.lerp(FOCUS.head, ease2);
       STAR.hands.lerp(FOCUS.hands, ease2);
-      if (FOCUS.band && FOCUS.turn !== this.turn) this.cut(0, f, time);
-      else if (f.dropPulse > 0.95 && this.lastDrop <= 0.95) this.cut(FOCUS.band ? 4 : DROP_SHOT, f, time);
+      if (FOCUS.band && FOCUS.turn !== this.turn) {
+        // straight there, not a pan across the stage; a guitar or bass break opens on the strings
+        STAR.head.copy(FOCUS.head);
+        STAR.hands.copy(FOCUS.hands);
+        this.cut(FOCUS.plays === 'strings' ? 3 : 0, f, time);
+      }
+      else if (f.dropPulse > 0.95 && this.lastDrop <= 0.95) this.cut(!FOCUS.band ? DROP_SHOT : FOCUS.plays === 'drums' ? 0 : 4, f, time);
       this.turn = FOCUS.turn;
       const s = shots[this.shot];
       const elapsedBeats = f.beatCount - this.shotStartBeat;
