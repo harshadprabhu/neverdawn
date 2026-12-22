@@ -4,7 +4,8 @@
 
 The recipe names the Rocketbox person and the colours of their clothes:
     { "base": "Adults/Male_Adult_11", "top": "#1b1b20", "bottom": "#23262e", "shoes": "#111", "hair": "#2a1c15",
-      "height": 1.0, "girth": 1.0 }
+      "height": 1.0, "girth": 1.0, "beard": "#1a1512", "beardFull": 0.6 }
+`girth` under 1 makes a leaner body (not the head, hands or feet); `beard` paints a short one, `beardFull` how dense.
 Clothes keep their folds and shading: only the colour changes. Skin is left alone. Bones get
 Mixamo-style names, so the band code drives every character the same way. No clips are written:
 all performers share one motion file (moves.py).
@@ -195,8 +196,96 @@ def crop_hair(img, mesh, slot, arm):
     return Image.fromarray((a * (1 - k[..., None]) + tone * k[..., None]).clip(0, 255).astype('uint8'), 'RGB')
 
 
+def beard(img, mesh, slot, arm):
+    """A short trimmed beard and moustache, painted on: fine hairs over the jaw, chin and upper lip."""
+    w, h = img.size
+    at = lambda n: arm.matrix_world @ arm.data.bones['Face_' + n].head_local
+    lip, low, corner, eye = at('MUpperLip'), at('MBottomLip'), at('LMouthCorner'), at('LEye')
+    wide, up = abs(corner.x), eye.z - lip.z
+    me, uv = mesh.data, mesh.data.uv_layers.active.data
+    step = lambda x, a, b: np.clip((x - a) / (b - a), 0, 1)
+
+    def amount(p):
+        # how much beard grows at a point of the face (z up, the face looks towards -y)
+        x, z, back = abs(p.x), p.z, p.y - lip.y
+        jaw = step(back, 0.012, 0.05)                      # towards the ear the edge climbs to the sideburn
+        edge = low.z - 0.004 + jaw * up * 0.42
+        cheek = step(edge - z, -0.008, 0.016)
+        chin = step(low.z - 0.006 - z, 0, 0.008)
+        tache = step(lip.z + 0.016 - z, 0, 0.005) * step(z, lip.z + 0.001, lip.z + 0.005) * step(wide + 0.010 - x, 0, 0.008)
+        side = step(lip.z + 0.012 - z, 0, 0.008) * step(x, wide + 0.003, wide + 0.011) * step(wide + 0.022 - x, 0, 0.008)
+        mouth = step(((x / (wide + 0.004)) ** 2 + ((z - (lip.z + low.z) / 2) / 0.012) ** 2) ** 0.5, 0.95, 1.25)
+        neck = step(z, low.z - 0.062, low.z - 0.042) * step(0.105 - back, 0, 0.02)
+        return max(max(cheek * max(jaw, step(x, wide, wide + 0.02)), chin, side) * mouth, tache) * neck
+    m = np.zeros((h, w))
+    for p in me.polygons:
+        if p.material_index != slot:
+            continue
+        v = [amount(mesh.matrix_world @ me.vertices[i].co) for i in p.vertices]
+        if max(v) <= 0:
+            continue
+        # a finer sampling than one value per corner: interpolate the point, then ask
+        P = [mesh.matrix_world @ me.vertices[i].co for i in p.vertices]
+        U = [(uv[l].uv.x * w, (1 - uv[l].uv.y) * h) for l in p.loop_indices]
+        for k in range(1, len(P) - 1):
+            (x0, y0), (x1, y1), (x2, y2) = U[0], U[k], U[k + 1]
+            den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+            if abs(den) < 1e-6:
+                continue
+            for y in range(max(0, int(min(y0, y1, y2))), min(h, int(max(y0, y1, y2)) + 2), 2):
+                for x in range(max(0, int(min(x0, x1, x2))), min(w, int(max(x0, x1, x2)) + 2), 2):
+                    a = ((y1 - y2) * (x - x2) + (x2 - x1) * (y - y2)) / den
+                    b = ((y2 - y0) * (x - x2) + (x0 - x2) * (y - y2)) / den
+                    if a > -0.05 and b > -0.05 and a + b < 1.05:
+                        m[y:y + 2, x:x + 2] = amount(P[0] * a + P[k] * b + P[k + 1] * (1 - a - b))
+    m = np.asarray(Image.fromarray((m * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(w / 340))).astype(float) / 255
+    # hairs: short strokes, mostly downwards, thinning out at the edges
+    rng = np.random.default_rng(7)
+    grain = Image.new('L', (w, h), 0)
+    d = ImageDraw.Draw(grain)
+    ys, xs = np.nonzero(m > 0.05)
+    size = w / 2048
+    for i in rng.integers(0, len(ys), int(len(ys) / (26 * size * size))):
+        x, y, lean = xs[i], ys[i], rng.normal(0, 0.45)
+        if rng.random() < m[y, x]:
+            n = rng.uniform(7, 15) * size
+            d.line([(x, y), (x + np.sin(lean) * n, y + np.cos(lean) * n)], fill=int(rng.uniform(120, 255)), width=max(1, round(1.6 * size)))
+    g = np.asarray(grain).astype(float) / 255
+    full = R.get('beardFull', 0.6)
+    k = (np.clip(g * 0.85 + full * 0.55, 0, 0.92) * m)[..., None]
+    a = np.asarray(img).astype(float)
+    return Image.fromarray((a * (1 - k) + hexrgb(R['beard'])[None, None] * k).clip(0, 255).astype('uint8'), 'RGB')
+
+
+def lean(mesh, arm):
+    """A leaner (or heavier) body: the torso, arms and legs drawn in towards their own bones."""
+    g = R['girth']
+    names = [x.name for x in mesh.vertex_groups]
+    segs = {}
+    for b in arm.data.bones:
+        n = b.name
+        if n.startswith('Face_') or any(x in n for x in ('Head', 'Neck', 'Hand', 'Foot', 'Toe', 'Jaw')):
+            continue
+        a, c = arm.matrix_world @ b.head_local, arm.matrix_world @ b.tail_local
+        segs[n] = (a, (c - a).normalized())
+    inv = mesh.matrix_world.inverted()
+    for v in mesh.data.vertices:
+        p = mesh.matrix_world @ v.co
+        move = p * 0
+        for q in v.groups:
+            if names[q.group] in segs:
+                a, d = segs[names[q.group]]
+                off = p - a
+                off = off - d * off.dot(d)
+                move += off * (g - 1) * q.weight
+        v.co = inv @ (p + move)
+
+
 def main():
     arm, meshes = load()
+    if 'girth' in R:
+        for mesh in meshes:
+            lean(mesh, arm)
     tmp = tempfile.mkdtemp()
     tex = os.path.join(src, 'Textures')
     files = {f.lower(): os.path.join(tex, f) for f in os.listdir(tex)}
@@ -236,6 +325,8 @@ def main():
                 img = img.convert('RGB')
                 if 'crop' in R:
                     img = crop_hair(img, mesh, i, arm)
+                if 'beard' in R:
+                    img = beard(img, mesh, i, arm)
             mat.use_nodes = True
             nt = mat.node_tree
             nt.nodes.clear()

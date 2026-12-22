@@ -2,7 +2,7 @@
 
 The people on stage are original characters: photo-textured people from Microsoft Rocketbox (MIT
 licence). The recipes here (`<id>.json`) choose a person near each musician's age and build and set the
-colours of plain clothes (and, for the Linkin Park singer, of the short hair). No real musician's face,
+colours of plain clothes (and, for the Linkin Park singer and rapper, the hair, short beard and build). No real musician's face,
 signature outfit or tattoos.
 What is real is the line-up (who sings, who plays what) and how the band performs.
 

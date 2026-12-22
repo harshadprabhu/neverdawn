@@ -1,8 +1,11 @@
 {
  "base": "Adults/Male_Adult_11",
- "top": "#121214",
- "bottom": "#141417",
- "shoes": "#8d8f92",
- "crop": "#2b211b",
+ "top": "#0d0d0f",
+ "bottom": "#1a1d24",
+ "shoes": "#111113",
+ "crop": "#1d1613",
+ "girth": 0.93,
+ "beard": "#3a2c24",
+ "beardFull": 0.12,
  "closeup": true
 }
