@@ -142,5 +142,6 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 ## Rock bands (22 Dec 2026)
 
 - Ten bands with their real live line-ups, played by original characters: Linkin Park, Imagine Dragons, Queen, Coldplay, Black Sabbath, AC/DC, Metallica, Guns N' Roses, Foo Fighters, Red Hot Chili Peppers. Sources: `docs/bands/README.md`.
+- Linkin Park is a tribute to Chester Bennington: the 2008 line-up with an original male singer, playing *Papercuts*, the band's own best-of album on SoundCloud (all 20 songs are his).
 - Pick DJs or Bands on the homepage or during the show. Only the chosen act downloads, and the browser keeps it.
 - Measured over 3 minutes of music per band: hands stay on the guitar and bass necks, players stay upright and keep clear of each other.

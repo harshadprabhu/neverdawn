@@ -350,7 +350,7 @@ export class FestivalEngine {
   private async mountBand(spec: BandSpec, accent: string) {
     const req = this.actRequest;
     this.unmountBand();
-    const band = new Band(spec, this.bandModels, this.show, accent);
+    const band = new Band(spec, this.bandModels, accent);
     // pictures to the graphics card and shaders compiled before it appears
     await this.prepare(band.group);
     if (req !== this.actRequest || this.act?.band !== spec) {

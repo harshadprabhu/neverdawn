@@ -9,7 +9,7 @@
   "underwear": true,
   "seed": 344,
   "gender": 1,
-  "ageYears": 47,
+  "ageYears": 31,
   "caucasian": 1,
   "asian": 0,
   "african": 0,
@@ -20,15 +20,14 @@
   "facialHair": "stubble",
   "beardColor": "#5a4a3c",
   "top": "oversized_tee",
-  "bottom": "trousers",
+  "bottom": "baggy_jeans",
   "shoes": "combat_boots",
   "garmentStyles": {
    "oversized_tee": {
     "color": "#3b3d42"
    },
-   "trousers": {
-    "color": "#141418",
-    "pattern": "solid"
+   "baggy_jeans": {
+    "color": "#20242c"
    }
   },
   "name": "lp-bass",

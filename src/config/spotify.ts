@@ -78,8 +78,10 @@ export const SPOTIFY_ARTISTS: SpotifyArtist[] = [
   { name: 'Marshmello', genre: 'Future bass / EDM', id: '64KEffDW9EtZ1y2vBYgq8T',
     look: { body: 'models/acts/mello.json', accessory: 'none', accent: '#ffb8ea', palette: ['#ff8ad8', '#7fe8ff', '#ffffff'], hype: 0.9, scratch: 0.2 }, videos: ['5YpSezDdpyE', '5M5UiAxHGaQ', 'Mkk9-CVu1qg', 'CbGuNX8Z1XQ'], soundcloud: 'https://soundcloud.com/marshmellomusic', bpm: 128, set: 'Latest tracks' },
   // ---- live rock bands: real line-ups and stage habits, original performers (see src/config/bands.ts)
-  { name: 'Linkin Park', genre: 'Nu metal / alternative rock', band: BANDS['Linkin Park'],
-    look: { body: 'dj', accessory: 'none', accent: '#ff3b30', palette: ['#ff3b30', '#f2f2f2', '#3a7bff'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/linkinpark', bpm: 105, set: BANDS['Linkin Park'].basis },
+  // Papercuts, the band's own best-of album: every song on it is sung by Chester Bennington. (Their
+  // profile page would start with the newest uploads instead, which are the current line-up's.)
+  { name: 'Linkin Park', genre: 'Nu metal / alternative rock', band: BANDS['Linkin Park'], tribute: true, tributeTo: 'Chester Bennington, 1976–2017',
+    look: { body: 'dj', accessory: 'none', accent: '#ff3b30', palette: ['#ff3b30', '#f2f2f2', '#3a7bff'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/linkinpark/sets/papercuts-4', bpm: 105, set: BANDS['Linkin Park'].basis },
   { name: 'Imagine Dragons', genre: 'Pop rock', band: BANDS['Imagine Dragons'],
     look: { body: 'dj', accessory: 'none', accent: '#ff8a00', palette: ['#ff8a00', '#1fd1ff', '#ffffff'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/imaginedragons', bpm: 120, set: BANDS['Imagine Dragons'].basis },
   { name: 'Queen', genre: 'Rock', band: BANDS['Queen'], tribute: true, tributeTo: 'Freddie Mercury, 1946–1991',

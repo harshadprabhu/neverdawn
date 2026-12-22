@@ -10,8 +10,10 @@ Rebuild a character with `bash scripts/build-bands.sh <id>`, then `node scripts/
 
 | Band | On our stage | Source |
 | --- | --- | --- |
-| Linkin Park | Two rectangular screen boxes hanging over the stage | [The Concert Chronicles, 2025](https://theconcertchronicles.com/2025/09/11/from-zero-world-tour-linkin-park-returns-to-arizona-after-a-decade/) |
-| Linkin Park | Second vocalist on keys, a DJ on turntables, bass, drums | [Wikipedia](https://en.wikipedia.org/wiki/Linkin_Park), [band member list](https://www.classicrockhistory.com/complete-list-of-linkin-park-band-members/) |
+| Linkin Park | The line-up with Chester Bennington, at Milton Keynes in 2008: lead singer, second vocalist who raps and plays keys, lead guitar, bass, turntables, drums | [Road to Revolution](https://en.wikipedia.org/wiki/Road_to_Revolution:_Live_at_Milton_Keynes) |
+| Linkin Park | The singer bounds from one side of the stage to the other all show | [PopMatters on the same concert](https://www.popmatters.com/70043-linkin-park-road-to-revolution-live-at-milton-keynes-songs-from-the-2496063521.html) |
+| Linkin Park | The two vocalists cross the stage and trade verses | [Rolling Stone, 2012](https://www.rollingstone.com/music/news/linkin-park-emote-hard-on-last-show-of-tour-with-incubus-20120911) |
+| Linkin Park | The crowd sings along with the singers (at that concert, during one song) | [Road to Revolution](https://en.wikipedia.org/wiki/Road_to_Revolution:_Live_at_Milton_Keynes) |
 | Imagine Dragons | The singer hits a huge drum on the loudest parts | [Daily Bruin, 2015](https://dailybruin.com/2015/09/29/concert-review-imagine-dragons-shares-songs-stories-with-fans-at-hollywood-palladium) (an earlier tour) |
 | Queen | Singer moves between piano and mic, leads the crowd in call and response | [Live Aid performance](https://en.wikipedia.org/wiki/Queen%27s_performance_at_Live_Aid), [History](https://www.history.com/articles/freddie-mercury-queen-live-aid-performance-1985) |
 | Queen | The mic on half a stand | [Microphone stand](https://en.wikipedia.org/wiki/Microphone_stand) |
@@ -31,5 +33,6 @@ Rebuild a character with `bash scripts/build-bands.sh <id>`, then `node scripts/
 - Where each player stands, how far they roam, and how hard each band nods its head.
 - The Guns N' Roses singer running the stage: widely said, but no source was found.
 - Guitar and bass colours, and everyone's clothes.
-- Metallica and Linkin Park played these tours in the round. Here every band plays our one front stage.
+- Metallica played this tour in the round. Here every band plays our one front stage.
+- Linkin Park's second vocalist also played rhythm guitar at that concert; ours raps and plays keys only.
 - Moves follow the music's beat and energy; they are not taken from any particular song or recording.

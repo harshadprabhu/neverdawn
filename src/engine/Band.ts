@@ -13,8 +13,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { AudioFeatures } from '../audio/Analyzer';
 import type { BandMember, BandSpec } from '../config/bands';
-import type { Show } from './show';
-import { FOCUS, makeLedMaterial, STAGE } from './Stage';
+import { FOCUS, STAGE } from './Stage';
 import { aimBone, hdMaterial } from './RealPerformer';
 import * as K from './bandKit';
 
@@ -417,12 +416,11 @@ export class Band {
   private dropBeat = -100;
   private block = -1;
   private wasPlaying = false;
-  private readonly cubes: THREE.ShaderMaterial[] = [];
   private readonly vocalist: Member | null;
   /** the crowd answers the singer (call and response): a crowd mood to show, or null */
   crowdMood: number | null = null;
 
-  constructor(readonly spec: BandSpec, models: Map<string, GLTF>, show: Show, accent: string) {
+  constructor(readonly spec: BandSpec, models: Map<string, GLTF>, accent: string) {
     this.keep = new Set(Object.values(this.mats) as THREE.Material[]);
     this.mats.glow.color.set(accent);
     for (const s of spec.members) {
@@ -433,10 +431,10 @@ export class Band {
       this.group.add(m.group);
     }
     this.vocalist = this.members.find((m) => m.spec.role === 'vocals') ?? null;
-    this.buildGear(show);
+    this.buildGear();
   }
 
-  private buildGear(show: Show) {
+  private buildGear() {
     const { mats, spec } = this;
     const put = (o: THREE.Object3D, x: number, y: number, z: number, yaw = 0) => {
       o.position.set(x, y, z);
@@ -531,23 +529,6 @@ export class Band {
       for (const [x, z] of spots) {
         put(K.makeMicStand(v.headH + 0.02, mats), x, FLOOR, z + 0.42, Math.PI);
         this.micSpots.push(new THREE.Vector3(x, 0, z));
-      }
-    }
-    if (spec.hangingCubes) {
-      for (const sx of [-1, 1]) {
-        const mat = makeLedMaterial(show, { cols: 72, rows: 52, aspect: 3.6 / 2.6, brightness: 1.1 });
-        this.cubes.push(mat);
-        this.disposables.push(mat);
-        const shellMat = mats.black;
-        const box = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.6, 3.6), [mat, mat, shellMat, shellMat, mat, mat]);
-        box.position.set(6.5 * sx, 10.3, -15.6);
-        box.rotation.y = 0.35 * sx;
-        this.group.add(box);
-        for (const cx of [-1.4, 1.4]) {
-          const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.5, 4), mats.chrome);
-          cable.position.set(6.5 * sx + cx, 12.35, -15.6);
-          this.group.add(cable);
-        }
       }
     }
     if (spec.confetti) {

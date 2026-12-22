@@ -8,25 +8,24 @@
   "faceShapes": false,
   "underwear": true,
   "seed": 311,
-  "gender": 0,
-  "ageYears": 38,
+  "gender": 1,
+  "ageYears": 32,
   "caucasian": 1,
   "asian": 0,
   "african": 0,
-  "weight": 0.35,
-  "muscle": 0.45,
-  "hair": "long01",
-  "hairTint": "#2a1c15",
+  "weight": 0.4,
+  "muscle": 0.55,
+  "hair": "short03",
+  "hairTint": "#3a2a1e",
   "top": "tank_top",
-  "bottom": "trousers",
-  "shoes": "combat_boots",
+  "bottom": "baggy_jeans",
+  "shoes": "shoes03",
   "garmentStyles": {
    "tank_top": {
-    "color": "#121216"
+    "color": "#1b1b20"
    },
-   "trousers": {
-    "color": "#18181d",
-    "pattern": "solid"
+   "baggy_jeans": {
+    "color": "#23262e"
    }
   },
   "accessories": [

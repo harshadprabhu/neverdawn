@@ -52,8 +52,6 @@ export interface BandSpec {
   mics?: [number, number][];
   /** a stripped-down mic stand (no base) that the singer carries */
   stickMic?: boolean;
-  /** two big rectangular screen boxes hanging over the stage */
-  hangingCubes?: boolean;
   /** LED wristbands lighting up the whole crowd in time */
   wristbands?: boolean;
   /** confetti over the crowd on the big moments */
@@ -68,11 +66,11 @@ export interface BandSpec {
 
 export const BANDS: Record<string, BandSpec> = {
   'Linkin Park': {
-    basis: 'From Zero World Tour line-up (2024–26)',
-    hangingCubes: true,
+    basis: 'Milton Keynes Bowl, 29 June 2008',
+    callAndResponse: true,
     headbang: 0.6,
     members: [
-      { role: 'vocals', id: 'lp-vox', at: [0.6, -12.2], style: 'roam' },
+      { role: 'vocals', id: 'lp-vox', at: [0.6, -12.2], style: 'runner' },
       { role: 'mc', id: 'lp-mc', at: [-6.4, -16.4] },
       { role: 'guitar', id: 'lp-gtr', at: [-3.6, -14.2], finish: '#0c0c0f' },
       { role: 'bass', id: 'lp-bass', at: [3.8, -14.2], finish: '#7a0d12' },
