@@ -30,7 +30,7 @@ import type { ActLook } from '../config/spotify';
 import { Pyro } from './Pyro';
 import { RealCrowd } from './RealCrowd';
 import { RealPerformer } from './RealPerformer';
-import { CROWD_BASE, CROWD_FILES, DJ_FILE, loadGLTF } from './characters';
+import { bakedVariant, CROWD_BASE, CROWD_FILES, DJ_FILE, loadGLTF, nextFrame } from './characters';
 import { AutoPilot } from '../audio/AutoPilot';
 import { LensPass } from './LensPass';
 import { playShout, type ShoutKind } from '../audio/crowdShout';
@@ -214,11 +214,11 @@ export class FestivalEngine {
   }
 
   /** The DJ and crowd for the current quality: realistic when loaded, else the light procedural ones. */
-  private makeCharacters(): { performer: FestivalEngine['performer']; crowd: FestivalEngine['crowd'] } {
+  private makeCharacters(deferImpostors = false): { performer: FestivalEngine['performer']; crowd: FestivalEngine['crowd'] } {
     const q = QUALITY[this.qualityLevel];
     if (this.assets) {
       try {
-        const crowd = new RealCrowd(this.show, this.assets.crowd, this.renderer, q.nearCrowd, q.farCrowd, CROWD_BASE.slice(0, this.assets.crowd.length));
+        const crowd = new RealCrowd(this.show, this.assets.crowd, this.renderer, q.nearCrowd, q.farCrowd, CROWD_BASE.slice(0, this.assets.crowd.length), deferImpostors);
         const performer = this.makeRealPerformer();
         this.realistic = true;
         return { performer, crowd };
@@ -254,22 +254,67 @@ export class FestivalEngine {
     let body = a.dj;
     if (look && typeof look.body === 'number') body = a.crowd[look.body] ?? a.dj;
     else if (look && typeof look.body === 'string') body = this.actModels.get(look.body) ?? a.dj;
-    return new RealPerformer(body, this.performerCfg, this.booth, look && body !== a.dj ? look : look && look.body === 'dj' ? look : null);
+    // the act's look goes with its own model (which may also be standing in as the default DJ)
+    const ownModel = look && typeof look.body === 'string' && body === this.actModels.get(look.body);
+    return new RealPerformer(body, this.performerCfg, this.booth, look && (body !== a.dj || ownModel || look.body === 'dj') ? look : null);
   }
 
-  private swapPerformer() {
+  private async swapPerformer() {
     if (!this.assets || !this.realistic) return;
-    this.scene.remove(this.performer.group);
-    this.performer.dispose();
+    const req = this.actRequest;
+    let next: FestivalEngine['performer'];
     try {
-      this.performer = this.makeRealPerformer();
+      next = this.makeRealPerformer();
     } catch (e) {
       console.error(e);
       this.act = null;
-      this.performer = this.makeRealPerformer();
+      next = this.makeRealPerformer();
     }
+    // ready on the graphics card before it steps on stage, so the show doesn't stall
+    await this.prepare(next.group);
+    if (req !== this.actRequest || !this.assets) {
+      next.dispose();
+      return;
+    }
+    this.scene.remove(this.performer.group);
+    this.performer.dispose();
+    this.performer = next;
     this.performer.group.visible = !this.band;
     this.scene.add(this.performer.group);
+  }
+
+  /**
+   * Get models ready to appear without a stall: their pictures go to the graphics card a few per
+   * frame (else all at once on their first frame), then their shaders compile in the background.
+   */
+  private async prepare(...groups: THREE.Object3D[]) {
+    const textures = new Set<THREE.Texture>();
+    const add = (v: unknown) => {
+      const t = v as THREE.Texture | null;
+      if (t?.isTexture && !t.isRenderTargetTexture) textures.add(t);
+    };
+    for (const g of groups)
+      g.traverse((o) => {
+        const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        for (const m of mat ? (Array.isArray(mat) ? mat : [mat]) : []) {
+          Object.values(m).forEach(add);
+          const uniforms = { ...((m as THREE.ShaderMaterial).uniforms ?? {}), ...(m.userData?.u ?? {}) } as Record<string, { value?: unknown }>;
+          for (const u of Object.values(uniforms)) add(u?.value);
+        }
+      });
+    let t0 = performance.now();
+    for (const t of textures) {
+      this.renderer.initTexture(t);
+      if (performance.now() - t0 > 6) {
+        await nextFrame();
+        t0 = performance.now();
+      }
+    }
+    const holder = new THREE.Group();
+    const parents = groups.map((g) => g.parent);
+    holder.add(...groups);
+    await this.renderer.compileAsync(holder, this.camera, this.scene).catch(() => undefined);
+    groups.forEach((g, i) => (parents[i] ? parents[i]!.add(g) : holder.remove(g)));
   }
 
   /** Put a band on stage (their models must be loaded): the DJ and booth step aside. */
@@ -277,8 +322,8 @@ export class FestivalEngine {
     const req = this.actRequest;
     this.unmountBand();
     const band = new Band(spec, this.bandModels, this.show, accent);
-    // compile its shaders off the main thread before it appears
-    await this.renderer.compileAsync(band.group, this.camera, this.scene).catch(() => undefined);
+    // pictures to the graphics card and shaders compiled before it appears
+    await this.prepare(band.group);
     if (req !== this.actRequest || this.act?.band !== spec) {
       band.dispose();
       return;
@@ -352,24 +397,56 @@ export class FestivalEngine {
       }
       if (req !== this.actRequest) return; // another artist was picked meanwhile
     }
-    this.swapPerformer();
+    await this.swapPerformer();
   }
 
   private pendingBand = false;
 
+  /**
+   * When the automatic quality may start judging the frame rate: not while the show is still
+   * loading (those slow frames would trigger a step-down, which rebuilds the whole scene at once
+   * and froze the show for seconds right after the doors opened).
+   */
+  private judgeFrom = Infinity;
+
   async loadCharacters(onProgress?: (done: number, total: number) => void) {
-    const files = [DJ_FILE, ...CROWD_FILES.slice(0, QUALITY[this.qualityLevel].crowdModels)];
+    try {
+      await this.loadCharactersNow(onProgress);
+    } finally {
+      this.judgeFrom = this.time + 4;
+      this.frameTimes = [];
+    }
+  }
+
+  private async loadCharactersNow(onProgress?: (done: number, total: number) => void) {
+    // an act with a model of its own stands in for the default DJ, whose 2.6 MB model is then
+    // never downloaded (it's only needed for an act without one)
+    const actBody = typeof this.act?.look.body === 'string' ? this.act.look.body : null;
+    const files = [actBody ?? DJ_FILE, ...CROWD_FILES.slice(0, QUALITY[this.qualityLevel].crowdModels)];
     let done = 0;
     const tick = () => onProgress?.(++done, files.length);
     const [dj, ...crowd] = await Promise.all(files.map((f) => loadGLTF(f).then((g) => (tick(), g))));
-    if (!this.running && !this.wanted && !this.raf) return; // disposed meanwhile
+    const gone = () => !this.running && !this.wanted && !this.raf; // disposed meanwhile
+    if (gone()) return;
+    // Getting the realistic crowd ready is a few seconds of work in all. Done in one go it froze
+    // the show just as the doors opened, so it runs in small pieces with a frame between each:
+    // each body's dances are baked one per frame...
+    for (const g of crowd) {
+      bakedVariant(g);
+      await nextFrame();
+      if (gone()) return;
+    }
     this.assets = { dj, crowd };
-    const next = this.makeCharacters();
-    // get their shaders ready before they go on stage, so swapping them in doesn't freeze a frame
-    const holder = new THREE.Group();
-    holder.add(next.performer.group, next.crowd.group);
-    await this.renderer.compileAsync(holder, this.camera, this.scene).catch(() => undefined);
-    holder.remove(next.performer.group, next.crowd.group);
+    const next = this.makeCharacters(true);
+    // ...the far crowd's sprites are drawn a few poses per frame...
+    if (next.crowd instanceof RealCrowd) await next.crowd.finish(nextFrame);
+    // ...then their pictures go to the graphics card a few per frame and their shaders compile
+    await this.prepare(next.performer.group, next.crowd.group);
+    if (gone()) {
+      next.performer.dispose();
+      next.crowd.dispose();
+      return;
+    }
     this.swapCharacters(next);
     if (this.band) this.performer.group.visible = false;
     if (this.pendingBand && this.act?.band) {
@@ -627,7 +704,7 @@ export class FestivalEngine {
     const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
     this.fps = 1 / Math.max(avg, 1e-3);
     // automatic step-down: sustained < 30 fps for 3 s drops one quality level
-    if (this.autoQuality && this.frameTimes.length >= 60) {
+    if (this.autoQuality && this.time > this.judgeFrom && this.frameTimes.length >= 60) {
       if (this.fps < 30) {
         if (this.slowSince < 0) this.slowSince = this.time;
         if (this.time - this.slowSince > 3) {

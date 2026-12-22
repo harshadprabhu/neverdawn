@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three';
 import type { AudioFeatures } from '../audio/Analyzer';
-import { bakeVariant, CLIPS, type BakedVariant } from './characters';
+import { bakedVariant, CLIPS, type BakedVariant } from './characters';
 import { FOH } from './Grounds';
 import { GLSL_FOG, GLSL_POOLS, type Show } from './show';
 import { STAGE } from './Stage';
@@ -267,8 +267,10 @@ export class RealCrowd {
     farMax: number,
     /** which original body each model shares a face with (same number = keep apart) */
     private readonly groups: number[] = gltfs.map((_, i) => i),
+    /** leave the far crowd's sprite atlas for finish(), which draws it a few poses per frame */
+    deferImpostors = false,
   ) {
-    const variants = gltfs.map((g) => bakeVariant(g));
+    const variants = gltfs.map((g) => bakedVariant(g));
     const slots = layoutField(11).sort((a, b) => a.d - b.d).slice(0, nearMax + farMax);
     const N = slots.length;
     this.nearMax = Math.min(nearMax, N);
@@ -336,9 +338,34 @@ export class RealCrowd {
     });
 
     // ---- far tier: impostor cards for every spot (hidden where a 3D person stands) ----------
-    if (N > this.nearMax) this.buildImpostors(renderer, rnd);
     // start with the view from your own spot in the crowd
-    this.assignNear((i) => slots[i].d);
+    this.startScore = (i) => slots[i].d;
+    if (N > this.nearMax) {
+      if (deferImpostors) this.pendingImpostors = () => this.impostorSteps(renderer, rnd);
+      else for (const it = this.impostorSteps(renderer, rnd); !it.next().done; );
+    }
+    this.assignNear(this.startScore);
+  }
+
+  private readonly startScore: (i: number) => number;
+  private pendingImpostors: (() => Generator<void>) | null = null;
+
+  /**
+   * Draw the far crowd's sprite atlas (hundreds of small renders) a few poses at a time, giving a
+   * frame back every few milliseconds, so the show keeps moving while the crowd gets ready.
+   */
+  async finish(nextFrame: () => Promise<void>) {
+    const steps = this.pendingImpostors?.();
+    this.pendingImpostors = null;
+    if (!steps) return;
+    // a few milliseconds of drawing per frame: quick devices finish sooner, slow ones never stall
+    for (let t = performance.now(); !steps.next().done; ) {
+      if (performance.now() - t > 6) {
+        await nextFrame();
+        t = performance.now();
+      }
+    }
+    this.assignNear(this.startScore);
   }
 
   private readonly nearMax: number;
@@ -428,7 +455,7 @@ export class RealCrowd {
   private readonly tmpV = new THREE.Vector3();
 
   /** Render every character type into a sprite atlas, then draw far dancers as cards. */
-  private buildImpostors(renderer: THREE.WebGLRenderer, rnd: () => number) {
+  private *impostorSteps(renderer: THREE.WebGLRenderer, rnd: () => number): Generator<void> {
     // one frame per beat over an 8-beat loop; the card shader blends neighbouring frames
     const FR = 8; // frames per clip
     const LOOP_BEATS = 8;
@@ -466,10 +493,22 @@ export class RealCrowd {
     rimL.position.set(0, 0.5, -1);
     scene.add(rimL);
     const cam = new THREE.OrthographicCamera(-0.5, 0.5, 1.98, -0.02, -5, 5);
-    const prevTarget = renderer.getRenderTarget();
+    let prevTarget = renderer.getRenderTarget();
     const prevClear = renderer.getClearColor(new THREE.Color());
-    const prevAlpha = renderer.getClearAlpha();
+    let prevAlpha = renderer.getClearAlpha();
     renderer.setClearColor(0x000000, 0);
+    // between batches the show renders its own frames: hand its render target and clear colour back
+    const pause = () => {
+      atlas.scissorTest = false;
+      renderer.setRenderTarget(prevTarget);
+      renderer.setClearColor(prevClear, prevAlpha);
+    };
+    const resume = () => {
+      prevTarget = renderer.getRenderTarget();
+      renderer.getClearColor(prevClear);
+      prevAlpha = renderer.getClearAlpha();
+      renderer.setClearColor(0x000000, 0);
+    };
     // each pose is drawn into a small multisampled tile, then copied into its place in the atlas;
     // mipmaps are built once at the end rather than after every tile
     atlas.texture.generateMipmaps = false;
@@ -492,7 +531,7 @@ export class RealCrowd {
     const totalTiles = nv * tilesPerVariant;
     let drawn = 0;
 
-    this.tiers.slice(0, nv).forEach((tier, vi) => {
+    for (const [vi, tier] of this.tiers.slice(0, nv).entries()) {
       // a single posed instance of this character
       const posers: THREE.Mesh[] = tier.meshes.map((m) => {
         const g = (m.geometry as THREE.InstancedBufferGeometry).clone() as THREE.InstancedBufferGeometry;
@@ -532,6 +571,11 @@ export class RealCrowd {
             atlas.scissorTest = true;
             renderer.setRenderTarget(atlas);
             renderer.render(copyScene, cam);
+            if (drawn < totalTiles) {
+              pause();
+              yield;
+              resume();
+            }
           }
       for (const mat of tier.mats) {
         mat.userData.u.uForceClip.value = -1;
@@ -541,7 +585,7 @@ export class RealCrowd {
         scene.remove(p);
         p.geometry.dispose();
       });
-    });
+    }
     atlas.scissorTest = false;
     atlas.viewport.set(0, 0, atlas.width, atlas.height);
     renderer.setRenderTarget(prevTarget);
