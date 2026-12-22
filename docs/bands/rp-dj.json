@@ -1,0 +1,16 @@
+{
+ "base": "Adults/Male_Adult_17",
+ "top": "#17181c",
+ "bottom": "#1f2026",
+ "shoes": "#e4e4e6",
+ "sleeves": "long",
+ "plain": true,
+ "skin": 0.7,
+ "phones": "#0f0f12",
+ "hat": {
+  "kind": "cap",
+  "color": "#1c1d23",
+  "curve": 0.012,
+  "peak": "#2c2d36"
+ }
+}

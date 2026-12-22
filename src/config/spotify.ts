@@ -1,5 +1,5 @@
 /**
- * The acts: internationally known DJs and rock bands, whose music plays from official YouTube uploads, or
+ * The acts: internationally known DJs, rock bands and rappers, whose music plays from official YouTube uploads, or
  * from their own SoundCloud pages (config/soundcloud.ts).
  *
  * Their names appear only as a music choice. The on-stage performer stays an original
@@ -47,7 +47,7 @@ export interface SpotifyArtist {
   tributeTo?: string;
   /** words for the stage screens in place of the act's name */
   message?: string;
-  /** a live band (rock): its line-up and stage, in place of the DJ booth */
+  /** a live act (rock band or rapper): its line-up and stage, in place of the DJ booth */
   band?: BandSpec;
 }
 
@@ -101,6 +101,29 @@ const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
     look: { body: 'dj', accessory: 'none', accent: '#ff3b30', palette: ['#ff3b30', '#ffffff', '#ffd23f'], hype: 0.8, scratch: 0 }, bpm: 130 },
   { name: 'Red Hot Chili Peppers', genre: 'Funk rock', band: BANDS['Red Hot Chili Peppers'],
     look: { body: 'dj', accessory: 'none', accent: '#ff6a1f', palette: ['#ff6a1f', '#ffd23f', '#3aff8a'], hype: 0.8, scratch: 0 }, bpm: 110 },
+  // ---- rap acts: the same (see src/config/bands.ts)
+  { name: 'Eminem', genre: 'Hip hop', band: BANDS['Eminem'],
+    look: { body: 'dj', accessory: 'none', accent: '#ff2a2a', palette: ['#ff2a2a', '#ffffff', '#2f6bff'], hype: 0.8, scratch: 0 }, bpm: 95 },
+  { name: 'JAY-Z', genre: 'Hip hop', band: BANDS['JAY-Z'],
+    look: { body: 'dj', accessory: 'none', accent: '#ffffff', palette: ['#ffffff', '#e0b04a', '#3a66ff'], hype: 0.8, scratch: 0 }, bpm: 92 },
+  { name: 'Kendrick Lamar', genre: 'West Coast hip hop', band: BANDS['Kendrick Lamar'],
+    look: { body: 'dj', accessory: 'none', accent: '#ff2f3a', palette: ['#ff2f3a', '#ffffff', '#2f56ff'], hype: 0.8, scratch: 0 }, bpm: 95 },
+  { name: 'Nas', genre: 'East Coast hip hop', band: BANDS['Nas'],
+    look: { body: 'dj', accessory: 'none', accent: '#ffb547', palette: ['#ffb547', '#ff5a2a', '#ffffff'], hype: 0.8, scratch: 0 }, bpm: 90 },
+  { name: '2Pac', genre: 'West Coast hip hop', band: BANDS['2Pac'], tribute: true, tributeTo: 'Tupac Shakur, 1971–1996',
+    look: { body: 'dj', accessory: 'none', accent: '#ff3a2a', palette: ['#ff3a2a', '#ffc14a', '#ffffff'], hype: 0.8, scratch: 0 }, bpm: 92 },
+  { name: 'The Notorious B.I.G.', genre: 'East Coast hip hop', band: BANDS['The Notorious B.I.G.'], tribute: true, tributeTo: 'Christopher Wallace, 1972–1997',
+    look: { body: 'dj', accessory: 'none', accent: '#ffd23f', palette: ['#ffd23f', '#ff4a3a', '#8a4aff'], hype: 0.8, scratch: 0 }, bpm: 93 },
+  { name: 'Lil Wayne', genre: 'Southern hip hop', band: BANDS['Lil Wayne'],
+    look: { body: 'dj', accessory: 'none', accent: '#2fe08a', palette: ['#2fe08a', '#ffffff', '#ff3a3a'], hype: 0.8, scratch: 0 }, bpm: 80 },
+  { name: 'Drake', genre: 'Hip hop / R&B', band: BANDS['Drake'],
+    look: { body: 'dj', accessory: 'none', accent: '#6fb7ff', palette: ['#6fb7ff', '#ffffff', '#ff9a3a'], hype: 0.8, scratch: 0 }, bpm: 95 },
+  { name: 'Snoop Dogg', genre: 'West Coast hip hop', band: BANDS['Snoop Dogg'],
+    look: { body: 'dj', accessory: 'none', accent: '#4aa8ff', palette: ['#4aa8ff', '#8a5cff', '#ffd23f'], hype: 0.8, scratch: 0 }, bpm: 94 },
+  { name: 'Nicki Minaj', genre: 'Hip hop / pop', band: BANDS['Nicki Minaj'],
+    look: { body: 'dj', accessory: 'none', accent: '#ff4fae', palette: ['#ff4fae', '#ff9ad4', '#b04aff'], hype: 0.8, scratch: 0 }, bpm: 115 },
+  { name: '50 Cent', genre: 'East Coast hip hop', band: BANDS['50 Cent'],
+    look: { body: 'dj', accessory: 'none', accent: '#ff7a1a', palette: ['#ff7a1a', '#ff2a2a', '#ffffff'], hype: 0.8, scratch: 0 }, bpm: 92 },
 ];
 const YT_SET = SETLIST as unknown as Record<string, [string, string][]>;
 /** a song is a SoundCloud link or, if not, a YouTube video id */
@@ -112,12 +135,13 @@ export const SPOTIFY_ARTISTS: SpotifyArtist[] = ACTS.map((a) => ({ ...a, songs: 
 export const scoreId = (act: string, [id, title]: SpotifyArtist['songs'][number]) => (onSoundCloud(id) ? YT_SET[act]?.find(([, t]) => t === title)?.[0] : id);
 
 /** The show categories picked at the start: only the chosen kind of act downloads. */
-export type Category = 'dj' | 'rock';
+export type Category = 'dj' | 'rock' | 'rap';
 export const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'dj', label: 'DJs' },
   { id: 'rock', label: 'Bands' },
+  { id: 'rap', label: 'Rap' },
 ];
-export const categoryOf = (a: SpotifyArtist): Category => (a.band ? 'rock' : 'dj');
+export const categoryOf = (a: SpotifyArtist): Category => (a.band?.rap ? 'rap' : a.band ? 'rock' : 'dj');
 
 /** the song's own page, for when the player is blocked */
 export const watchUrl = (id: string) => onSoundCloud(id) ? id : `https://www.youtube.com/watch?v=${id}`;

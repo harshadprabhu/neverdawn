@@ -6,10 +6,12 @@ The recipe names the Rocketbox person and the colours of their clothes:
     { "base": "Adults/Male_Adult_11", "top": "#1b1b20", "bottom": "#23262e", "shoes": "#111", "hair": "#2a1c15",
       "height": 1.0, "girth": 1.0, "beard": "#1a1512", "beardFull": 0.6,
       "beardStyle": "chin", "spikes": ["#0c0a0a", "#7d1512"], "earrings": "#c9ccd2" }
-`girth` under 1 makes a leaner body (not the head, hands or feet); `beard` paints a short one, `beardFull` how dense, "chin" only a chin beard;
+`head` puts another person's head on the body (skin matched). `girth` under 1 makes a leaner body (not the head, hands or feet); `beard` paints a short one, `beardFull` how dense, "chin" only a chin beard;
 `spikes` swaps the hair for a short spiky cut, some of the front tips in the second colour.
 Longer hair, moustaches, hats, glasses, things worn and painted details (`mane`, `face`, `hat`, `glasses`, `phones`, `scarf`,
-`towel`, `paint`): see looks.py. `strip` drops the person's own hair strands.
+`towel`, `chain`, `paint`): see looks.py. `skin` deepens (under 1) or lightens the skin, `heavy` fills out the face and neck, `bald` clears
+the hair painted on the head, `trim` cuts big hair down to the skull, `hoodUp` dyes a hood that's up with the top, `press` flattens a cap or thick hair that is part of the head's shape, `keep` leaves a shirt lighter
+than that (0..255) its own colour under the dyed jacket. `strip` drops the person's own hair strands.
 Clothes keep their folds and shading: only the colour changes. Skin is left alone. Bones get
 Mixamo-style names, so the band code drives every character the same way. No clips are written:
 all performers share one motion file (moves.py).
@@ -36,14 +38,19 @@ for s, side in (('L', 'Left'), ('R', 'Right')):
             RENAME[f'{s} Finger{i}{suffix}'] = f'{side}Hand{f}{k + 1}'
 
 
-def load():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+def load(src=src, name=name, fresh=True):
+    if fresh:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+    had = set(bpy.data.objects)
+    bpy.ops.object.select_all(action='DESELECT')
     bpy.ops.import_scene.fbx(filepath=os.path.join(src, 'Export', name + '.fbx'))
-    arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
-    meshes = [o for o in bpy.data.objects if o.type == 'MESH']
-    for o in list(bpy.data.objects):
+    new = [o for o in bpy.data.objects if o not in had]
+    arm = next(o for o in new if o.type == 'ARMATURE')
+    meshes = [o for o in new if o.type == 'MESH']
+    for o in new:
         if o.type not in ('ARMATURE', 'MESH'):
             bpy.data.objects.remove(o)
+    bpy.ops.object.select_all(action='DESELECT')
     for a in list(bpy.data.actions):
         bpy.data.actions.remove(a)
     arm.animation_data_clear()
@@ -56,6 +63,77 @@ def load():
         short = b.name.replace('Bip01 ', '')
         b.name = RENAME.get(short, 'Face_' + short)
     return arm, meshes
+
+
+def other_head(arm, mesh, base):
+    """another of the people's heads on this body: placed by the neck, the neck carried on down inside the collar"""
+    import bmesh
+    arm2, (mesh2,) = load(os.path.join(assets, 'Avatars', base), os.path.basename(base), False)
+    keep = lambda m, i: ('body' in m.material_slots[i].material.name.lower())
+    shift = arm.data.bones['Neck'].head_local - arm2.data.bones['Neck'].head_local
+    for m, mine in ((mesh, True), (mesh2, False)):
+        bm = bmesh.new()
+        bm.from_mesh(m.data)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if keep(m, f.material_index) != mine], context='FACES')
+        if not mine:
+            for v in bm.verts:
+                v.co += shift
+            neck = arm.data.bones['Neck'].head_local
+            edge = [e for e in bm.edges if e.is_boundary and all((v.co - neck).length < 0.16 and v.co.z < neck.z + 0.06 for v in e.verts)]
+            uv, d = bm.loops.layers.uv.active, bm.verts.layers.deform.verify()
+            made = bmesh.ops.extrude_edge_only(bm, edges=edge)['geom']
+            for v in (g for g in made if isinstance(g, bmesh.types.BMVert)):
+                v.co.x, v.co.y = v.co.x * 0.93, neck.y + (v.co.y - neck.y) * 0.93
+                v.co.z -= 0.035
+            for f in (g for g in made if isinstance(g, bmesh.types.BMFace)):
+                # the new strip shows the skin at the edge it grew from
+                for l in f.loops:
+                    old = min((q for v in f.verts for q in v.link_loops if q.face not in made), key=lambda q: (q.vert.co.xy - l.vert.co.xy).length, default=None)
+                    if old:
+                        l[uv].uv = old[uv].uv
+        bm.to_mesh(m.data)
+        bm.free()
+    # the bones of the face go where this head has them
+    rest = {b.name: (b.matrix_local.copy(), b.length) for b in arm2.data.bones if b.name == 'Head' or b.name == 'Jaw' or b.name.startswith('Face_')}
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='EDIT')
+    for b in arm.data.edit_bones:
+        if b.name in rest:
+            m, n = rest[b.name]
+            b.use_connect = False
+            m.translation += shift
+            b.matrix, b.length = m, n
+    bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.select_all(action='DESELECT')
+    mesh2.parent = None
+    mesh2.modifiers.clear()
+    mesh.select_set(True)
+    mesh2.select_set(True)
+    bpy.context.view_layer.objects.active = mesh
+    bpy.ops.object.join()
+    bpy.data.objects.remove(arm2)
+    # only the slots still in use
+    used = sorted({p.material_index for p in mesh.data.polygons})
+    mats, index = [mesh.data.materials[i] for i in used], [used.index(p.material_index) for p in mesh.data.polygons]
+    mesh.data.materials.clear()
+    for m in mats:
+        mesh.data.materials.append(m)
+    mesh.data.polygons.foreach_set('material_index', index)
+
+
+def cheek(img, body):
+    """the colour of the skin beside the nose"""
+    a, (w, h) = np.asarray(img.convert('RGB')).astype(float), img.size
+    me = body.mesh.data
+    uv = me.uv_layers.active.data
+    spots = []
+    for p in body.faces:
+        c = sum((body.V[i] for i in p.vertices), body.V[0] * 0) / len(p.vertices)
+        if 0.022 < abs(c.x) < 0.05 and body.lip.z + 0.012 < c.z < body.eye.z - 0.014 and c.y < body.eye.y + 0.02:
+            u = sum((uv[l].uv.copy() for l in p.loop_indices), uv[0].uv * 0) / len(p.loop_indices)
+            x, y = int(u.x * w), int((1 - u.y) * h)
+            spots.append(np.median(a[max(0, y - 6):y + 7, max(0, x - 6):x + 7].reshape(-1, 3), axis=0))
+    return np.median(spots, axis=0)
 
 
 def hexrgb(h):
@@ -130,6 +208,8 @@ def recolour(img, mesh, mat_index):
     uv = mesh.data.uv_layers.active.data
     for faces in islands(mesh, mat_index):
         r = region_of(mesh, faces)
+        if r == 'head' and R.get('hoodUp'):
+            r = 'top'
         im, d = masks.setdefault(r, (lambda i: (i, ImageDraw.Draw(i)))(Image.new('L', (w, h), 0)))
         for p in faces:
             pts = [((uv[li].uv.x % 1.0001) * w, (1 - uv[li].uv.y % 1.0001) * h) for li in p.loop_indices]
@@ -151,7 +231,7 @@ def recolour(img, mesh, mat_index):
         if part not in masks or part not in R:
             continue
         # a few pixels past the edge, or the old colour shows along the seams
-        m = np.asarray(masks[part][0].filter(ImageFilter.MaxFilter(9))) > 0
+        m = np.asarray(masks[part][0].filter(ImageFilter.MaxFilter(9 if 'head' not in R else 19))) > 0
         for other, (im2, _) in masks.items():
             if other != part:
                 m &= ~(np.asarray(im2) > 0)
@@ -159,11 +239,15 @@ def recolour(img, mesh, mat_index):
         if skin is not None and not covered:
             # bare arms, legs and necks: same tint as the hands (greys and dark cloth are not)
             tint = a / np.maximum(a.sum(axis=2, keepdims=True), 1)
-            bare = (np.abs(tint - skin).sum(axis=2) < R.get('skinTol', 0.075)) & (lum > 60)
+            bare = (np.abs(tint - skin).sum(axis=2) < R.get('legTol' if part == 'bottom' else 'skinTol', 0.075)) & (lum > 60)
             bare = np.asarray(Image.fromarray((bare * 255).astype('uint8')).filter(ImageFilter.MedianFilter(9))) > 127
             m &= ~bare
         if not m.any():
             continue
+        if part == 'top' and R.get('keep'):
+            # a light shirt under a dark jacket keeps its own colour
+            light = np.asarray(Image.fromarray(((lum > R['keep']) * 255).astype('uint8')).filter(ImageFilter.MedianFilter(9)).filter(ImageFilter.MaxFilter(5))) > 0
+            m &= ~light
         c = hexrgb(R[part])
         ref = max(np.median(lum[m]), 12)
         shade = lum
@@ -302,7 +386,7 @@ def lean(mesh, arm):
                 a, d = segs[names[q.group]]
                 off = p - a
                 off = off - d * off.dot(d)
-                move += off * (g - 1) * q.weight
+                move += off * (g - 1) * q.weight * (0.55 if g > 1 and 'Leg' in names[q.group] else 1)
         v.co = inv @ (p + move)
 
 
@@ -426,17 +510,26 @@ def spiky(mesh, arm, head_slot, head_img):
 
 def main():
     arm, meshes = load()
+    if 'head' in R:
+        other_head(arm, meshes[0], R['head'])
     if 'girth' in R:
         for mesh in meshes:
             lean(mesh, arm)
     tmp = tempfile.mkdtemp()
     tex = os.path.join(src, 'Textures')
     files = {f.lower(): os.path.join(tex, f) for f in os.listdir(tex)}
+    if 'head' in R:
+        tex = os.path.join(assets, 'Avatars', R['head'], 'Textures')
+        files = {**{f: p for f, p in files.items() if '_body_' in f}, **{f.lower(): os.path.join(tex, f) for f in os.listdir(tex) if '_body_' not in f.lower()}}
     if 'slim' in R:
         looks.slim(meshes[0], arm, R['slim'])
     if R.get('noTail'):
         looks.no_tail(meshes[0], arm)
-    if R.get('hat', {}).get('kind', 'band') != 'band':
+    if R.get('trim'):
+        looks.trim(meshes[0], arm)
+    if 'heavy' in R:
+        looks.heavy(meshes[0], arm, R['heavy'])
+    if R.get('hat', {}).get('kind', 'band') != 'band' or R.get('press'):
         looks.under_hat(meshes[0], arm)
     body = looks.Body(meshes[0], arm)
     for mesh in meshes:
@@ -448,6 +541,12 @@ def main():
             nor = next((p for f, p in files.items() if f.endswith(f'{kind}_normal.tga')), None)
             img = Image.open(col)
             if kind == 'body':
+                if 'head' in R:
+                    # hands and arms the colour of the face
+                    hand = skin_of(img, mesh, i)
+                    img = looks.tone(img, cheek(Image.open(next(p for f, p in files.items() if f.endswith('head_color.tga'))), body) / hand * 0.96, hand)
+                if 'skin' in R:
+                    img = looks.tone(img, R['skin'], skin_of(img, mesh, i))
                 photo = img
                 img = recolour(img, mesh, i)
                 if 'paint' in R:
@@ -476,9 +575,11 @@ def main():
                     img = Image.fromarray(a.astype('uint8'), 'RGBA')
             else:
                 img = img.convert('RGB')
+                if 'skin' in R:
+                    img = looks.tone(img, R['skin'], cheek(img, body))
                 if 'crop' in R:
                     img = crop_hair(img, mesh, i, arm)
-                if 'mane' in R or 'face' in R:
+                if 'mane' in R or 'face' in R or R.get('bald'):
                     img = looks.paint_head(img, body, R)
                 if 'beard' in R:
                     img = beard(img, mesh, i, arm)
@@ -520,7 +621,7 @@ def main():
                 nt.links.new(n.outputs['Color'], nm.inputs['Color'])
                 nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
             mat.name = {'body': 'Clothes', 'head': 'Face', 'opacity': 'Hair'}[kind]
-    if any(k in R for k in ('mane', 'face', 'hat', 'glasses', 'phones', 'scarf', 'towel', 'bucket')):
+    if any(k in R for k in ('mane', 'face', 'hat', 'glasses', 'phones', 'scarf', 'towel', 'bucket', 'chain')):
         looks.wear(body, R)
     if 'spikes' in R or 'mane' in R or R.get('strip'):
         # the old hairstyle's strands go

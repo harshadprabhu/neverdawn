@@ -72,7 +72,7 @@ for (const f of readdirSync(new URL('../public/scores/', import.meta.url))) {
     if (v.length && v[v.length - 3] / 10 > x.d + 1) broken++;
   }
 }
-check('score files', songs > 250 && files === 21 && broken === 0, `${songs} songs in ${files} files, ${broken} broken`);
+check('score files', songs > 250 && files === 32 && broken === 0, `${songs} songs in ${files} files, ${broken} broken`);
 {
   const line = (kinds: string) => Array.from(kinds).flatMap((k, i) => [i * 20, 18, 'LRb'.indexOf(k)]), as = (v: number[]) => v.filter((_, i) => i % 3 === 2).map((k) => 'LRb'[k]).join('');
   check('a verse keeps one voice', as(steadyVoices(line('RRRLRRLRLLLLLL'), [150, 280])) === 'RRRRRRRRLLLLLL' && as(steadyVoices(line('LLLLRLLLLbLL'), [])) === 'LLLLLLLLLbLL');

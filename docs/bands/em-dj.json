@@ -1,0 +1,16 @@
+{
+ "base": "Adults/Male_Adult_08",
+ "top": "#1d2024",
+ "bottom": "#1c1d22",
+ "sleeves": "long",
+ "hat": {
+  "kind": "cap",
+  "color": "#2b3a2c",
+  "curve": 0.012
+ },
+ "face": {
+  "style": "full",
+  "color": "#4a3323",
+  "length": 0.007
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "base": "Adults/Male_Adult_16",
+ "head": "Adults/Male_Adult_04",
+ "strip": true,
+ "trim": true,
+ "top": "#e9e7e0",
+ "bottom": "#2a3140",
+ "plain": true,
+ "girth": 1.36,
+ "heavy": 0.3,
+ "skin": 0.72,
+ "hat": {
+  "kind": "cap",
+  "color": "#1c1d23",
+  "curve": 0.012,
+  "peak": "#2c2d36"
+ },
+ "phones": "#17171a",
+ "face": {
+  "style": "goatee",
+  "color": "#0d0b0b",
+  "length": 0.004,
+  "paint": 0.6
+ }
+}

@@ -1,0 +1,16 @@
+{
+ "base": "Adults/Male_Adult_20",
+ "head": "Adults/Male_Adult_17",
+ "top": "#8c1f22",
+ "bottom": "#2a3140",
+ "shoes": "#c9a066",
+ "height": 0.93,
+ "girth": 0.93,
+ "skin": 0.66,
+ "hat": {
+  "kind": "cap",
+  "color": "#1c1d23",
+  "curve": 0.012,
+  "peak": "#2c2d36"
+ }
+}

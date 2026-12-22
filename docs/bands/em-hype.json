@@ -1,0 +1,20 @@
+{
+ "base": "Adults/Male_Adult_12",
+ "top": "#1a1a1e",
+ "bottom": "#202127",
+ "shoes": "#e8e8ea",
+ "sleeves": "long",
+ "girth": 1.08,
+ "skin": 0.95,
+ "hat": {
+  "kind": "cap",
+  "color": "#1c1d23",
+  "curve": 0.012,
+  "peak": "#2c2d36"
+ },
+ "face": {
+  "style": "full",
+  "color": "#0e0b0a",
+  "length": 0.009
+ }
+}

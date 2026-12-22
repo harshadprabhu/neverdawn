@@ -1,0 +1,18 @@
+{
+ "base": "Adults/Male_Adult_12",
+ "head": "Adults/Male_Adult_17",
+ "top": "#23252b",
+ "bottom": "#23262e",
+ "shoes": "#e4e4e6",
+ "sleeves": "long",
+ "skin": 0.62,
+ "hat": {
+  "kind": "cap",
+  "color": "#e6e6e8",
+  "curve": 0.012
+ },
+ "chain": {
+  "color": "#cdd0d6",
+  "drop": 0.2
+ }
+}

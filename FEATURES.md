@@ -139,6 +139,13 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - Everyone dances only while music plays. Pause and the DJ, the performers and the whole crowd stop and stand easy, breathing; press play and they all start again on the beat. A late progress message from SoundCloud after a pause no longer restarts the show.
 - Space plays and pauses the SoundCloud player too, not only the built-in sound.
 
+## Rap (22 Dec 2026)
+
+- Eleven acts, 25 songs each: Eminem, JAY-Z, Kendrick Lamar, Nas, 2Pac, The Notorious B.I.G., Lil Wayne, Drake, Snoop Dogg, Nicki Minaj, 50 Cent. "Rap" sits next to DJs and Bands.
+- Each with who really stood on stage at the show named on the site: hype men, DJ, live band or dancers. Sources: `docs/bands/README.md`.
+- The rapper's free hand talks along on every line. Hype men double the ends of lines and keep hands up; dancers move in step.
+- 34 new performers with each artist's hair, beard, build, clothes and chains; faces original.
+
 ## Rock bands (22 Dec 2026)
 
 - Nine bands with their real live line-ups, played by original characters: Linkin Park, Imagine Dragons, Queen, Coldplay, Black Sabbath, Metallica, Guns N' Roses, Foo Fighters, Red Hot Chili Peppers. Sources: `docs/bands/README.md`.
@@ -174,5 +181,5 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | DJs and bands in their own style | photo-real people with each artist's hair, beard, hat, glasses and clothes; faces original (docs/bands/README.md) |
 | Queen as in Montreal, 1981 | "We Will Rock You" plays that concert's video, running on into "We Are the Champions" |
 | Sing along | on/off switch in the player: the words light up as they are sung |
-| The name at the top | opens the lineup, to change the artist, the song, or from DJs to bands |
+| The name at the top | opens the lineup, to change the artist, the song, or between DJs, bands and rap |
 | Support us | on the front page: UPI QR code to scan or download, the UPI ID to copy |

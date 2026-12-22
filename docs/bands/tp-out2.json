@@ -1,0 +1,15 @@
+{
+ "base": "Adults/Male_Adult_20",
+ "head": "Adults/Male_Adult_17",
+ "top": "#e9e7e0",
+ "bottom": "#1d1e23",
+ "shoes": "#1a1a1c",
+ "skin": 0.66,
+ "hat": {
+  "kind": "band",
+  "color": "#15151a",
+  "knot": true
+ },
+ "press": true,
+ "crop": "#0d0b0b"
+}

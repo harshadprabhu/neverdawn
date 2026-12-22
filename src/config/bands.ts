@@ -1,5 +1,5 @@
 /**
- * Live rock bands. Each line-up and stage habit follows how the band really plays live, on the
+ * Live rock bands and rap acts. Each line-up and stage habit follows how they really play live, on the
  * tour or show named in `basis` (sources in docs/bands/README.md): who sings, who plays what,
  * and the stage pieces reviewers describe. Every person on stage has the
  * musician's hair, beard, build, age and kind of clothes (recipes in docs/bands/*.json), but a face
@@ -15,7 +15,11 @@ export type BandRole =
   | 'drums'
   | 'keys'
   /** turntables and samples on a riser */
-  | 'dj';
+  | 'dj'
+  /** the rapper's hype man: a mic of his own, doubles the ends of lines, works the crowd */
+  | 'hype'
+  /** dances in step with the other dancers behind the front */
+  | 'dancer';
 
 export interface BandMember {
   role: BandRole;
@@ -42,6 +46,8 @@ export interface BandSpec {
   members: BandMember[];
   /** what the show is based on */
   basis: string;
+  /** a rap act: every line of the lead is rapped, with the hands talking along */
+  rap?: boolean;
   /** the singer sits at a piano for the quiet parts (piano position, and which way the player faces) */
   piano?: { at: [number, number]; facing: number };
   /** the singer performs seated on a throne */
@@ -185,6 +191,147 @@ export const BANDS: Record<string, BandSpec> = {
       { role: 'bass', id: 'rh-bass', at: [3.8, -13.8], finish: '#2a6a3a', style: 'jumpy' },
       { role: 'guitar', id: 'rh-gtr', at: [-3.8, -13.8], finish: '#d8cfc0', style: 'still' },
       { role: 'drums', id: 'rh-drums', at: [0, -20.1] },
+    ],
+  },
+
+  // ---- rap acts. rp-* are session players several acts share: the shows' own musicians aren't named in the sources
+  Eminem: {
+    basis: 'Etihad Park, Abu Dhabi, 7 December 2024',
+    rap: true,
+    callAndResponse: true,
+    headbang: 0.2,
+    members: [
+      { role: 'vocals', id: 'em-vox', at: [0, -12.2], style: 'roam' },
+      { role: 'hype', id: 'em-hype', at: [3.0, -13.4] },
+      { role: 'dj', id: 'em-dj', at: [6.6, -17.6] },
+      { role: 'guitar', id: 'rp-gtr', at: [-4.6, -15.4], finish: '#101013', style: 'still' },
+      { role: 'keys', id: 'rp-keys', at: [-7.0, -17.4] },
+      { role: 'bass', id: 'rp-bass', at: [4.0, -16.4], finish: '#17171a', style: 'still' },
+      { role: 'drums', id: 'rp-drums1', at: [0, -20.1] },
+    ],
+  },
+  'JAY-Z': {
+    basis: 'Magna Carter World Tour (2013–14)',
+    rap: true,
+    callAndResponse: true,
+    headbang: 0.2,
+    members: [
+      { role: 'vocals', id: 'jz-vox', at: [0, -12.2], style: 'roam' },
+      { role: 'keys', id: 'jz-keys', at: [-6.4, -16.6] },
+      { role: 'dj', id: 'rp-dj', at: [6.6, -17.6] },
+      { role: 'guitar', id: 'rp-gtr', at: [-3.6, -15.4], finish: '#101013', style: 'still' },
+      { role: 'drums', id: 'rp-drums1', at: [0, -20.1] },
+    ],
+  },
+  'Kendrick Lamar': {
+    basis: 'Super Bowl LIX halftime show, 9 February 2025',
+    rap: true,
+    headbang: 0.2,
+    members: [
+      { role: 'vocals', id: 'kl-vox', at: [0, -12.2], style: 'roam' },
+      { role: 'dancer', id: 'kl-dan1', at: [-3.4, -14.6] },
+      { role: 'dancer', id: 'kl-dan3', at: [3.4, -14.6] },
+      { role: 'dancer', id: 'kl-dan2', at: [-1.2, -16.2] },
+      { role: 'dancer', id: 'kl-dan4', at: [1.2, -16.2] },
+      { role: 'dancer', id: 'kl-dan3', at: [-5.6, -16.2] },
+      { role: 'dancer', id: 'kl-dan2', at: [5.6, -16.2] },
+    ],
+  },
+  Nas: {
+    basis: 'live shows with DJ Green Lantern and a band (2012)',
+    rap: true,
+    callAndResponse: true,
+    headbang: 0.2,
+    members: [
+      { role: 'vocals', id: 'ns-vox', at: [0, -12.2], style: 'roam' },
+      { role: 'dj', id: 'ns-dj', at: [6.6, -17.6] },
+      { role: 'keys', id: 'rp-keys', at: [-6.4, -16.6] },
+      { role: 'bass', id: 'rp-bass', at: [-3.4, -15.6], finish: '#17171a', style: 'still' },
+      { role: 'drums', id: 'rp-drums1', at: [0, -20.1] },
+    ],
+  },
+  '2Pac': {
+    basis: 'House of Blues, West Hollywood, 4 July 1996',
+    rap: true,
+    headbang: 0.2,
+    members: [
+      { role: 'vocals', id: 'tp-vox', at: [0, -12.2], style: 'runner' },
+      { role: 'hype', id: 'tp-out1', at: [-3.0, -13.6] },
+      { role: 'hype', id: 'tp-out2', at: [3.0, -13.6] },
+    ],
+  },
+  'The Notorious B.I.G.': {
+    basis: 'live shows of 1995 with Puff Daddy, Lil’ Cease and DJ Big Kap',
+    rap: true,
+    callAndResponse: true,
+    headbang: 0.15,
+    members: [
+      { role: 'vocals', id: 'bg-vox', at: [0, -12.2] },
+      { role: 'hype', id: 'bg-puff', at: [3.0, -13.2] },
+      { role: 'hype', id: 'bg-cease', at: [-3.0, -13.6] },
+      { role: 'dj', id: 'bg-dj', at: [0, -17.6] },
+    ],
+  },
+  'Lil Wayne': {
+    basis: 'Madison Square Garden, 6 June 2025',
+    rap: true,
+    headbang: 0.3,
+    members: [
+      { role: 'vocals', id: 'lw-vox', at: [0, -12.2], style: 'runner' },
+      { role: 'dj', id: 'rp-dj', at: [5.4, -17.6] },
+      { role: 'drums', id: 'rp-drums2', at: [0, -20.1] },
+    ],
+  },
+  Drake: {
+    // on his own on a bare stage: no band, no dancers
+    basis: 'It’s All a Blur Tour (2023)',
+    rap: true,
+    callAndResponse: true,
+    headbang: 0.2,
+    members: [{ role: 'vocals', id: 'dr-vox', at: [0, -12.2], style: 'runner' }],
+  },
+  'Snoop Dogg': {
+    basis: 'live band shows in Colorado, March 2012',
+    rap: true,
+    callAndResponse: true,
+    headbang: 0.15,
+    members: [
+      { role: 'vocals', id: 'sd-vox', at: [0, -12.2], style: 'roam' },
+      { role: 'guitar', id: 'rp-gtr', at: [-3.8, -15.2], finish: '#e6dfcf', style: 'roam' },
+      { role: 'bass', id: 'rp-bass', at: [3.8, -15.2], finish: '#7a4a22', style: 'still' },
+      { role: 'keys', id: 'rp-keys', at: [-6.8, -17.2] },
+      { role: 'dj', id: 'rp-dj', at: [6.6, -17.8] },
+      { role: 'drums', id: 'rp-drums1', at: [0, -20.1] },
+    ],
+  },
+  'Nicki Minaj': {
+    basis: 'Pink Friday 2 World Tour (2024)',
+    rap: true,
+    headbang: 0.15,
+    members: [
+      { role: 'vocals', id: 'nm-vox', at: [0, -12.2], style: 'roam' },
+      { role: 'dancer', id: 'nm-dan1', at: [-3.2, -14.4] },
+      { role: 'dancer', id: 'nm-dan2', at: [3.2, -14.4] },
+      { role: 'dancer', id: 'nm-dan2', at: [-5.2, -16.0] },
+      { role: 'dancer', id: 'nm-dan1', at: [5.2, -16.0] },
+      { role: 'drums', id: 'rp-drums2', at: [0, -20.1] },
+      { role: 'keys', id: 'rp-keys', at: [-7.4, -18.4] },
+    ],
+  },
+  '50 Cent': {
+    basis: 'The Final Lap Tour (2023)',
+    rap: true,
+    callAndResponse: true,
+    confetti: true,
+    headbang: 0.2,
+    members: [
+      { role: 'vocals', id: 'fc-vox', at: [0, -12.2], style: 'roam' },
+      { role: 'hype', id: 'fc-hype1', at: [-3.0, -13.4] },
+      { role: 'hype', id: 'fc-hype2', at: [3.0, -13.6] },
+      { role: 'dj', id: 'rp-dj', at: [6.6, -17.6] },
+      { role: 'guitar', id: 'rp-gtr', at: [-4.8, -16.0], finish: '#101013', style: 'still' },
+      { role: 'keys', id: 'rp-keys', at: [-7.2, -17.8] },
+      { role: 'drums', id: 'rp-drums2', at: [0, -20.1] },
     ],
   },
 };

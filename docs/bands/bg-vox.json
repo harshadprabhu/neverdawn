@@ -1,0 +1,53 @@
+{
+ "base": "Adults/Male_Adult_02",
+ "head": "Adults/Male_Adult_12",
+ "top": "#1f4fd0",
+ "bottom": "#1c1c21",
+ "shoes": "#8a5a33",
+ "sleeves": "long",
+ "girth": 1.36,
+ "heavy": 0.26,
+ "height": 1.05,
+ "paint": [
+  {
+   "what": "knit",
+   "over": "#1f4fd0",
+   "colors": [
+    "#7a2f24",
+    "#c99a3a",
+    "#2f5a6a",
+    "#e0d3b4",
+    "#4a2f5a",
+    "#a8562a",
+    "#2f6a4a",
+    "#1f2a44"
+   ]
+  }
+ ],
+ "hat": {
+  "kind": "cap",
+  "color": "#e4dfd2",
+  "curve": 0.012,
+  "reach": 0.05
+ },
+ "glasses": {
+  "kind": "round",
+  "color": "#17110d",
+  "frame": "#c9a13c"
+ },
+ "face": {
+  "style": "moustache",
+  "color": "#0d0b0b",
+  "length": 0.002,
+  "paint": 0.5
+ },
+ "chain": {
+  "color": "#d9a93c",
+  "drop": 0.24,
+  "size": 0.0055,
+  "wide": 0.105,
+  "above": 0.1,
+  "hang": "cross"
+ },
+ "closeup": true
+}

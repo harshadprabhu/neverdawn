@@ -51,7 +51,29 @@ Rebuild after changing what an act plays: edit `src/config/setlist.json`, then r
 | Foo Fighters | 2025 line-up with the new drummer | [Blabbermouth, 2025](https://blabbermouth.net/news/watch-foo-fighters-play-first-concert-with-new-drummer-ilan-rubin) |
 | Red Hot Chili Peppers | Long jams between songs, bouncy bass playing | [The Current, 2023](https://thecurrent.org/feature/2023/04/10/red-hot-chili-peppers-the-strokes-king-princess-concert-review-minneapolis) |
 
+### Rap
+
+| Act | On our stage | Source |
+| --- | --- | --- |
+| Eminem | Abu Dhabi, 7 December 2024: his hype man (Denaun "Mr. Porter" Porter), his DJ (The Alchemist) and a live band behind; he wore a T-shirt | [The National, review](https://www.thenationalnews.com/arts-culture/music-stage/2024/12/07/eminem-is-up-to-speed-on-third-night-of-abu-dhabi-f1-concerts), [Denaun Porter](https://en.wikipedia.org/wiki/Denaun_Porter) |
+| JAY-Z | Timbaland on keys, a DJ, a drummer and one guitarist and bassist; all in black, a black leather cap and gold chains | [NOW Toronto](https://nowtoronto.com/music/jay-z-at-the-air-canada-centre), [Rolling Stone](https://www.rollingstone.com/music/music-news/jay-z-brings-new-material-to-life-at-magna-carter-tour-kickoff-244115/) |
+| Kendrick Lamar | Dancers in red, white and blue; cap worn backwards, leather varsity jacket, pale flared jeans | [Boston.com](https://www.boston.com/sports/nfl/2025/02/09/what-kendrick-lamar-wore-for-the-super-bowl-lix-halftime-show/), [Grazia](https://graziamagazine.com/us/articles/kendrick-lamar-super-bowl-2025-halftime-look/) |
+| Nas | DJ Green Lantern and a five-piece band | [Westword](https://www.westword.com/?p=40613291), [Bay State Banner](https://baystatebanner.com/2012/11/14/nas-stuns-hill-struggles-at-house-of-blues-show) |
+| 2Pac | On stage with the Outlawz; black shirt over a white top, white trousers, a big chain | [Live at the House of Blues](https://en.wikipedia.org/wiki/Live_at_the_House_of_Blues_(Tupac_Shakur_album)) |
+| The Notorious B.I.G. | Puff Daddy and Lil' Cease beside him (London, March 1995), DJ Big Kap at the decks (Summer Jam 1995) | [Passion of the Weiss](https://passionweiss.com/2013/03/22/the-notorious-b-i-g-puff-daddy-live-in-hammersmith-palais-march-1995), [The FADER](https://www.thefader.com/2011/05/05/video-notorious-big-throws-a-water-bottle-at-dj-big-kap-live-in-san-francisco-1995) |
+| Lil Wayne | A DJ and a live drummer | [The Guardian's review](https://www.inkl.com/news/lil-wayne-concert-review-chaotic-but-charismatic-race-through-greatest-hits) |
+| Drake | Alone on a bare stage, no band and no dancers | [The Philadelphia Inquirer](https://www.inquirer.com/entertainment/music/drake-its-all-a-blur-tour-review-meek-mill-philadelphia-21-savage-lil-yachty-20230802.html) |
+| Snoop Dogg | A live band and a DJ; dressed all in khaki | [Westword, March 2012](https://www.westword.com/music/review-snoop-dogg-at-the-fillmore-3-2-12-5702813/) |
+| Nicki Minaj | A live band and dancers, everything pink | [Houston Press](https://www.houstonpress.com/?p=360119), [the tour's looks](https://blackamericaweb.com/playlist/heres-every-look-from-nicki-minajs-pink-friday-2-tour-kick-off-concert/) |
+| 50 Cent | Tony Yayo and Uncle Murda beside him, a DJ and live band, confetti | [Dallas Observer](https://www.dallasobserver.com/?p=40583811), [tour page](https://en.wikipedia.org/wiki/The_Final_Lap_Tour) |
+
 ## Our own staging, not claimed as fact
+
+- Rap: the bands' musicians aren't named in these reviews, so they are session players (`rp-*`) that
+  several acts share. The hype man's habits (doubling the ends of lines, keeping hands up) and the dancers'
+  steps are ours. So are 2Pac's bandana, Biggie's sweater, cap and shades and Snoop's braids: their
+  best-known looks, not checked against those very nights. Eminem's show also had more players, Lil
+  Wayne's a choir, Nas's horns: not on our stage.
 
 - Where each player stands, how far they roam, and how hard each band nods its head.
 - The Guns N' Roses singer running the stage: widely said, but no source was found.

@@ -14,7 +14,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { AudioFeatures, SongNow } from '../audio/Analyzer';
 import type { BandMember, BandSpec } from '../config/bands';
 import { FOCUS, STAGE } from './Stage';
-import { LEAD, RAP } from '../audio/score';
+import { BACKING, LEAD, RAP } from '../audio/score';
 import { Face } from './Face';
 import { HIPS, aimBone, hdMaterial, skinMaterial } from './RealPerformer';
 import * as K from './bandKit';
@@ -658,7 +658,7 @@ export class Band {
       return o;
     };
     // drum riser and kit
-    put(K.makeRiser(5.2, 3.4, RISER_H, mats), 0, FLOOR, -19.7);
+    if (this.members.some((m) => m.spec.role === 'drums')) put(K.makeRiser(5.2, 3.4, RISER_H, mats), 0, FLOOR, -19.7);
     if (spec.lamps) {
       put(K.makeRiser(8.4, 0.9, RISER_H / 2, mats), 0, FLOOR, -17.55);
       const lamps = K.makeLamps([[8.2, 0.13, -17.085], [5, 0.37, -17.985]]);
@@ -707,13 +707,13 @@ export class Band {
         m.baseY = FLOOR + desk.riser;
         this.desk = { ...desk, member: m };
       }
-      if (r === 'vocals' || r === 'mc') {
+      if (r === 'vocals' || r === 'mc' || r === 'hype') {
         if (!(r === 'vocals' && m.spec.guitar)) {
           m.handMic = K.makeHandMic(mats, spec.stickMic && r === 'vocals');
           this.group.add(m.handMic);
         }
       }
-      if (r !== 'drums' && r !== 'dj' && r !== 'keys' && r !== 'mc' && (m.pos.z > -16.5)) {
+      if ((r === 'vocals' || r === 'guitar' || r === 'bass') && m.pos.z > -16.5) {
         // a monitor wedge at the front member's feet, facing them
         const wx = x + fwd.x * 0.9, wz = z + 0.95;
         put(K.makeWedge(mats), wx, FLOOR, wz, 0);
@@ -841,9 +841,10 @@ export class Band {
         case 'guitar': case 'bass': this.strings(m, f, dt, beatT); break;
         case 'keys': this.keysPlayer(m, f, dt, beatT); break;
         case 'dj': this.dj(m, f, dt, beatT, time); break;
-        case 'vocals': case 'mc': this.singer(m, f, dt, beatT, time); break;
+        case 'vocals': case 'mc': case 'hype': this.singer(m, f, dt, beatT, time); break;
+        case 'dancer': this.dancer(m, f, dt, beatT); break;
       }
-      if (m.spec.role !== 'vocals' && m.spec.role !== 'mc') m.face(false, undefined, time, dt);
+      if (m.spec.role !== 'vocals' && m.spec.role !== 'mc' && m.spec.role !== 'hype') m.face(false, undefined, time, dt);
     }
     // cymbals and the big drum shake after a hit
     if (this.kit) for (const p of Object.values(this.kit.pieces)) {
@@ -882,6 +883,7 @@ export class Band {
   private sings(m: Member, line: number) {
     if (line < 0) return false;
     if (m.spec.role === 'mc') return line !== LEAD;
+    if (m.spec.role === 'hype') return line === BACKING;
     return line === LEAD || (line === RAP && !this.members.some((o) => o.spec.role === 'mc'));
   }
 
@@ -909,9 +911,27 @@ export class Band {
     const playing = f.playing;
     const style = m.spec.style ?? 'still';
     const home = m.home;
+    const sinceHit = f.beatCount - this.dropBeat;
     m.faceYaw = Math.atan2(-m.home.x * 0.12, 1);
     if (m.spec.role === 'keys' || m.spec.role === 'mc') m.faceYaw = Math.atan2(-m.home.x * 0.25, 1);
     if (m.spec.role === 'drums' || m.spec.role === 'dj' || m.spec.role === 'keys') return;
+    if (m.spec.role === 'dancer') {
+      // the formation shifts together every two bars, and closes in behind the front on the loud parts
+      m.speed = 1.5;
+      m.faceYaw = 0;
+      if (!playing) m.goal.copy(m.pos);
+      else m.goal.set(home.x * (st === 'drop' ? 0.86 : 1) + [0, 0.7, 0, -0.7][Math.floor(block / 2) % 4], 0, home.z + (st === 'drop' ? 0.5 : 0));
+      return;
+    }
+    if (m.spec.role === 'hype') {
+      // their own side of the stage, a step behind the rapper; up to the edge when it goes off
+      m.mode = 'roam';
+      m.speed = 1.5;
+      m.faceYaw = Math.atan2(-m.pos.x * 0.08, 1);
+      if (!playing) m.goal.copy(m.pos);
+      else if (r < 0.5) m.goal.set(home.x + (hash(block * 5.3 + home.x) * 2 - 0.8) * 1.5 * Math.sign(home.x), 0, st === 'drop' || sinceHit < 8 ? -12.1 : home.z + (hash(block + home.x) - 0.5) * 0.8);
+      return;
+    }
     if (m.spec.role === 'guitar' || m.spec.role === 'bass') {
       m.speed = style === 'runner' ? 2.8 : 1.4;
       m.mode = 'play';
@@ -1051,7 +1071,10 @@ export class Band {
     let clip: Clip = 'idle';
     // the mic is up for their own lines, a moment before and after, and through a short breath
     const song = f.song?.timed ? f.song : null;
-    const mine = !!song && this.sings(m, song.voice);
+    const hype = m.spec.role === 'hype';
+    // the hype man also doubles the end of some lines: the second half of the bar
+    const doubles = hype && !!song && song.voice >= 0 && beatT % 4 > 2 && hash(Math.floor(beatT / 4) * 1.9 + m.home.x) < 0.38;
+    const mine = !!song && (this.sings(m, song.voice) || doubles);
     const micUp = !!song && (mine || (this.sings(m, song.turn) && song.voice < 0 && (song.next < 1 || song.since < 0.6 || song.next + song.since < 3)));
     let micToMouth = playing && (song ? micUp : st !== 'breakdown');
     let leftIK: THREE.Vector3 | null = null;
@@ -1202,7 +1225,8 @@ export class Band {
       onKeys = true;
     }
     // rapping: the free hand talks along, down on the beat
-    const rapping = playing && !!song && m.spec.role === 'mc' && !onKeys && !m.guitar && !foot && (m.mode === 'roam' || m.mode === 'aside') && this.sings(m, song.turn) && song.turn === RAP && (song.voice >= 0 || song.next + song.since < 2);
+    const raps = this.spec.rap ? m === this.vocalist : m.spec.role === 'mc' && song?.turn === RAP;
+    const rapping = playing && !!song && raps && !onKeys && !m.guitar && !foot && (m.mode === 'roam' || m.mode === 'aside') && this.sings(m, song.turn) && (song.voice >= 0 || song.next + song.since < 2);
     m.rap += ((rapping ? 1 : 0) - m.rap) * damp(7, dt);
     let palm: [THREE.Vector3, THREE.Vector3] | null = null;
     if (m.rap > 0.05) {
@@ -1228,9 +1252,14 @@ export class Band {
       // and the shoulders go with it
       m.nod((0.05 + 0.09 * (1 - lift(ph))) * m.rap);
     }
+    // the hype man keeps the crowd's hands up: bouncing on the beat, or swaying from side to side
+    if (hype && playing && !clapping && clip !== 'cheer' && (st === 'groove' || st === 'drop' || st === 'build')) {
+      const sway = hash(Math.floor(beatT / 16) * 3.1 + 0.4) < 0.4;
+      leftIK = shoulder(m.arms.L).addScaledVector(up, 0.4 + (sway ? 0.06 : 0.13 * pulse)).addScaledVector(fwd, 0.17).addScaledVector(left, sway ? 0.05 + 0.24 * Math.sin((beatT * Math.PI) / 2) : 0.1);
+    }
     const hasMic = !!m.handMic && !mallets && !onKeys && m.mode !== 'piano';
     // the mouth moves whenever they're singing: into the hand mic, a stand or the piano's mic
-    const singing = playing && (song ? mine : !clapping && clip !== 'cheer' && st !== 'breakdown' && (m === this.vocalist || micToMouth));
+    const singing = playing && (song ? mine : !(hype && hash(Math.floor(beatT / 4) * 1.9 + m.home.x) > 0.3) && !clapping && clip !== 'cheer' && st !== 'breakdown' && (m === this.vocalist || micToMouth));
     m.face(singing, song ?? undefined, time, dt);
     if (clapping && !m.guitar) {
       // hands meet over the head on the beat
@@ -1288,6 +1317,47 @@ export class Band {
     // wrist above and behind the fingers
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(rig.root.getWorldQuaternion(new THREE.Quaternion()));
     return p.addScaledVector(dir, 0.15).add(new THREE.Vector3(0, 0.055 - press, 0));
+  }
+
+  // ---- dancers --------------------------------------------------------------------------------
+
+  /** every dancer does the same steps at the same time: a new figure every two bars */
+  private dancer(m: Member, f: AudioFeatures, dt: number, beatT: number) {
+    const st = f.state, playing = f.playing;
+    m.lift = 0;
+    m.move(dt);
+    const phrase = Math.floor(beatT / 8), figure = Math.floor(hash(phrase * 2.3 + 0.7) * 5);
+    const loud = st === 'drop', on = playing && (loud || st === 'groove' || st === 'build');
+    m.play(!playing ? (m.walking ? m.stride : 'idle') : loud || figure === 3 ? 'bounce' : 'groove');
+    m.sync(f, dt);
+    m.animate(dt);
+    m.group.updateMatrixWorld(true);
+    const beat = Math.floor(beatT), ph = beatT - beat;
+    // a figure is hit on the beat and held
+    const snap = 1 - Math.pow(1 - Math.min(1, ph * 2.6), 3), odd = beat % 2;
+    if (on) m.nod(0.1 * (1 - snap) + (figure === 2 ? 0.12 : 0));
+    const up = _up, fwd = m.local(0, 0, 1);
+    for (const [i, arm] of [m.arms.L, m.arms.R].entries()) {
+      const out = m.local(i ? -1 : 1, 0, 0), mine = odd === i;
+      const p = arm.upper.getWorldPosition(new THREE.Vector3());
+      if (figure === 0) { // punching forward, left and right in turn
+        p.addScaledVector(fwd, mine ? 0.16 + 0.36 * snap : 0.5 - 0.34 * snap).addScaledVector(up, mine ? 0.02 : -0.16).addScaledVector(out, 0.03);
+      } else if (figure === 1) { // both up over the head, then down by the hips
+        const h = odd ? 1 - snap : snap;
+        p.addScaledVector(up, -0.34 + 0.84 * h).addScaledVector(fwd, 0.2).addScaledVector(out, 0.16);
+      } else if (figure === 2) { // arms crossed on the chest, then thrown open
+        const o = odd ? snap : 1 - snap;
+        p.addScaledVector(fwd, 0.3 - 0.12 * o).addScaledVector(up, -0.14 + 0.12 * o).addScaledVector(out, -0.22 + 0.62 * o);
+      } else if (figure === 3) { // one hand up to the crowd, pumping
+        if (i) p.addScaledVector(up, 0.4 + 0.12 * Math.cos(ph * Math.PI * 2)).addScaledVector(fwd, 0.2).addScaledVector(out, 0.06);
+        else p.addScaledVector(up, -0.36).addScaledVector(fwd, 0.16).addScaledVector(out, 0.14);
+      } else { // both arms swung to one side and the other
+        const s = (odd ? 1 : -1) * (snap * 2 - 1) * (i ? -1 : 1);
+        p.addScaledVector(fwd, 0.36).addScaledVector(up, -0.06).addScaledVector(out, 0.1 + 0.24 * s);
+      }
+      m.reach(arm, p, [0.6, -1, 0.1], on ? 1 : 0, dt, 26);
+      setFingers(arm, figure === 0 || figure === 3 ? 'fist' : 'open');
+    }
   }
 
   // ---- guitar and bass --------------------------------------------------------------------------

@@ -1,0 +1,8 @@
+{
+ "base": "Adults/Male_Adult_18",
+ "hoodUp": true,
+ "top": "#2a2c33",
+ "bottom": "#1b1c21",
+ "shoes": "#e4e4e6",
+ "sleeves": "long"
+}

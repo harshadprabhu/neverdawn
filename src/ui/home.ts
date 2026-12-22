@@ -10,7 +10,7 @@ import { mountSupport } from './support';
 
 export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void }) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  // DJs or bands: the same choice sits by Enter and over the lineup
+  // DJs, bands or rap: the same choice sits by Enter and over the lineup
   const kinds = (where: string) => `<div class="nd-kinds" role="group" aria-label="${where}">${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>`;
   root.innerHTML = `
   <div class="home nd">

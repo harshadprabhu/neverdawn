@@ -17,7 +17,7 @@ const songs = Object.values(set).flat();
 check('every song is a real song on SoundCloud', songs.every(([at, t, d]) => soundcloudLink(`https://soundcloud.com/${at}`) === `https://soundcloud.com/${at}` && !!t && d > 60 && d < 600), `${songs.length} songs`);
 check('nothing twice, 25 at most', Object.values(set).every((v) => v.length <= 25 && new Set(v.map(([at]) => at)).size === v.length && new Set(v.map(([, t]) => t.toLowerCase())).size === v.length));
 check('each act plays from one page, its own', Object.values(set).every((v) => new Set(v.map(([at]) => at.split('/')[0])).size === 1));
-check('all 21 acts are on, with songs', SPOTIFY_ARTISTS.length === 21 && SPOTIFY_ARTISTS.every((a) => a.songs.length > 0));
+check('all 32 acts are on, with songs', SPOTIFY_ARTISTS.length === 32 && SPOTIFY_ARTISTS.every((a) => a.songs.length > 0));
 
 // a stand-in widget: the events and their order as SoundCloud's own sends them
 const E = Object.fromEntries(['READY', 'PLAY', 'PLAY_PROGRESS', 'PAUSE', 'FINISH', 'SEEK', 'ERROR'].map((k) => [k, k]));

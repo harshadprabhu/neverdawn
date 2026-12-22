@@ -1,0 +1,30 @@
+{
+ "base": "Adults/Male_Adult_16",
+ "head": "Adults/Male_Adult_12",
+ "top": "#17171a",
+ "bottom": "#1f2229",
+ "shoes": "#e8e8ea",
+ "plain": true,
+ "height": 1.03,
+ "girth": 1.2,
+ "hat": {
+  "kind": "cap",
+  "color": "#1c1d23",
+  "curve": 0.012,
+  "peak": "#2c2d36"
+ },
+ "face": {
+  "style": "full",
+  "color": "#0d0b0b",
+  "length": 0.003,
+  "paint": 0.75
+ },
+ "chain": {
+  "color": "#cdd0d6",
+  "drop": 0.26,
+  "size": 0.0055,
+  "hang": "cross",
+  "hangSize": 0.034
+ },
+ "closeup": true
+}

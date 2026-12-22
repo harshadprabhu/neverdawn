@@ -1,0 +1,21 @@
+{
+ "base": "Adults/Male_Adult_10",
+ "head": "Adults/Male_Adult_04",
+ "strip": true,
+ "trim": true,
+ "top": "#1c1c21",
+ "bottom": "#1c1c21",
+ "shoes": "#e4e4e6",
+ "sleeves": "long",
+ "girth": 1.12,
+ "skin": 0.76,
+ "hat": {
+  "kind": "beanie",
+  "color": "#15151a"
+ },
+ "face": {
+  "style": "full",
+  "color": "#0d0b0b",
+  "length": 0.01
+ }
+}

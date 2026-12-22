@@ -66,6 +66,11 @@ class Body:
         return p.z - self.eye.z - line
 
 
+    def scalp_line(self, x, y, z):
+        """the same for arrays"""
+        return z - self.eye.z - np.interp(y - self.eye.y, [0.0, 0.03, 0.055, 0.078, 0.10, 0.125, 0.17], [0.056, 0.05, 0.032, 0.004, 0.03, -0.02, -0.07])
+
+
 class Kit:
     """Collects the made parts into one mesh with its own materials, moved by the person's bones."""
     def __init__(self, body):
@@ -163,8 +168,146 @@ def lock(kit, mat, path, wide, facing, lane, weight, flat=0.28):
     kit.grid(rows, mat, uv=lambda i, j: (lane + j * 0.03, i / (n - 1)), weight=weight)
 
 
+def rope(kit, mat, path, wide, lane, weight, twist=0.02, sides=5, taper=0.55):
+    """a dreadlock or a braid along a path: round, with the bumps of its turns"""
+    n, rows = len(path), []
+    up = Vector((0.31, 0.9, 0.3)).normalized()
+    for i, p in enumerate(path):
+        t = i / (n - 1)
+        d = (path[min(n - 1, i + 1)] - path[max(0, i - 1)]).normalized()
+        a = d.cross(up)
+        a = a.normalized() if a.length > 1e-4 else Vector((1, 0, 0))
+        b = d.cross(a)
+        w = wide * (1 - (1 - taper) * t) * (1 + (0.16 if i % 2 else -0.1)) * (0.25 if i == n - 1 else 1)
+        rows.append([p + (a * np.cos(q) + b * np.sin(q)) * w for q in np.linspace(0, 2 * np.pi, sides + 1)[:-1]])
+    kit.grid(rows, mat, uv=lambda i, j: (lane + j * 0.012, 0.98 - 0.9 * i / (n - 1)), loop=True, weight=weight)
+
+
+def cornrows(kit, h):
+    """braids laid tight along the scalp from the hairline back, then hanging free by `length`"""
+    b, n, L = kit.b, h['rows'], h.get('length', 0.1)
+    mat = kit.material('Locks', image=strands(h['color'], h.get('tips'), under=0.8), rough=0.75)
+    c, wide, chin, neck = Vector((0, b.eye.y + 0.085, b.eye.z + 0.012)), h.get('wide', 0.0062), b.low.z - 0.04, b.at('Neck')
+    def fall(p):
+        k = float(ease(p.z, neck.z - 0.03, chin))
+        return {'Head': k, 'Spine2': 1 - k} if k < 1 else {'Head': 1.0}
+    for i in range(n):
+        s = (i / (n - 1) * 2 - 1)                             # -1 by one ear, 1 by the other
+        path, side = [], s * 1.22                             # how far this row leans over from the middle line
+        lo = None
+        for q in np.linspace(0, 1, 60):
+            a = -1.45 + q * 3.45                              # from the forehead over the top and down the back
+            d = Vector((np.sin(side), np.cos(side) * np.sin(a), np.cos(side) * np.cos(a)))
+            hit = b.bvh.ray_cast(c + d * 0.3, -d, 0.3)
+            if not hit[0]:
+                continue
+            p = hit[0]
+            if b.scalp(p, 0.004) < 0 or p.z < b.eye.z - 0.055:
+                if path and p.y > c.y:
+                    break
+                continue
+            if h.get('under') and p.z - b.eye.z > h['under']:
+                continue
+            path.append(p + hit[1] * wide * 0.35)
+        if len(path) < 3:
+            continue
+        path = path[::2] if len(path) > 26 else path
+        p, d, long = path[-1], (path[-1] - path[-2]).normalized(), L * (0.92 + 0.16 * ((i * 7) % 5) / 4)
+        step = 0.012
+        for k in range(max(1, int(long / step))):
+            d = (d * 0.62 + Vector((0.05 * np.sign(s) if abs(s) > 0.3 else 0, 0.02, -0.38))).normalized()
+            p = b.out(p + d * step, wide * 1.25)[0]
+            path.append(p)
+        rope(kit, mat, path, wide, 0.03 + 0.4 * ((i * 5) % 7) / 7, fall)
+    return n
+
+
+def heavy(mesh, arm, k):
+    """a heavier face and neck: the cheeks, jaw and neck filled out by k (0.1: some, 0.25: a lot)"""
+    M, eye, neck = mesh.matrix_world, arm.matrix_world @ arm.data.bones['Face_LEye'].head_local, arm.matrix_world @ arm.data.bones['Neck'].head_local
+    inv, lip = M.inverted(), arm.matrix_world @ arm.data.bones['Face_MBottomLip'].head_local
+    names = [g.name for g in mesh.vertex_groups]
+    for v in mesh.data.vertices:
+        p = M @ v.co
+        mine = sum(g.weight for g in v.groups if names[g.group].startswith(('Face_', 'Head', 'Neck', 'Jaw')))
+        if mine < 0.05 or p.z > eye.z + 0.01:
+            continue
+        t = float(ease(eye.z + 0.01 - p.z, 0, 0.075)) * mine
+        near = float(ease(abs(p.x), 0.018, 0.05))             # the nose, lips and chin's middle stay
+        chin = float(ease(lip.z - 0.012 - p.z, 0, 0.03))
+        p.x *= 1 + k * t * near
+        p.y -= k * 0.05 * chin * t * float(ease(neck.y + 0.03 - p.y, 0, 0.05))
+        p.z -= k * 0.05 * chin * t * float(ease(0.06 - abs(p.x), 0, 0.03))
+        if p.y > neck.y:
+            p.y += (p.y - neck.y) * k * 0.6 * float(ease(lip.z - p.z, 0, 0.03))
+        v.co = inv @ p
+
+
+def chain(kit, c):
+    """a chain round the neck, lying on the chest, with something hanging from it"""
+    b = kit.b
+    n, drop, wide, r = b.at('Neck'), c.get('drop', 0.2), c.get('wide', 0.072), c.get('size', 0.0042)
+    mat = kit.material('Chain', colour=c.get('color', '#d9a93c'), rough=0.28, metal=0.75)
+    chest = lambda x, z: next((h[0] for h in [b.bvh.ray_cast(Vector((x, n.y - 0.6, z)), Vector((0, 1, 0)), 0.8)] if h[0]), Vector((x, n.y - 0.1, z)))
+    # round the back and over the shoulders: what's under it, from above, just clear of the neck
+    def lay(a):
+        x, y = np.cos(a) * wide, n.y + 0.012 + np.sin(a) * wide * 0.85
+        h = b.bvh.ray_cast(Vector((x, y, n.z + c.get('above', 0.07))), Vector((0, 0, -1)), 0.3)
+        return Vector((x, y, h[0].z if h[0] else n.z))
+    back = [lay(a) for a in np.linspace(-0.25, np.pi + 0.25, 17)]
+    first, last, pts = back[0], back[-1], []
+    for t in np.linspace(0, 1, 43)[1:-1]:                     # down one side of the chest and up the other
+        x = last.x + (first.x - last.x) * (0.5 - 0.5 * np.cos(np.pi * t))
+        z = last.z + (first.z - last.z) * t - drop * np.sin(np.pi * t) ** 0.8
+        p = chest(x, z)
+        k = float(ease(min(t, 1 - t), 0.0, 0.12))             # off the shoulder smoothly
+        p.y = p.y * k + min(p.y, last.y) * (1 - k) if p.y > last.y else p.y
+        pts.append(p)
+    pts += back
+    # evenly spaced, clear of the cloth, and smooth
+    line = [pts[0]]
+    for p in pts[1:] + pts[:1]:
+        gap = (p - line[-1]).length
+        for k in range(1, max(1, int(gap / 0.0075)) + 1):
+            line.append(line[-1] + (p - line[-1]) * (k / max(1, int(gap / 0.0075))) if k == 1 else p)
+    line = line[:-1]
+    for _ in range(4):
+        line = [(line[i - 1] + line[i] * 2 + line[(i + 1) % len(line)]) / 4 for i in range(len(line))]
+        line = [b.out(p, r * 1.1)[0] for p in line]
+    N, S, rows = len(line), 6, []
+    for i in range(N):
+        d = (line[(i + 1) % N] - line[i - 1]).normalized()
+        o = b.bvh.find_nearest(line[i])[1]
+        s = d.cross(o).normalized()
+        w = (1.0, 0.62)[i % 2]                                # the links
+        rows.append([line[i] + (s * np.cos(q) * w + o * np.sin(q) * (1.3 - 0.3 * w) * 0.8) * r for q in np.linspace(0, 2 * np.pi, S + 1)[:-1]])
+    kit.grid(rows + rows[:1], mat, loop=True)
+    kind = c.get('hang')
+    if not kind:
+        return
+    low = min((p for p in line if p.y < n.y), key=lambda p: p.z)
+    q = c.get('hangSize', 0.026)
+    stone = kit.material('Pendant', colour=c.get('hangColor', c.get('color', '#d9a93c')), rough=0.22, metal=0.7)
+    def plate(shape, thick=0.004):
+        mid = Vector((0, 0, low.z - max(z for x, z in shape) * q - 0.002))
+        face = [Vector((x * q, 0, mid.z + z * q)) for x, z in shape]
+        y = min(chest(p.x, p.z).y for p in face) - 0.004
+        ring = lambda dy, k: [Vector((p.x * k, y - dy, mid.z + (p.z - mid.z) * k)) for p in face]
+        w = b.weights(Vector((0, y, mid.z)))
+        kit.grid([ring(-0.001, 1), ring(thick * 0.7, 1), ring(thick, 0.93), ring(thick, 0.02)], stone, loop=True, weight=lambda p: w)
+    if kind == 'cross':
+        a = 0.26
+        plate([(-a, 1.3), (a, 1.3), (a, 0.62), (0.85, 0.62), (0.85, 0.1), (a, 0.1), (a, -1.3), (-a, -1.3), (-a, 0.1), (-0.85, 0.1), (-0.85, 0.62), (-a, 0.62)])
+    elif kind == 'disc':
+        plate([(np.cos(a), np.sin(a)) for a in np.linspace(0, 2 * np.pi, 21)[:-1]])
+    else:                                                    # a dog tag
+        plate([(np.sign(np.cos(a)) * abs(np.cos(a)) ** 0.5 * 0.62, np.sign(np.sin(a)) * abs(np.sin(a)) ** 0.5) for a in np.linspace(0, 2 * np.pi, 21)[:-1]], 0.003)
+
+
 def mane(kit, h):
     """Hair with length: locks grow from the scalp, fall, and lie on the head, neck and shoulders."""
+    if h.get('rows'):
+        return cornrows(kit, h)
     b, rng = kit.b, np.random.default_rng(h.get('seed', 5))
     L, curl, vol, part = h.get('length', 0.2), h.get('curl', 0), h.get('volume', 0.2), h.get('part', 0.0)
     back, recede, fringe = h.get('back', 0), h.get('recede', 0), h.get('fringe', 0)
@@ -186,7 +329,7 @@ def mane(kit, h):
     neck = b.at('Neck')
     chin = b.low.z - 0.04
     count, placed, gap = h.get('count', 680 if short else 240 if curl > 0.3 and L > 0.12 else 300), [], h.get('gap', 0.0072 if short else 0.0118)
-    segs = max(3, min(12 if curl > 0.3 else 8, round(L / (0.0145 if curl > 0.3 else 0.032))))
+    segs = max(3, min(12 if curl > 0.3 or h.get('rope') else 8, round(L / (0.0145 if curl > 0.3 or h.get('rope') else 0.032))))
     def fall(p):
         k = float(ease(p.z, neck.z - 0.03, chin))
         return {'Head': k, 'Spine2' if 'Spine2' in b.names else 'Spine1': 1 - k} if k < 1 else {'Head': 1.0}
@@ -247,6 +390,9 @@ def mane(kit, h):
                 pts.append(q + s * (np.cos(a) * amp) + (e * 0.8 + Vector((0, 0, 0.6))) * (np.sin(a) * amp))
             path = pts
         wide = h.get('wide', 0.0050 if short else 0.0095) * rng.uniform(0.8, 1.25)
+        if h.get('rope'):
+            rope(kit, mat, path, wide, 0.02 + 0.42 * rng.random(), fall)
+            continue
         lock(kit, mat, path, wide, lambda q: (q - mid).normalized() if q.z > chin else Vector((q.x, q.y - neck.y, 0.0)).normalized(), 0.02 + 0.36 * rng.random() + (0.5 if layer < 0.35 else 0), fall)
     return len(placed)
 
@@ -328,6 +474,15 @@ def hat(kit, h):
         w = h.get('wide', 0.035)
         tilt = lambda a: -0.018 * (1 - np.cos(a)) / 2
         kit.grid([[around(b, e.z + 0.056 + tilt(a) + w * t, a, over + 0.002 * np.sin(np.pi * t)) for a in ang] for t in (0, 0.25, 0.5, 0.75, 1)], m2, loop=True, weight='Head')
+        if h.get('knot'):                                     # tied at the front, two short ends sticking out
+            at = around(b, e.z + 0.058 + w * 0.5, 0.0, over + 0.008)
+            kit.grid([[at + Vector((np.cos(a) * np.sin(q) * 0.011, -np.cos(q) * 0.009, np.sin(a) * np.sin(q) * 0.010)) for a in np.linspace(0, 6.2832, 11)[:-1]] for q in np.linspace(0.05, 3.09, 6)], m2, loop=True, weight='Head')
+            for s in (-1, 1):
+                rows = []
+                for t in np.linspace(0, 1, 4):
+                    c, k = at + Vector((s * (0.007 + 0.021 * t), -0.004 + 0.006 * t, 0.013 * t)), 0.0045 + 0.0035 * np.sin(t * 2.6)
+                    rows.append([c + Vector((0, -0.002 * np.cos(z * 2), z * k)) for z in (-1, -0.3, 0.3, 1)])
+                kit.grid(rows + [[p + Vector((0, 0.002, 0)) for p in r] for r in reversed(rows)], m2, weight='Head')
         return
     edge = lambda a: e.z + 0.062 - 0.03 * (1 - np.cos(a)) / 2 + h.get('up', 0)
     rim = [around(b, edge(a), a, over) for a in ang]
@@ -358,10 +513,10 @@ def hat(kit, h):
     kit.grid(rows, mat, loop=True, weight='Head')
     if kind in ('cap', 'capback', 'flat'):
         turn = np.pi if kind == 'capback' else 0
-        reach = 0.045 if kind == 'flat' else 0.068
+        reach = h.get('reach', 0.045 if kind == 'flat' else 0.068)
         arc = np.linspace(-1.05, 1.05, 11)
         inner = [around(b, edge(turn + a), turn + a, over * 0.8) for a in arc]
-        outer = [p + Vector((np.sin(turn) + 0.10 * np.sin(turn + a), -np.cos(turn), 0)) * reach * max(0.12, np.cos(a * 1.45)) + Vector((0, 0, -0.014 * np.cos(a * 1.4))) for p, a in zip(inner, arc)]
+        outer = [p + Vector((np.sin(turn) + 0.10 * np.sin(turn + a), -np.cos(turn), 0)) * reach * max(0.12, np.cos(a * 1.45)) + Vector((0, 0, -0.014 * np.cos(a * 1.4) if not h.get('curve') else -0.021 - h['curve'] * (a / 0.55) ** 2 * max(0.05, np.cos(a * 1.45)))) for p, a in zip(inner, arc)]
         m2 = kit.material('Peak', colour=h.get('peak', h['color']), rough=0.8)
         lift = Vector((0, 0, 0.004))
         kit.grid([[p + lift for p in inner], [p + lift for p in outer], outer, inner], m2, weight='Head')
@@ -536,6 +691,18 @@ def along(b, bone, until=None):
     return f
 
 
+def tone(img, k, skin):
+    """skin made deeper (k under 1) or lighter, wherever a picture has the colour of the hands; eyes and teeth stay"""
+    a = np.asarray(img.convert('RGB')).astype(float)
+    s = a.sum(2, keepdims=True)
+    near = 1 - ease(np.abs(a / np.maximum(s, 1) - skin / skin.sum()).sum(2), 0.09, 0.15)
+    near *= ease(a.max(2) - a.min(2), 10, 22)
+    near = np.asarray(Image.fromarray((near * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(img.size[0] / 900))).astype(float)[..., None] / 255
+    # deeper skin is redder in the shadows: the blue goes first
+    f = k if np.ndim(k) else np.array([k ** 0.86, k, k ** 1.12])
+    return Image.fromarray((a * (1 - near) + a * f * near).clip(0, 255).astype('uint8'), 'RGB')
+
+
 def paint_clothes(img, b, slot, items, skin):
     """wristbands, bare arms or legs, a tie, a waistcoat..: painted on the clothes texture by where they are on the body"""
     a = np.asarray(img.convert('RGB')).astype(float)
@@ -571,6 +738,23 @@ def paint_clothes(img, b, slot, items, skin):
             cloth = ((lum < 0.6 * (skin @ [0.299, 0.587, 0.114])) | (a[..., 2] > a[..., 0])).astype(float)
             cloth = np.asarray(Image.fromarray((cloth * 255).astype('uint8')).filter(ImageFilter.MedianFilter(9)).filter(ImageFilter.MaxFilter(7))).astype(float) / 255
             f = lambda x, y, z: (z > hips.z - 0.22) * (z < hips.z + 0.14) * (np.abs(x) < 0.25)
+        elif what == 'knit':
+            # a heavy knitted sweater: wavy bands of many colours
+            C = [rgb(q) for q in it['colors']]
+            f = lambda x, y, z: 1.0 * (z > hips.z - 0.09)
+            wave = lambda x, y, z: z + 0.016 * np.sin(x * 46 + y * 20) + 0.009 * np.sin(x * 105 - z * 60) + 0.012 * np.sin(y * 38)
+            t = mp.mask(lambda x, y, z: ((wave(x, y, z) / it.get('every', 0.034)) % len(C)) / len(C), 0)
+            k = mp.mask(f, it.get('soft', 1.2))
+            band = (t * len(C)).astype(int) % len(C)
+            grain = 0.86 + 0.28 * ((np.indices(band.shape).sum(0) // 5) % 2)
+            lum = a @ [0.299, 0.587, 0.114]
+            broad = np.asarray(Image.fromarray(lum.clip(0, 255).astype('uint8')).filter(ImageFilter.GaussianBlur(24))).astype(float)
+            fold = np.clip(lum / np.maximum(broad, 20), 0.6, 1.35)
+            new = np.array(C)[band] * (grain * fold)[..., None]
+            dyed = rgb(it['over']) / rgb(it['over']).sum()     # only on what was dyed that colour
+            on = (k * (1 - ease(np.abs(a / np.maximum(a.sum(2, keepdims=True), 1) - dyed).sum(2), 0.12, 0.2)))[..., None]
+            a = a * (1 - on) + new * on
+            continue
         elif what == 'chest':
             f = lambda x, y, z: (z > hips.z + lo) * (z < hips.z + hi) * (np.abs(x) < 0.19)
         else:
@@ -589,7 +773,17 @@ def paint_head(img, b, R):
     rng = np.random.default_rng(2)
     noise = np.asarray(Image.fromarray((rng.random((img.size[1] // 2, img.size[0] // 2)) * 255).astype('uint8')).resize(img.size, Image.BILINEAR)).astype(float) / 255
     h = R.get('mane')
-    if h:
+    if R.get('bald'):
+        # the hair's place in the colour of the forehead
+        fore = a[mp.mask(lambda x, y, z: (np.abs(x) < 0.03) * (z > b.eye.z + 0.022) * (z < b.eye.z + 0.04) * (y < b.eye.y + 0.03), 0) > 0.5]
+        tone = np.median(fore, axis=0) if len(fore) else a.mean((0, 1))
+        m = mp.mask(lambda x, y, z: ease(b.scalp_line(x, y, z), -0.02, 0.0), 5)[..., None]
+        a = a * (1 - m) + tone * (0.93 + 0.12 * noise[..., None]) * m
+    if h and h.get('rows'):
+        # partings: the skin shows a little between the rows
+        m = mp.mask(lambda x, y, z: ease(b.scalp_line(x, y, z), -0.002, 0.008), 3)[..., None]
+        a = a * (1 - 0.72 * m) + rgb(h['color']) * (0.5 + 0.5 * noise[..., None]) * 0.72 * m
+    elif h:
         line = lambda x, y, z: z - b.eye.z - np.interp(y - b.eye.y, [0.0, 0.03, 0.055, 0.078, 0.10, 0.125, 0.17], [0.056 + h.get('recede', 0), 0.05 + h.get('recede', 0), 0.032, 0.0, 0.03, -0.02, -0.07])
         m = mp.mask(lambda x, y, z: ease(line(x, y, z), -0.002, 0.012), 4)
         a = a * (1 - 0.93 * m[..., None]) + rgb(h['color']) * (0.35 + 0.5 * noise[..., None]) * 0.93 * m[..., None]
@@ -601,6 +795,20 @@ def paint_head(img, b, R):
             m = np.clip(m, 0, 0.95)[..., None]
             a = a * (1 - m) + rgb(f['color']) * 0.8 * m
     return Image.fromarray(a.clip(0, 255).astype('uint8'), 'RGB')
+
+
+def trim(mesh, arm):
+    """big hair that's part of the head's shape, cut down to the skull"""
+    M, eye = mesh.matrix_world, arm.matrix_world @ arm.data.bones['Face_LEye'].head_local
+    inv, c, size = M.inverted(), Vector((0, eye.y + 0.088, eye.z + 0.012)), (0.079, 0.106, 0.108)
+    slots = [i for i, s in enumerate(mesh.material_slots) if 'head' in s.material.name.lower()]
+    for i in {i for p in mesh.data.polygons if p.material_index in slots for i in p.vertices}:
+        q = M @ mesh.data.vertices[i].co
+        d = q - c
+        k = float(ease(q.z - eye.z, 0.006, 0.02) if q.y < eye.y + 0.115 else ease(q.z - eye.z, -0.075, -0.05))
+        r = sum(abs(d[j] / size[j]) ** 2.7 for j in range(3)) ** (1 / 2.7)
+        if r > 1 and k:
+            mesh.data.vertices[i].co = inv @ (c + d * (1 - k + k / r))
 
 
 def under_hat(mesh, arm):
@@ -667,5 +875,7 @@ def wear(body, R):
         scarf(kit, R['scarf'])
     if 'towel' in R:
         towel(kit, R['towel'])
+    if 'chain' in R:
+        chain(kit, R['chain'])
     print(sum(len(f) - 2 for f in kit.f), 'triangles worn')
     return kit.build()

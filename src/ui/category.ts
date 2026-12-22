@@ -1,4 +1,4 @@
-/** Which kind of act the visitor picked (DJs or bands): remembered in this browser, so only that kind downloads. */
+/** Which kind of act the visitor picked (DJs, bands or rap): remembered in this browser, so only that kind downloads. */
 import { CATEGORIES, SPOTIFY_ARTISTS, categoryOf, type Category } from '../config/spotify';
 
 const KEY = 'neverdawn.kind.v2';

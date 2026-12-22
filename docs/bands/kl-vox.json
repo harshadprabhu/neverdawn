@@ -1,0 +1,39 @@
+{
+ "base": "Adults/Male_Adult_12",
+ "top": "#111d3a",
+ "bottom": "#8fa6bf",
+ "shoes": "#17171a",
+ "sleeves": "long",
+ "keep": 150,
+ "height": 0.94,
+ "hat": {
+  "kind": "capback",
+  "color": "#141b30",
+  "curve": 0.012
+ },
+ "mane": {
+  "color": "#0d0b0b",
+  "length": 0.055,
+  "rope": true,
+  "wide": 0.0055,
+  "count": 70,
+  "volume": 0.02
+ },
+ "face": {
+  "style": "goatee",
+  "color": "#0d0b0b",
+  "length": 0.007
+ },
+ "slim": {
+  "shin": [
+   0.35,
+   1.28
+  ]
+ },
+ "chain": {
+  "color": "#cdd0d6",
+  "drop": 0.17,
+  "hang": "disc"
+ },
+ "closeup": true
+}

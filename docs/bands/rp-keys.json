@@ -1,0 +1,9 @@
+{
+ "base": "Professions/Business_Male_05",
+ "top": "#1b1c21",
+ "bottom": "#1b1c21",
+ "shoes": "#111",
+ "sleeves": "long",
+ "skin": 0.75,
+ "crop": "#0d0b0b"
+}

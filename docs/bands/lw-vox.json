@@ -1,0 +1,41 @@
+{
+ "base": "Adults/Male_Adult_16",
+ "head": "Professions/Business_Male_05",
+ "top": "#ececec",
+ "bottom": "#1c1d22",
+ "shoes": "#c81f24",
+ "plain": true,
+ "girth": 0.9,
+ "height": 0.93,
+ "skin": 0.74,
+ "hat": {
+  "kind": "beanie",
+  "color": "#101012"
+ },
+ "mane": {
+  "color": "#1a1210",
+  "length": 0.36,
+  "rope": true,
+  "wide": 0.0062,
+  "count": 85,
+  "volume": 0.03,
+  "tips": "#5a3a22"
+ },
+ "glasses": {
+  "kind": "round",
+  "color": "#111"
+ },
+ "face": {
+  "style": "goatee",
+  "color": "#0d0b0b",
+  "length": 0.004,
+  "paint": 0.6
+ },
+ "chain": {
+  "color": "#cdd0d6",
+  "drop": 0.26,
+  "size": 0.005,
+  "hang": "disc"
+ },
+ "closeup": true
+}

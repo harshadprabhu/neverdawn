@@ -409,13 +409,13 @@ export class FestivalEngine {
       this.mega.setScreenText(text, !!act.message);
       // only this band's members download (once; the browser keeps them)
       // (and the motion file every band shares)
-      const missing = ['moves', ...band.members.map((m) => m.id)].filter((id) => !this.bandModels.has(id));
+      const missing = [...new Set(['moves', ...band.members.map((m) => m.id)])].filter((id) => !this.bandModels.has(id));
       try {
         const loaded = await Promise.all(missing.map((id) => loadGLTF(bandModel(id))));
         missing.forEach((id, i) => this.bandModels.set(id, loaded[i]));
       } catch (e) {
         console.error(e);
-        this.onError?.(`This band could not load: ${(e as Error).message}`);
+        this.onError?.(`This act could not load: ${(e as Error).message}`);
         if (req === this.actRequest) this.showDecks(!this.band);
         return;
       }

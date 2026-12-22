@@ -1,0 +1,8 @@
+{
+ "base": "Adults/Female_Party_02",
+ "top": "#ff7fbd",
+ "bottom": "#1b1b20",
+ "legs": "bare",
+ "legTol": 0.16,
+ "shoes": "#1b1b20"
+}
