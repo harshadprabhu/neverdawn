@@ -50,6 +50,8 @@ const MODEL_CACHE = 'neverdawn-models';
  * bytes: the next visit, or the next time that act is picked, it loads from the device. A model
  * that changes gets a new fingerprint, and the old copy is dropped.
  */
+// (a web page in place of a model: the file wasn't there yet when it was asked for, as while a new version goes live)
+const isPage = (r: Response) => /text\/html/.test(r.headers.get('content-type') ?? '');
 async function cachedFetch(url: string): Promise<Response> {
   if (url.startsWith('file:')) return fetch(url);
   const rel = url.replace(/^\.?\//, '').replace(/^models\//, '');
@@ -60,8 +62,12 @@ async function cachedFetch(url: string): Promise<Response> {
   try {
     const cache = await caches.open(MODEL_CACHE);
     const hit = await cache.match(full);
-    if (hit) return hit;
-    const res = await fetch(full);
+    if (hit && !isPage(hit)) return hit;
+    if (hit) await cache.delete(full);
+    let res = await fetch(full);
+    // never keep a page as a model, and ask past the browser's own copy of it
+    if (isPage(res)) res = await fetch(full, { cache: 'reload' });
+    if (isPage(res)) throw new Error(`${url}: not found`);
     if (res.ok) {
       await cache.put(full, res.clone());
       // forget older copies of the same model

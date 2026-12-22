@@ -1,6 +1,6 @@
 /** Guest preferences kept in this browser only (no account needed). */
 import type { PresetId } from '../audio/presets';
-import type { QualityLevel } from '../config/quality';
+import { QUALITY, type QualityLevel } from '../config/quality';
 import type { CameraMode } from '../engine/CameraRig';
 
 export interface Prefs {
@@ -25,7 +25,12 @@ const DEFAULTS: Prefs = {
 export function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) {
+      const p: Prefs = { ...DEFAULTS, ...JSON.parse(raw) };
+      // a setting this version doesn't have goes back to the usual one
+      if (p.quality !== 'auto' && !(p.quality in QUALITY)) p.quality = 'auto';
+      return p;
+    }
   } catch {
     /* storage unavailable */
   }
