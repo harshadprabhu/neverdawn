@@ -149,6 +149,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .src:hover { border-color: rgba(255,255,255,0.25); }
 /* Audius: the search box, and its list of songs */
 .find { display: flex; align-items: center; gap: 10px; height: 46px; margin: 4px 0 10px; padding: 0 12px; border-radius: 8px; background: rgba(255,255,255,0.07); border: 1px solid transparent; }
+.find[hidden] { display: none; }
 .find:focus-within { border-color: #ffb35c; }
 .find svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
 .find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: #fff; font: 400 16px/1.2 inherit; font-family: inherit; }

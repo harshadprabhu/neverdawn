@@ -7,6 +7,7 @@
  */
 import { BANDS, type BandSpec } from './bands';
 import SETLIST from './setlist.json';
+import { SOUNDCLOUD, soundcloudActs } from './soundcloud';
 
 export type Accessory = 'none' | 'visor' | 'cap' | 'halo' | 'shades' | 'band';
 
@@ -37,7 +38,7 @@ export interface SpotifyArtist {
   look: ActLook;
   /** usual tempo for this act's style; the light show uses it for songs whose tempo isn't known */
   bpm: number;
-  /** what they play, best known first: [YouTube video id, title] */
+  /** what they play, best known first: [YouTube video id, title] (a SoundCloud link in its proof of concept) */
   songs: [string, string][];
   /** plays from Audius, without adverts: what's trending there, or what the visitor searched for (audio/audius.ts) */
   free?: boolean;
@@ -102,16 +103,16 @@ const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
   { name: 'Your pick', genre: 'Search for any song', free: true,
     look: { body: 'models/acts/garrix.json', accessory: 'none', accent: '#4fd8c4', palette: ['#4fd8c4', '#ffb35c', '#ff5d8f'], hype: 0.8, scratch: 0.4 }, bpm: 128 },
 ];
-export const SPOTIFY_ARTISTS: SpotifyArtist[] = ACTS.map((a) => ({ ...a, songs: (SETLIST as unknown as Record<string, [string, string][]>)[a.name] ?? [] }));
+export const SPOTIFY_ARTISTS: SpotifyArtist[] = SOUNDCLOUD ? soundcloudActs(SOUNDCLOUD.link) : ACTS.map((a) => ({ ...a, songs: (SETLIST as unknown as Record<string, [string, string][]>)[a.name] ?? [] }));
 
 /** The show categories picked at the start: only the chosen kind of act downloads. */
 export type Category = 'dj' | 'rock' | 'free';
 export const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'dj', label: 'DJs' },
   { id: 'rock', label: 'Bands' },
-  { id: 'free', label: 'Ad-free' },
+  ...(SOUNDCLOUD ? [] : [{ id: 'free' as const, label: 'Ad-free' }]),
 ];
 export const categoryOf = (a: SpotifyArtist): Category => (a.free ? 'free' : a.band ? 'rock' : 'dj');
 
 /** the song's own page, for when the player is blocked */
-export const watchUrl = (id: string) => `https://www.youtube.com/watch?v=${id}`;
+export const watchUrl = (id: string) => SOUNDCLOUD ? id : `https://www.youtube.com/watch?v=${id}`;

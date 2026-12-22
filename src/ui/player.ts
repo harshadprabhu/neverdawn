@@ -10,6 +10,8 @@
  */
 import type { AudioEngine } from '../audio/AudioEngine';
 import { streamUrl, trending } from '../audio/audius';
+import { SOUNDCLOUD } from '../config/soundcloud';
+import { soundcloudApi } from './soundcloudPlayer';
 
 export interface PlayerEvents {
   /** the song itself is moving: position and length, seconds (about four times a second) */
@@ -20,9 +22,12 @@ export interface PlayerEvents {
   onBlocked(): void;
   /** the browser won't make sound until the visitor taps */
   onNeedsTap(): void;
+  /** the player reports what it's playing now (SoundCloud: each track of a playlist) */
+  onTrack?(t: NowPlaying): void;
   /** the player itself didn't load */
   onDead(): void;
 }
+export interface NowPlaying { id: number; title: string; artist: string; link: string; /** only a short part plays for this visitor */ preview: boolean }
 export interface SongInfo { title: string; artist: string; cover?: string }
 export interface MusicPlayer {
   load(id: string, info: SongInfo): void;
@@ -31,6 +36,8 @@ export interface MusicPlayer {
   seek(seconds: number): void;
   /** 0..1, where the page may set it (YouTube keeps its own) */
   volume?(v: number): void;
+  /** the next or previous track of the playlist that's on; false when there is none */
+  skip?(by: 1 | -1): boolean;
   destroy(): void;
 }
 
@@ -192,6 +199,7 @@ export class StreamPlayer implements MusicPlayer {
 let linked = false;
 /** Start fetching what the first act needs, so its music is ready when the doors open. */
 export function warmMusic(free: boolean) {
+  if (SOUNDCLOUD) return void soundcloudApi().catch(() => undefined);
   if (free) {
     void trending().catch(() => undefined);
     return;

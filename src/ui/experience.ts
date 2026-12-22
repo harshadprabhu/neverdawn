@@ -12,7 +12,9 @@ import { mountSeason } from './seasonal';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { holdParsing } from '../engine/characters';
 import { AUDIUS_LINKS, coverImage, searchTracks, trending, type Track } from '../audio/audius';
-import { StreamPlayer, YouTubePlayer, type MusicPlayer, type PlayerEvents } from './player';
+import { StreamPlayer, YouTubePlayer, type MusicPlayer, type NowPlaying, type PlayerEvents } from './player';
+import { SoundCloudPlayer } from './soundcloudPlayer';
+import { SOUNDCLOUD, SOUNDCLOUD_BPM } from '../config/soundcloud';
 import { mountPerfHud, wantsPerfHud } from './perfHud';
 import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
@@ -142,7 +144,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         <div class="nd-kinds" role="group" aria-label="Show in the lineup">${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>
         <div class="lineup-btns"><button class="lineup-shuffle" data-lineup="shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg><span>Shuffle</span></button><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       </div>
-      <form class="find" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input type="search" name="q" placeholder="Search ad-free songs" aria-label="Search ad-free songs on Audius" autocomplete="off" enterkeyhint="search" maxlength="80"></form>
+      <form class="find" role="search"${SOUNDCLOUD ? ' hidden' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input type="search" name="q" placeholder="Search ad-free songs" aria-label="Search ad-free songs on Audius" autocomplete="off" enterkeyhint="search" maxlength="80"></form>
       <div class="lineup" role="listbox" aria-label="Acts">${lineupCards()}
       </div>
       <section class="tracks" aria-label="Songs from Audius" hidden>
@@ -404,7 +406,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     const settingUp = !!a.band && showOpen;
     if (settingUp) showToast(`${a.name} are setting up…`, 0);
     const ready = engine.setAct({ name: a.name, look: a.look, band: a.band, message: a.message });
-    if (!a.free) void loadScores(a.name);
+    if (!a.free && !SOUNDCLOUD) void loadScores(a.name);
     actReady = ready;
     void ready.finally(() => { if (settingUp && actReady === ready && toast.textContent === `${a.name} are setting up…`) showToast(null); });
     $<HTMLElement>('.now-dj b').textContent = a.name;
@@ -428,6 +430,9 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   let songIndex = 0;
   /** the Audius tracks being played through, in place of the act's own songs */
   let queue: Track[] | null = null;
+  /** what SoundCloud says is on: a playlist moves on by itself */
+  let onNow: NowPlaying | null = null;
+  const site = SOUNDCLOUD ? 'SoundCloud' : 'YouTube';
   let duration = 0, dragging = false, isPlaying = false, userPaused = false;
   /** songs in a row that wouldn't play here */
   let blocked = 0;
@@ -454,6 +459,12 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       time.textContent = `${fmt(at)} / ${fmt(duration)}`;
     },
     onEnded: () => step(1),
+    onTrack(t) {
+      onNow = t;
+      title.textContent = t.title;
+      showBy();
+      engine.autopilot.setTrack(SOUNDCLOUD_BPM[t.id] ?? SPOTIFY_ARTISTS[current].bpm);
+    },
     onNeedsTap() {
       if (isPlaying || userPaused) return;
       tapStart.hidden = false;
@@ -470,24 +481,28 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         return;
       }
       by.textContent = "These songs won't play here";
-      showToast('YouTube is not letting these songs play here. Try another act, or search Ad-free in the lineup.', 8000);
+      showToast(`${site} is not letting these songs play here. Try another act${SOUNDCLOUD ? '' : ', or search Ad-free in the lineup'}.`, 8000);
     },
     onDead() {
       musicReady();
-      by.textContent = "YouTube didn't load";
+      by.textContent = `${site} didn't load`;
       offerLink();
-      showToast("YouTube didn't load. Ad-free songs in the lineup play without it.", 8000);
+      showToast(SOUNDCLOUD ? "SoundCloud didn't load. Check your connection, or whether something is blocking it." : "YouTube didn't load. Ad-free songs in the lineup play without it.", 8000);
     },
   };
-  /** where a viewer blocks other sites' players, offer the song on YouTube instead */
+  /** where a viewer blocks other sites' players, offer the song on its own site instead */
   const offerLink = () => {
-    const link = Object.assign(document.createElement('a'), { className: 'pl-link', target: '_blank', rel: 'noopener', href: watchUrl(SPOTIFY_ARTISTS[current].songs[songIndex][0]), textContent: 'Listen on YouTube' });
+    const link = Object.assign(document.createElement('a'), { className: 'pl-link', target: '_blank', rel: 'noopener', href: watchUrl(SPOTIFY_ARTISTS[current].songs[songIndex][0]), textContent: `Listen on ${site}` });
     video.replaceChildren(link);
   };
   let playerIsFree: boolean | null = null;
   /** who's playing it: a track from Audius links to its own page there */
   const showBy = () => {
     const t = queue?.[songIndex];
+    if (onNow) {
+      by.replaceChildren(Object.assign(document.createElement('a'), { href: onNow.link, target: '_blank', rel: 'noopener', textContent: `${onNow.artist} on SoundCloud` }), onNow.preview ? ' (preview)' : '');
+      return;
+    }
     if (!t) { by.textContent = SPOTIFY_ARTISTS[current].name; return; }
     by.replaceChildren(Object.assign(document.createElement('a'), { href: t.link, target: '_blank', rel: 'noopener', textContent: t.artist, title: `${t.artist} on Audius` }));
   };
@@ -520,6 +535,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     engine.autopilot.setTrack(track?.bpm || a.bpm);
     setPlaying(false);
     title.textContent = name;
+    onNow = null;
     showBy();
     art.hidden = !track?.art.small.length;
     art.replaceChildren(...(track?.art.small.length ? [coverImage(track.art.small)] : []));
@@ -532,7 +548,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       music?.destroy();
       video.hidden = free;
       if (free) video.replaceChildren();
-      music = free ? new StreamPlayer(events, step, audio) : new YouTubePlayer(video, events);
+      music = free ? new StreamPlayer(events, step, audio) : SOUNDCLOUD ? new SoundCloudPlayer(video, events) : new YouTubePlayer(video, events);
       playerIsFree = free;
     }
     player.classList.toggle('has-video', !free);
@@ -541,7 +557,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     audio.analyzer.setTempo(track?.bpm ?? 0);
     music.load(id, { title: name, artist: track?.artist ?? a.name, cover: track?.art.large[0] });
     if (free) setVolume(loadPrefs().volume);
-    if (!track) void scoreFor(a.name, id).then((s) => {
+    if (!track && !SOUNDCLOUD) void scoreFor(a.name, id).then((s) => {
       if (!s || queue || SPOTIFY_ARTISTS[current] !== a || a.songs[songIndex][0] !== id) return;
       if (s.w) engine.autopilot.setScore(s);
       else if (s.b) engine.autopilot.setTrack(s.b[0]);
@@ -567,7 +583,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     window.setTimeout(() => {
       if (isPlaying || userPaused || playerIsFree) return;
       player.classList.add('nudge');
-      showToast('Tap the video to start the music.', 7000);
+      showToast(SOUNDCLOUD ? 'Press play in the SoundCloud player to start the music.' : 'Tap the video to start the music.', 7000);
     }, 3000);
   });
   let firstTap = true;
@@ -680,12 +696,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   /** the act's next or previous song; past either end, the next or previous act */
   const step = (by: 1 | -1) => {
     const a = SPOTIFY_ARTISTS[current];
+    if (music?.skip?.(by)) return;
     if (queue) return openSpotify(a, (songIndex + by + queue.length) % queue.length, queue);
     if (a.songs[songIndex + by]) openSpotify(a, songIndex + by);
     else nextDj(by, by < 0);
   };
   const randomDj = () => {
     const others = indexesIn(categoryOf(SPOTIFY_ARTISTS[current])).filter((k) => k !== current);
+    if (!others.length) return step(1);
     const i = others[Math.floor(Math.random() * others.length)];
     openSpotify(SPOTIFY_ARTISTS[i]);
   };
@@ -704,7 +722,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     }),
   );
 
-  const onCsp = (e: SecurityPolicyViolationEvent) => { if (spotifyOn && !playerIsFree && /youtube/.test(e.blockedURI)) events.onDead(); };
+  const onCsp = (e: SecurityPolicyViolationEvent) => { if (spotifyOn && !playerIsFree && /youtube|soundcloud/.test(e.blockedURI)) events.onDead(); };
   document.addEventListener('securitypolicyviolation', onCsp);
   $<HTMLButtonElement>('[data-act="music"]').addEventListener('click', () => toggleMusic());
   root.querySelectorAll<HTMLButtonElement>('[data-src]').forEach((b) =>

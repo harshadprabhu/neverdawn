@@ -161,3 +161,6 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - Our own player for both: title, artist, previous, play, next, seek; cover and volume for Audius songs. It hides itself, or folds to one button.
 - Allowed by Audius's Open Music License and API terms, linked in the lineup and on the homepage. Nothing it returns is kept after the visit.
 - Eagle view sweeps in front of the stage instead of circling the grounds, so the stage stays in the picture, also on a phone held upright.
+
+## SoundCloud player: proof of concept (22 Dec 2026)
+- `?soundcloud` on a branch preview or localhost runs the show on SoundCloud's official embedded player and Widget API; `?soundcloud=https://soundcloud.com/...` plays a track, playlist or profile of your own choice. It can't be opened on the public site. See `docs/SOUNDCLOUD.md` for how it works and what must be agreed with SoundCloud before launch.
