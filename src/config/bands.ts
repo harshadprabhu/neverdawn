@@ -42,12 +42,47 @@ export interface BandMember {
   backing?: boolean;
 }
 
+/** what a rapper's free hand does on the beat */
+export type RapHand = 'chop' | 'bounce' | 'over' | 'sweep' | 'point' | 'raise' | 'low' | 'elbows' | 'snap';
+
+/** how a rapper holds the stage, from reviews of their own shows (sources: docs/bands/README.md) */
+export interface RapFlow {
+  /**
+   * pace (side to side, hardly ever still), stroll (a walk across, then a few bars to that part of the
+   * crowd), plant (stays put), dash (sprints), measured (a few slow steps), formation (with the dancers)
+   */
+  walk: 'pace' | 'stroll' | 'plant' | 'dash' | 'measured' | 'formation';
+  /** walking speed (m/s; over 2 they run), and how far out from the middle they go (m) */
+  speed: number;
+  wide: number;
+  /** leaned over the mic (radians) */
+  hunch?: number;
+  /** knees giving on the beat (m), and how low they stay between beats */
+  dip?: number;
+  low?: number;
+  /** how high they jump on the loud parts (m) */
+  jump?: number;
+  /** head nodding: 1 is the usual */
+  nod?: number;
+  /** stands and rides the beat instead of dancing */
+  still?: boolean;
+  /** the hand moves, how many beats before the next one, and how big they are */
+  hands: RapHand[];
+  change: number;
+  size?: number;
+  /** the hand lands on the eighths too */
+  fast?: boolean;
+  /** what they do when they're not rapping */
+  breaks?: ('kneel' | 'heart' | 'brush' | 'footwork' | 'routine' | 'circles')[];
+}
+
 export interface BandSpec {
   members: BandMember[];
   /** what the show is based on */
   basis: string;
   /** a rap act: every line of the lead is rapped, with the hands talking along */
   rap?: boolean;
+  flow?: RapFlow;
   /** the singer sits at a piano for the quiet parts (piano position, and which way the player faces) */
   piano?: { at: [number, number]; facing: number };
   /** the singer performs seated on a throne */
@@ -198,11 +233,12 @@ export const BANDS: Record<string, BandSpec> = {
   Eminem: {
     basis: 'Etihad Park, Abu Dhabi, 7 December 2024',
     rap: true,
+    flow: { walk: 'pace', speed: 1.6, wide: 5, hunch: 0.2, dip: 0.05, low: 0.03, jump: 0.14, hands: ['chop', 'point', 'chop', 'over'], change: 4, size: 1.1, fast: true, breaks: ['kneel', 'heart'] },
     callAndResponse: true,
     headbang: 0.2,
     members: [
       { role: 'vocals', id: 'em-vox', at: [0, -12.2], style: 'roam' },
-      { role: 'hype', id: 'em-hype', at: [3.0, -13.4] },
+      { role: 'hype', id: 'em-hype', at: [3.0, -12.7] },
       { role: 'dj', id: 'em-dj', at: [6.6, -17.6] },
       { role: 'guitar', id: 'rp-gtr', at: [-4.6, -15.4], finish: '#101013', style: 'still' },
       { role: 'keys', id: 'rp-keys', at: [-7.0, -17.4] },
@@ -213,6 +249,7 @@ export const BANDS: Record<string, BandSpec> = {
   'JAY-Z': {
     basis: 'Magna Carter World Tour (2013–14)',
     rap: true,
+    flow: { walk: 'stroll', speed: 1.05, wide: 5.5, dip: 0.018, still: true, hands: ['sweep', 'low', 'sweep', 'point'], change: 8, size: 0.85, breaks: ['brush'] },
     callAndResponse: true,
     headbang: 0.2,
     members: [
@@ -226,6 +263,7 @@ export const BANDS: Record<string, BandSpec> = {
   'Kendrick Lamar': {
     basis: 'Super Bowl LIX halftime show, 9 February 2025',
     rap: true,
+    flow: { walk: 'measured', speed: 0.95, wide: 1.6, hunch: 0.3, dip: 0.075, low: 0.07, nod: 1.3, still: true, hands: ['snap', 'low', 'snap', 'chop'], change: 8, breaks: ['routine'] },
     headbang: 0.2,
     members: [
       { role: 'vocals', id: 'kl-vox', at: [0, -12.2], style: 'roam' },
@@ -240,6 +278,7 @@ export const BANDS: Record<string, BandSpec> = {
   Nas: {
     basis: 'live shows with DJ Green Lantern and a band (2012)',
     rap: true,
+    flow: { walk: 'stroll', speed: 1.3, wide: 6, dip: 0.022, still: true, hands: ['bounce', 'sweep', 'raise'], change: 8, size: 0.9 },
     callAndResponse: true,
     headbang: 0.2,
     members: [
@@ -253,6 +292,7 @@ export const BANDS: Record<string, BandSpec> = {
   '2Pac': {
     basis: 'House of Blues, West Hollywood, 4 July 1996',
     rap: true,
+    flow: { walk: 'pace', speed: 1.95, wide: 4.5, hunch: 0.1, dip: 0.04, jump: 0.12, hands: ['over', 'point', 'chop', 'raise'], change: 4, size: 1.25 },
     headbang: 0.2,
     members: [
       { role: 'vocals', id: 'tp-vox', at: [0, -12.2], style: 'runner' },
@@ -263,6 +303,7 @@ export const BANDS: Record<string, BandSpec> = {
   'The Notorious B.I.G.': {
     basis: 'live shows of 1995 with Puff Daddy, Lil’ Cease and DJ Big Kap',
     rap: true,
+    flow: { walk: 'plant', speed: 0.8, wide: 0.5, dip: 0.014, nod: 1.7, still: true, hands: ['low', 'low', 'sweep'], change: 16, size: 0.7 },
     callAndResponse: true,
     headbang: 0.15,
     members: [
@@ -275,6 +316,7 @@ export const BANDS: Record<string, BandSpec> = {
   'Lil Wayne': {
     basis: 'Madison Square Garden, 6 June 2025',
     rap: true,
+    flow: { walk: 'dash', speed: 2.5, wide: 5.5, hunch: 0.16, dip: 0.07, low: 0.04, jump: 0.2, nod: 1.3, hands: ['over', 'chop', 'raise', 'elbows', 'point'], change: 2, size: 1.2, fast: true },
     headbang: 0.3,
     members: [
       { role: 'vocals', id: 'lw-vox', at: [0, -12.2], style: 'runner' },
@@ -286,6 +328,7 @@ export const BANDS: Record<string, BandSpec> = {
     // on his own on a bare stage: no band, no dancers
     basis: 'It’s All a Blur Tour (2023)',
     rap: true,
+    flow: { walk: 'dash', speed: 2.8, wide: 7, dip: 0.04, jump: 0.16, hands: ['sweep', 'over', 'bounce'], change: 8, size: 1.1, breaks: ['circles'] },
     callAndResponse: true,
     headbang: 0.2,
     members: [{ role: 'vocals', id: 'dr-vox', at: [0, -12.2], style: 'runner' }],
@@ -293,6 +336,7 @@ export const BANDS: Record<string, BandSpec> = {
   'Snoop Dogg': {
     basis: 'live band shows in Colorado, March 2012',
     rap: true,
+    flow: { walk: 'stroll', speed: 0.85, wide: 3.5, dip: 0.03, nod: 0.7, still: true, hands: ['elbows', 'elbows', 'raise', 'sweep'], change: 8, size: 0.85, breaks: ['footwork'] },
     callAndResponse: true,
     headbang: 0.15,
     members: [
@@ -307,6 +351,7 @@ export const BANDS: Record<string, BandSpec> = {
   'Nicki Minaj': {
     basis: 'Pink Friday 2 World Tour (2024)',
     rap: true,
+    flow: { walk: 'formation', speed: 1.3, wide: 1.2, dip: 0.03, hands: ['sweep', 'point', 'over'], change: 8, breaks: ['routine'] },
     headbang: 0.15,
     members: [
       { role: 'vocals', id: 'nm-vox', at: [0, -12.2], style: 'roam' },
@@ -321,6 +366,7 @@ export const BANDS: Record<string, BandSpec> = {
   '50 Cent': {
     basis: 'The Final Lap Tour (2023)',
     rap: true,
+    flow: { walk: 'stroll', speed: 1.15, wide: 4, dip: 0.03, nod: 1.8, jump: 0.1, still: true, hands: ['low', 'bounce', 'over'], change: 8, size: 1.05 },
     callAndResponse: true,
     confetti: true,
     headbang: 0.2,

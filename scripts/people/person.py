@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import looks
+import portrait
 
 recipe_path, assets, out = sys.argv[-3:]
 R = json.load(open(recipe_path))
@@ -575,9 +576,14 @@ def main():
                     img = Image.fromarray(a.astype('uint8'), 'RGBA')
             else:
                 img = img.convert('RGB')
-                if 'skin' in R:
+                if os.environ.get('FRONT'):
+                    portrait.main_view(img, looks.Map(body, i, *img.size), body, os.environ['FRONT'])
+                if 'portrait' in R:
+                    bare = img
+                    img = portrait.lay(img, looks.Map(body, i, *img.size), body, R['portrait'], crop_hair(bare, mesh, i, arm) if 'crop' in R else None)
+                elif 'skin' in R:
                     img = looks.tone(img, R['skin'], cheek(img, body))
-                if 'crop' in R:
+                if 'crop' in R and 'portrait' not in R:
                     img = crop_hair(img, mesh, i, arm)
                 if 'mane' in R or 'face' in R or R.get('bald'):
                     img = looks.paint_head(img, body, R)

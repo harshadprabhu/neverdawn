@@ -164,7 +164,7 @@ def lock(kit, mat, path, wide, facing, lane, weight, flat=0.28):
         side = side.normalized() if side.length > 1e-5 else Vector((1, 0, 0))
         out = side.cross(d).normalized()
         w = wide * (0.75 + 0.5 * t if t < 0.5 else 1.0) * (1 - ease(t, 0.62, 1.0) * 0.93)
-        rows.append([p - side * w, p + out * w * flat, p + side * w])
+        rows.append([p - side * w, p + out * w * flat, p + side * w] if flat else [p - side * w, p + side * w])
     kit.grid(rows, mat, uv=lambda i, j: (lane + j * 0.03, i / (n - 1)), weight=weight)
 
 
@@ -311,7 +311,8 @@ def mane(kit, h):
     b, rng = kit.b, np.random.default_rng(h.get('seed', 5))
     L, curl, vol, part = h.get('length', 0.2), h.get('curl', 0), h.get('volume', 0.2), h.get('part', 0.0)
     back, recede, fringe = h.get('back', 0), h.get('recede', 0), h.get('fringe', 0)
-    if L < 0.035:
+    forward = h.get('forward', 0)                             # a short crop, brushed towards the forehead
+    if L < 0.035 and not forward:
         return 0                                              # cropped: painted on the scalp (paint_head)
     short = L < 0.07                                          # many thin locks
     cut = h.get('under', 1)                                   # hair only below this height over the eyes (under a hat)
@@ -330,31 +331,41 @@ def mane(kit, h):
     chin = b.low.z - 0.04
     count, placed, gap = h.get('count', 680 if short else 240 if curl > 0.3 and L > 0.12 else 300), [], h.get('gap', 0.0072 if short else 0.0118)
     segs = max(3, min(12 if curl > 0.3 or h.get('rope') else 8, round(L / (0.0145 if curl > 0.3 or h.get('rope') else 0.032))))
+    if forward:
+        segs = 2
     def fall(p):
         k = float(ease(p.z, neck.z - 0.03, chin))
         return {'Head': k, 'Spine2' if 'Spine2' in b.names else 'Spine1': 1 - k} if k < 1 else {'Head': 1.0}
-    for k in rng.choice(len(roots), 9000, p=area):
+    near = {}                                                 # the roots so far, by place
+    cell = lambda q, o=(0, 0, 0): tuple(int(q[i] // gap) + o[i] for i in range(3))
+    around = [(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1)]
+    for k in rng.choice(len(roots), 9000 if count < 3000 else 40000, p=area):
         if len(placed) >= count:
             break
         P, n = roots[k]
         r = rng.dirichlet(np.ones(len(P)))
         root = sum((q * float(t) for q, t in zip(P, r)), Vector())
-        if any((root - o).length < gap for o in placed):
+        if any((root - o).length < gap for c in around for o in near.get(cell(root, c), ())):
             continue
         placed.append(root)
+        near.setdefault(cell(root), []).append(root)
         behind = float(ease(root.y - b.eye.y, 0.09, 0.15))
         sgn = 1 if root.x > part + rng.normal(0, 0.006 + 0.03 * behind) else -1
         front = float(ease(b.eye.y + 0.07 - root.y, 0, 0.06))
         fr = front * fringe if abs(root.x) < 0.055 else 0
         away = Vector((sgn * (0.9 - 0.7 * back) * (1 - 0.45 * front) * (1 - 0.6 * behind), 0.3 + 0.8 * behind + 0.95 * back + 0.5 * front, 0.2 * vol))
+        if forward:
+            away = Vector((0.35 * sgn * abs(root.x) / 0.07, -1.0, -0.5 * behind - 0.25))
         away -= n * away.dot(n)                            # along the scalp, not through it
-        n = Vector((n.x, max(n.y, 0.0) if front and not fr else n.y, n.z))
+        n = Vector((n.x, max(n.y, 0.0) if front and not fr and not forward else n.y, n.z))
         d = (n * (0.12 + 1.5 * vol) + away * (1 - fr) + Vector((0.25 * sgn, -0.55, -0.35)) * fr + Vector(rng.normal(0, 0.10 + 0.12 * curl, 3))).normalized()
         long = L * rng.uniform(0.82, 1.12) * (1 - 0.72 * fr)
         # high roots have further to go before they fall free
         long += 0.05 * float(ease(root.z, b.eye.z + 0.03, b.top)) * min(1, L / 0.15)
         step, layer = long / segs, rng.random()
         free = 0.002 + 0.009 * layer + 0.045 * vol * (0.25 + 0.75 * layer)
+        if forward:
+            free *= 0.4
         p, path = root - n * 0.004, [root - n * 0.004]
         for i in range(segs):
             t = (i + 1) / segs
@@ -364,13 +375,13 @@ def mane(kit, h):
             q, hit = b.out(q, free * min(1, t * 2.2))
             q.z = min(q.z, b.top + 0.012 + 0.075 * vol)
             if short and back:                                    # combed back: no lock stands up off the hairline
-                near = b.bvh.find_nearest(q)[0]
-                if (q - near).length > 0.012 + 0.2 * vol:
-                    q = near + (q - near).normalized() * (0.012 + 0.2 * vol)
+                skin = b.bvh.find_nearest(q)[0]
+                if (q - skin).length > 0.012 + 0.2 * vol:
+                    q = skin + (q - skin).normalized() * (0.012 + 0.2 * vol)
             if h.get('under') and q.z > b.eye.z + 0.05:           # flat under a hat
                 q = b.bvh.find_nearest(q)[0] + n * 0.0005
             # and clear of the face
-            if q.y < b.eye.y + 0.05 and q.z < b.eye.z + 0.058 + recede - 0.045 * fr:
+            if q.y < b.eye.y + 0.05 and q.z < b.eye.z + 0.058 + recede - 0.045 * fr and not forward:
                 k = float(ease(b.eye.z + 0.058 + recede - 0.045 * fr - q.z, 0, 0.03))
                 q.x = sgn * max(abs(q.x), (0.074 + 0.012 * layer) * k)
                 q.y = max(q.y, b.eye.y - 0.012 + (0.05 + 0.014 * layer) * k)
@@ -393,7 +404,7 @@ def mane(kit, h):
         if h.get('rope'):
             rope(kit, mat, path, wide, 0.02 + 0.42 * rng.random(), fall)
             continue
-        lock(kit, mat, path, wide, lambda q: (q - mid).normalized() if q.z > chin else Vector((q.x, q.y - neck.y, 0.0)).normalized(), 0.02 + 0.36 * rng.random() + (0.5 if layer < 0.35 else 0), fall)
+        lock(kit, mat, path, wide, lambda q: (q - mid).normalized() if q.z > chin else Vector((q.x, q.y - neck.y, 0.0)).normalized(), 0.02 + 0.36 * rng.random() + (0.5 if layer < 0.35 else 0), fall, 0 if h.get('fine') else 0.28)
     return len(placed)
 
 
@@ -786,7 +797,7 @@ def paint_head(img, b, R):
     elif h:
         line = lambda x, y, z: z - b.eye.z - np.interp(y - b.eye.y, [0.0, 0.03, 0.055, 0.078, 0.10, 0.125, 0.17], [0.056 + h.get('recede', 0), 0.05 + h.get('recede', 0), 0.032, 0.0, 0.03, -0.02, -0.07])
         m = mp.mask(lambda x, y, z: ease(line(x, y, z), -0.002, 0.012), 4)
-        a = a * (1 - 0.93 * m[..., None]) + rgb(h['color']) * (0.35 + 0.5 * noise[..., None]) * 0.93 * m[..., None]
+        a = a * (1 - 0.93 * m[..., None]) + rgb(h['color']) * (0.35 + 0.25 * bool(h.get('forward')) + 0.5 * noise[..., None]) * 0.93 * m[..., None]
     for k in ('face', 'face2'):
         f = R.get(k)
         if f:

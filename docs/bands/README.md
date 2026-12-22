@@ -67,6 +67,25 @@ Rebuild after changing what an act plays: edit `src/config/setlist.json`, then r
 | Nicki Minaj | A live band and dancers, everything pink | [Houston Press](https://www.houstonpress.com/?p=360119), [the tour's looks](https://blackamericaweb.com/playlist/heres-every-look-from-nicki-minajs-pink-friday-2-tour-kick-off-concert/) |
 | 50 Cent | Tony Yayo and Uncle Murda beside him, a DJ and live band, confetti | [Dallas Observer](https://www.dallasobserver.com/?p=40583811), [tour page](https://en.wikipedia.org/wiki/The_Final_Lap_Tour) |
 
+#### How each rapper holds the stage
+
+`flow` in `src/config/bands.ts`. What the reviews say is on the left; the exact hand shapes are ours, chosen to fit
+(no review describes them one by one).
+
+| Rapper | What the sources say | What ours does |
+|---|---|---|
+| Eminem | "pacing the stage" ([Exclaim!](https://exclaim.ca/music/article/eminem-live_from_new_york_city)), bouncing around at the end with his hype man at the front beside him ([GoldenPlec](https://www.goldenplec.com/live-reviews/eminem-at-slane-castle-review/)), down on one knee with his head in his hand after "Lose Yourself" ([NBC](https://www.nbcbayarea.com/news/local/dr-dre-snoop-dogg-open-2022-super-bowl-halftime-show/2810784/)), heart signs with his arms over his head ([Korea Times](https://www.koreatimes.co.kr/lifestyle/arts-theater/20120820/eminem-live-pure-genius-even-if-for-just-1-hour)) | side to side without rest, leaned over the mic, fast chopping and pointing hand, jumps on the loud parts, kneels with a bowed head, makes the heart in the quiet parts |
+| JAY-Z | "marching from stage right to stage left" for two hours, no frills ([NOW Toronto](https://nowtoronto.com/music/jay-z-at-the-air-canada-centre/)); "loose, ambling", playing up to each section of the crowd ([Complex](https://www.complex.com/music/2017/11/jay-z-4-44-tour-review)); the shoulder brush of his own song ([Wikipedia](https://en.wikipedia.org/wiki/Dirt_off_Your_Shoulder)) | an upright walk across, a few bars to each part of the crowd, small hand moves, brushes his shoulder in the breaks |
+| Kendrick Lamar | moves "methodically", hunched over and bouncing along ([Complex](https://www.complex.com/music/a/andre-gee/kendrick-lamar-big-steppers-tour-review)); subtle, robotic motions ([NME](https://www.nme.com/reviews/live/kendrick-lamar-live-in-paris-review-setlist-photos-3334482)) | bent low, few steps, one held shape on each beat, does the dancers' figure in the breaks |
+| Nas | back and forth across the whole stage ([Exclaim!](https://exclaim.ca/music/article/nas-concert-review-ottawa-bluesfest-july-14)); "calm confidence" ([Colorado Symphony](https://coloradosymphony.org/review-nas-performs-with-the-colorado-symphony-and-tone-nwigwe-at-red-rocks)) | calm, wide walks, asks for hands |
+| 2Pac | "paces back and forth" ([VICE](https://www.vice.com/en/article/3-of-the-all-time-best-performances-by-tupac-shakur/)), "stalked the stage" ([Big Picture Big Sound](https://www.bigpicturebigsound.com/Tupac-Live-at-The-House-of-Blues-Blu-ray.shtml)) | the fastest pacing, big hands, jumps |
+| The Notorious B.I.G. | "barely moves", and turns to Puff for a line ([A.V. Club](https://www.avclub.com/see-notorious-b-i-g-s-powers-on-full-display-in-his-fi-1798258889)) | stays put, nods, one small low hand, turns to Puff; the others do the moving |
+| Lil Wayne | "one large, spasming muscle, all boundless energy" ([Shepherd Express](https://shepherdexpress.com/music/concert-reviews/lil-wayne-w-rick-ross-marcus-amphitheater/)) | sprints and stops, bounces low, the highest jumps, a new hand move every two beats |
+| Drake | "ran across the stage like a star athlete", "running and jumping in circles" ([The AU Review](https://www.theaureview.com/music/live-review-drakes-audio-visual-live-show-is-something-to-behold-even-for-the-non-fan/)) | does just that |
+| Snoop Dogg | "sauntered", "all elbows with tiny little shoulder shrugs", asks for hands in the air ([Inquirer](https://inquirer.com/entertainment/snoop-dogg-philadelphia-fillmore-concert-review-20200119.html)); his footwork at the Super Bowl ([theGrio](https://thegrio.com/2022/02/13/super-bowl-lvi-halftime-show-brings-hip-hop/)) | the slowest walk, elbows and shoulders rolling, heel-and-toe footwork in the breaks |
+| Nicki Minaj | "sings, raps, dances" ([KQED](https://www.kqed.org/arts/13953284/nicki-minaj-review-oakland-arena-pink-friday-2-tour)) with dancers in formation | shifts with her dancers, does their figure between lines |
+| 50 Cent | nodding and smiling at the crowd, "sauntered" ([XXL](https://www.xxlmag.com/50-cent-g-unit-official-reunion-show-review/)); jumping with the music ([Gulf News](https://gulfnews.com/amp/story/general%2Fa-big-bang-50-cent-live-in-dubai-1.219097)) | a slow walk, the deepest nod, jumps on the loud parts |
+
 ## Our own staging, not claimed as fact
 
 - Rap: the bands' musicians aren't named in these reviews, so they are session players (`rp-*`) that

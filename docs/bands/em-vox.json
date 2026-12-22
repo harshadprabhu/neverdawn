@@ -1,23 +1,30 @@
 {
  "base": "Adults/Male_Adult_16",
- "head": "Adults/Male_Adult_20",
- "top": "#141417",
- "bottom": "#1b1c21",
+ "head": "Adults/Male_Adult_08",
+ "strip": true,
+ "trim": true,
+ "skin": [
+  1.14,
+  1.26,
+  1.4
+ ],
+ "top": "#e6e6e8",
+ "bottom": "#2a3750",
  "shoes": "#e6e6e8",
  "plain": true,
  "height": 0.965,
- "crop": "#2a1d15",
- "hat": {
-  "kind": "cap",
-  "color": "#1c1d23",
-  "curve": 0.012,
-  "peak": "#2c2d36"
+ "girth": 0.95,
+ "crop": "#6b5a3e",
+ "mane": {
+  "color": "#c9ad7c",
+  "forward": true,
+  "fine": true,
+  "length": 0.0165,
+  "volume": 0.0,
+  "wide": 0.0008,
+  "count": 5200,
+  "gap": 0.0017
  },
- "face": {
-  "style": "full",
-  "color": "#3a281c",
-  "length": 0.006,
-  "paint": 0.85
- },
+ "portrait": "bleached",
  "closeup": true
 }
