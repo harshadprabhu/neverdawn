@@ -1,5 +1,17 @@
 {
- "base": "Professions/Delivery_Male_01",
- "top": "#3d3a37",
- "sleeves": "long"
+ "base": "Adults/Male_Adult_07",
+ "top": "#2b2c31",
+ "bottom": "#24262c",
+ "sleeves": "long",
+ "mane": {
+  "color": "#3c281b",
+  "length": 0.13,
+  "back": 0.6,
+  "volume": 0.1
+ },
+ "face": {
+  "style": "full",
+  "color": "#3c281b",
+  "length": 0.022
+ }
 }

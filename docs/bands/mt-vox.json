@@ -1,7 +1,52 @@
 {
- "base": "Adults/Male_Adult_05",
+ "base": "Adults/Male_Adult_16",
  "top": "#1a1a1e",
  "bottom": "#1d1e22",
- "sleeves": "long",
+ "plain": true,
+ "crop": "#7d7268",
+ "mane": {
+  "color": "#857a6e",
+  "length": 0.05,
+  "back": 1,
+  "volume": 0.03,
+  "grey": 0.4
+ },
+ "face": {
+  "style": "horseshoe",
+  "color": "#8a8076",
+  "length": 0.011,
+  "grey": 0.4
+ },
+ "face2": {
+  "style": "chin",
+  "color": "#8f857b",
+  "length": 0.014,
+  "grey": 0.4
+ },
+ "paint": [
+  {
+   "what": "arm",
+   "color": "skin",
+   "from": 0.2,
+   "to": 1.2
+  },
+  {
+   "what": "forearm",
+   "color": "skin",
+   "from": -0.2,
+   "to": 1.1
+  },
+  {
+   "what": "vest",
+   "color": "#0e0e11"
+  },
+  {
+   "what": "chest",
+   "from": 0.12,
+   "to": 0.44,
+   "color": "#1a1a1e",
+   "keep": 0.25
+  }
+ ],
  "closeup": true
 }

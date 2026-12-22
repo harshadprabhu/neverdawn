@@ -2,5 +2,25 @@
  "base": "Adults/Male_Adult_04",
  "top": "#1c1c20",
  "bottom": "#1d1d21",
- "sleeves": "long"
+ "sleeves": "long",
+ "mane": {
+  "color": "#14100f",
+  "length": 0.24,
+  "curl": 0.9,
+  "volume": 0.2,
+  "under": 0.05,
+  "fringe": 0.25
+ },
+ "hat": {
+  "kind": "top",
+  "color": "#0f0f11",
+  "trim": "#9a9ca2"
+ },
+ "glasses": {
+  "kind": "aviator",
+  "color": "#0c0c0e",
+  "frame": "#9a9ca2"
+ },
+ "closeup": true,
+ "strip": true
 }

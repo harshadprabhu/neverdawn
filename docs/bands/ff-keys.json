@@ -1,6 +1,17 @@
 {
- "base": "Adults/Male_Adult_02",
+ "base": "Adults/Male_Adult_06",
  "top": "#51433a",
  "bottom": "#2a2c32",
- "sleeves": "long"
+ "sleeves": "long",
+ "mane": {
+  "color": "#241914",
+  "length": 0.15,
+  "curl": 0.7,
+  "volume": 0.16
+ },
+ "face": {
+  "style": "full",
+  "color": "#2a1e18",
+  "length": 0.02
+ }
 }

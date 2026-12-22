@@ -1,5 +1,18 @@
 {
  "base": "Adults/Male_Adult_20",
  "top": "#31323a",
- "bottom": "#1f2025"
+ "bottom": "#1f2025",
+ "mane": {
+  "color": "#1b1412",
+  "length": 0.17,
+  "volume": 0.13,
+  "fringe": 0.4,
+  "curl": 0.12
+ },
+ "paint": [
+  {
+   "what": "vest",
+   "color": "#141417"
+  }
+ ]
 }

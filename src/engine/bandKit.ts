@@ -480,6 +480,15 @@ export function makeRiser(w: number, d: number, h: number, mats: KitMaterials) {
   return g;
 }
 
+/** Rows of round white lamps facing the crowd: [width, height, z] of each row. */
+export function makeLamps(rows: [number, number, number][]) {
+  const geo = new THREE.CircleGeometry(0.075, 14), mat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff4e2').multiplyScalar(2.2), toneMapped: false });
+  const at = rows.flatMap(([w, y, z]) => Array.from({ length: Math.round(w / 0.21) }, (_, i, n = Math.round(w / 0.21)) => [((i + 0.5) / n - 0.5) * w, y, z]));
+  const obj = new THREE.InstancedMesh(geo, mat, at.length), m = new THREE.Matrix4();
+  at.forEach(([x, y, z], i) => obj.setMatrixAt(i, m.makeTranslation(x, y, z)));
+  return { obj, dispose: () => { geo.dispose(); mat.dispose(); obj.dispose(); } };
+}
+
 /** Simple stick: a thin cylinder along +Y from the origin. */
 export function makeStick(len: number, mats: KitMaterials, ball = false) {
   const g = new THREE.Group();

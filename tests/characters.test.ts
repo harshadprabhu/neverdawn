@@ -100,8 +100,10 @@ console.log('DJ head at', head.toArray().map((x: number) => x.toFixed(2)).join('
 // ---- 3. every artist's act: body loads, hands reach the decks, accessory sits on the head ----
 const { SPOTIFY_ARTISTS } = await import('../src/config/spotify.ts');
 const crowdCache: Record<number, any> = {};
+const moves = await load('assets-src/models/bands/moves.glb');
 for (const a of SPOTIFY_ARTISTS) {
   const body = a.look.body === 'dj' ? dj : typeof a.look.body === 'string' ? await load(a.look.body.replace('models/', 'assets-src/models/').replace('.json', '.glb')) : (crowdCache[a.look.body] ??= await load(`assets-src/models/crowd/c${a.look.body}.glb`));
+  if (!body.animations.length) body.animations = moves.animations;
   const p: any = new RealPerformer(body, PERFORMERS[0], booth, a.look);
   for (let i = 0; i < 120; i++) { feats.beatPhase = (i % 28) / 28; p.update(1 / 60, feats, i / 60); }
   p.group.updateMatrixWorld(true);

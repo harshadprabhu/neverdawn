@@ -20,13 +20,8 @@ export class Face {
   /** the face's own right, up and forward, in the frame each mouth bone moves in */
   private readonly mouthBones: Partial<Record<'cL' | 'cR' | 'top' | 'low' | 'lowL' | 'lowR' | 'topL' | 'topR', { bone: THREE.Object3D; rest: THREE.Vector3; x: THREE.Vector3; y: THREE.Vector3; z: THREE.Vector3 }>> = {};
 
-  /** the DJs' faces move by shapes instead of bones (scripts/dj-mouths.mjs) */
-  private readonly shapes: THREE.Mesh[] = [];
-
   constructor(private readonly model: THREE.Object3D, private readonly seed: number) {
     model.updateMatrixWorld(true);
-    model.traverse((m) => { if ((m as THREE.Mesh).morphTargetDictionary?.open !== undefined) this.shapes.push(m as THREE.Mesh); });
-    if (this.shapes.length) return;
     const o = (n: string) => this.model.getObjectByName(n);
     const jaw = o('Jaw');
     if (jaw) {
@@ -72,11 +67,6 @@ export class Face {
     for (const x of Object.keys(to) as (keyof typeof to)[]) l[x] += (to[x] - l[x]) * k;
     const t = (time + hash(n) * 4) % (2.6 + 2 * hash(n + 1));
     const shut = t < 0.16 ? Math.sin((t / 0.16) * Math.PI) : 0;
-    if (this.shapes.length) {
-      const by: Record<string, number> = { open: Math.min(0.85, l.open * 0.7) * (1 - l.shut), wide: l.wide * 0.45, round: l.round * 0.9, shut: l.shut, bite: l.bite, blink: shut };
-      for (const m of this.shapes) for (const [x, at] of Object.entries(m.morphTargetDictionary!)) m.morphTargetInfluences![at] = by[x] ?? 0;
-      return;
-    }
     if (this.jaw) this.jaw.bone.quaternion.setFromAxisAngle(this.jaw.axis, 0.34 * l.open * (1 - l.shut)).multiply(this.jaw.rest);
     // (millimetres on a face; x is towards the singer's left)
     const move = (b: keyof Face['mouthBones'], x: number, y: number, z: number) => {

@@ -7,8 +7,6 @@ import { chooseAct, chooseCategory, indexesIn, loadCategory } from './category';
 import { mountSeason } from './seasonal';
 import { onCounts, startCounters } from './counters';
 
-const CREATOR_URL = 'https://www.linkedin.com/in/harshadprabhu';
-
 export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void }) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   // DJs or bands: the same choice sits by Enter and over the lineup
@@ -18,7 +16,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     <div class="nd-sky" aria-hidden="true"><canvas class="nd-gl"></canvas></div>
     <section class="nd-hero">
       <header class="nd-top">
-        <span class="nd-mark">Neverdawn <span>by <a href="${CREATOR_URL}" target="_blank" rel="noopener">Harshad Prabhu</a></span></span>
+        <span class="nd-mark">Neverdawn</span>
         <nav><a href="#lineup">Lineup</a></nav>
       </header>
       <div class="nd-copy">
@@ -43,8 +41,8 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     </section>
 
     <footer class="foot nd-foot">
-      <p>Made by <a href="${CREATOR_URL}" target="_blank" rel="noopener">Harshad Prabhu</a>. ${SOUNDCLOUD ? "The music plays in SoundCloud's own player, from the artists' pages there. SoundCloud and the artists don't endorse this site." : "The DJs' and bands' songs play from official YouTube uploads, which can carry YouTube's adverts."} The people on stage are made up, not likenesses.</p>
-      <p class="credits">Crowd and bands: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>). DJs: ara3d and MakeHuman (CC0). Song timing: <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>. Built with three.js.</p>
+      <p>${SOUNDCLOUD ? "The music plays in SoundCloud's own player, from the artists' pages there. SoundCloud and the artists don't endorse this site." : "The songs play from YouTube, almost all from official uploads, which can carry YouTube's adverts."} The people on stage are digital performers dressed in each artist's style; their faces are made up.</p>
+      <p class="credits">Crowd, bands and DJs: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>). Song timing: <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>. Built with three.js.</p>
     </footer>
   </div>`;
 

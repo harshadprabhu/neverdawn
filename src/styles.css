@@ -89,6 +89,10 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .hud-top { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); pointer-events: none; }
 .hud-top > * { pointer-events: auto; }
 .now { border-radius: 10px; padding: 10px 14px; display: grid; gap: 3px; max-width: min(380px, 60vw); }
+.now { color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.now:hover, .now:focus-visible { border-color: rgba(255, 179, 92, 0.75); }
+.now:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.now-more { flex: none; align-self: center; width: 16px; height: 16px; fill: none; stroke: #ffb35c; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .now-dj { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .now-dj b { font: 700 16px var(--display); }
 .now-track:has(.title:empty) { display: none; }
@@ -193,11 +197,11 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .menu-btn { display: none; }
 .phone-sheet { display: none; }
 .experience.phone .hud-top { flex-direction: row; align-items: center; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left)); }
-.experience.phone .now { padding: 6px 11px; border-radius: 999px; max-width: calc(100% - 150px); gap: 0; }
+.experience.phone .now { min-height: 44px; align-content: center; padding: 6px 11px; border-radius: 999px; max-width: calc(100% - 150px); gap: 0; }
 .experience.phone .now-track, .experience.phone .now-meta { display: none; }
 .experience.phone .now-dj { flex-wrap: nowrap; overflow: hidden; }
 .experience.phone .now-dj b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.experience.phone .now-dj b { flex: 0 0 auto; max-width: calc(100% - 20px); }
+.experience.phone .now-dj b { flex: 0 0 auto; max-width: calc(100% - 38px); }
 /* the name comes first: the style gives way to it */
 .experience.phone .dj-genre-hud { flex: 0 1 auto; min-width: 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .experience.phone .top-actions { flex-wrap: nowrap; gap: 6px; }
@@ -271,6 +275,27 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 /* a long title takes two lines on a narrow phone */
 .experience.phone:not(.landscape) .player.yt .pl-title { font-size: 23px; line-height: 0.95; white-space: normal; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .experience.phone .player.yt .pl-ctl { gap: 0; }
+.pl-sing { display: none; }
+/* Sing along: a switch over the progress lights, and the words above it */
+.experience .player.yt .pl-sing { position: absolute; right: var(--side); top: -22px; display: flex; align-items: center; gap: 9px; height: 44px; padding: 0; border: 0; background: none; color: #fff; font: 600 13px/1 var(--display); text-shadow: 0 1px 6px #000; cursor: pointer; transition: opacity 0.5s ease; }
+.pl-sing i { position: relative; width: 30px; height: 18px; border-radius: 9px; background: rgba(255,255,255,0.28); transition: background 0.15s; }
+.pl-sing i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.pl-sing[aria-checked="true"] i { background: #ff9d3c; }
+.pl-sing[aria-checked="true"] i::after { transform: translateX(12px); }
+.pl-sing:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.experience.idle .pl-sing:not(:focus-visible) { opacity: 0; pointer-events: none; }
+.sing-along { position: absolute; z-index: 10; left: 50%; bottom: calc(142px + env(safe-area-inset-bottom)); width: min(860px, calc(100% - 150px)); transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; text-align: center; pointer-events: none; transition: opacity 0.3s; }
+.sing-along[hidden] { display: none; }
+.sing-along.empty { opacity: 0; }
+.experience:has(.music-panel:not([hidden])) .sing-along { opacity: 0; }
+.sing-along p { margin: 0; text-wrap: balance; }
+.sa-now { --sung: 0%; font: 800 clamp(24px, 3.3vw, 40px)/1.08 var(--poster); color: transparent; background: linear-gradient(90deg, #ffb35c var(--sung), #fff calc(var(--sung) + 4%)); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 3px rgba(0,0,0,0.95)) drop-shadow(0 2px 10px rgba(0,0,0,0.8)); }
+.sa-next { font: 600 clamp(14px, 1.5vw, 18px)/1.25 var(--display); color: rgba(255,255,255,0.78); text-shadow: 0 0 4px #000, 0 1px 8px #000; }
+.sa-now:empty { display: none; }
+.experience.phone .sing-along { width: calc(100% - 132px); }
+.experience.phone.landscape .sing-along { bottom: 116px; }
+.experience.tv .sing-along { bottom: 170px; }
+.experience.tv .pl-sing { opacity: 0 !important; }
 @media (prefers-reduced-motion: reduce) { .player.yt::before, .experience .player.slim.yt.yt [data-mc="play"] { transition: none; } }
 .experience.phone.landscape .panel, .experience.phone.landscape .phone-sheet { left: auto; width: min(380px, 60%); max-height: 100%; border-radius: 12px 0 0 0; }
 .experience.phone.landscape .hint { top: auto; bottom: 80px; }
@@ -298,6 +323,9 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 /* ---------- lineup picker ---------- */
 .music-panel { width: min(640px, calc(100% - 24px)); padding: 16px 16px 18px; }
 .lineup-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+/* (stays in place while the songs scroll under it) */
+.lineup-head { position: sticky; top: -16px; z-index: 2; margin: -16px -16px 10px; padding: 16px 16px 10px; background: #14101c; }
+.experience.phone .lineup-head { margin: -16px -14px 10px; padding: 14px 14px 10px; border-radius: 12px 12px 0 0; }
 .lineup-head h4 { margin: 2px 0 2px; }
 .lineup-head .fine { margin: 0; }
 .lineup-shuffle { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,0.06); color: #fff; font-size: 14px; font-weight: 600; }
@@ -376,9 +404,6 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .nd.is-leaving .nd-word { letter-spacing: 0.06em; transition: letter-spacing 0.9s cubic-bezier(.4,0,.2,1); }
 .nd-top { display: flex; justify-content: space-between; align-items: center; padding: max(18px, env(safe-area-inset-top)) clamp(18px, 5vw, 64px) 0; }
 .nd-mark { font: 900 24px/1 var(--poster); text-transform: uppercase; color: var(--mist); }
-.nd-mark span { margin-left: 6px; font: 400 14px var(--body); text-transform: none; color: var(--haze); }
-.nd-mark a { color: var(--mist); text-decoration: underline; text-decoration-color: rgba(236,233,255,0.35); text-underline-offset: 3px; }
-.nd-mark a:hover { text-decoration-color: var(--amber); }
 .nd-top nav { display: flex; gap: 22px; }
 .nd-top nav a { color: var(--mist); text-decoration: none; font-size: 15px; opacity: 0.75; }
 .nd-top nav a:hover, .nd-top nav a:focus-visible { opacity: 1; color: var(--amber); }
@@ -533,7 +558,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .experience.phone .view-rail .vr-head { font-size: 8px; margin: 0 4px 2px; }
 .experience.phone.landscape .view-rail .vr-head { padding: 4px 0 5px; }
 
-/* ---- creator credit, small, under the counters ---------------------------------------- */
+
 /* the text under the wordmark runs past the first screen on phones: make room so it never meets the lineup */
 @media (max-width: 640px) { .nd-hero { min-height: calc(100svh + 84px); } }
 

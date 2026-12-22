@@ -1,5 +1,30 @@
 {
- "base": "Adults/Male_Adult_16",
- "top": "#e9e9e6",
- "bottom": "#8b99a8"
+ "base": "Adults/Male_Adult_08",
+ "top": "#e9e6dc",
+ "bottom": "#20222a",
+ "shoes": "#eeeeee",
+ "mane": {
+  "color": "#b08a50",
+  "tips": "#d9bb7c",
+  "length": 0.12,
+  "curl": 0.12,
+  "volume": 0.1,
+  "fringe": 0.7,
+  "count": 320
+ },
+ "paint": [
+  {
+   "what": "arm",
+   "color": "skin",
+   "from": 0.18,
+   "to": 1.2
+  },
+  {
+   "what": "forearm",
+   "color": "skin",
+   "from": -0.2,
+   "to": 1.1
+  }
+ ],
+ "crop": "#a27e48"
 }

@@ -1,6 +1,53 @@
 {
- "base": "Adults/Male_Adult_14",
- "top": "#e4e1d8",
- "bottom": "#24262e",
- "sleeves": "long"
+ "base": "Professions/Business_Male_01",
+ "mane": {
+  "color": "#a59c92",
+  "length": 0.1,
+  "volume": 0.09,
+  "under": 0.045,
+  "grey": 0.4
+ },
+ "hat": {
+  "kind": "cap",
+  "color": "#560e17",
+  "peak": "#560e17"
+ },
+ "paint": [
+  {
+   "what": "suit",
+   "color": "#560e17",
+   "keep": 0.6
+  },
+  {
+   "what": "thigh",
+   "color": "skin",
+   "from": 0.62,
+   "to": 1.2
+  },
+  {
+   "what": "shin",
+   "color": "skin",
+   "from": -0.2,
+   "to": 0.52
+  },
+  {
+   "what": "shin",
+   "color": "#e9e6e0",
+   "from": 0.52,
+   "to": 1.1,
+   "keep": 0.3
+  }
+ ],
+ "slim": {
+  "thigh": [
+   0.62,
+   0.72
+  ],
+  "shin": [
+   -0.1,
+   0.62
+  ]
+ },
+ "closeup": true,
+ "strip": true
 }

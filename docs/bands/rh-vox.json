@@ -1,7 +1,24 @@
 {
- "base": "Professions/Sports_Male_04",
- "top": "#1d1d21",
- "bottom": "#7a2622",
- "legs": "bare",
+ "base": "Professions/Sports_Male_01",
+ "crop": "#17110f",
+ "mane": {
+  "color": "#17110f",
+  "length": 0.085,
+  "back": 0.6,
+  "volume": 0.05,
+  "recede": 0.0
+ },
+ "face": {
+  "style": "moustache",
+  "color": "#1c1411",
+  "length": 0.011
+ },
+ "paint": [
+  {
+   "what": "trunks",
+   "color": "#1b1b1f",
+   "keep": 0.6
+  }
+ ],
  "closeup": true
 }

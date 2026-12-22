@@ -1,5 +1,31 @@
 {
  "base": "Adults/Male_Adult_08",
  "top": "#8d2a24",
- "bottom": "#2c3440"
+ "bottom": "#2c3440",
+ "crop": "#77695c",
+ "hat": {
+  "kind": "capback",
+  "color": "#17171a"
+ },
+ "paint": [
+  {
+   "what": "arm",
+   "color": "skin",
+   "from": 0.2,
+   "to": 1.2
+  },
+  {
+   "what": "forearm",
+   "color": "skin",
+   "from": -0.2,
+   "to": 1.1
+  }
+ ],
+ "slim": {
+  "arm": [
+   0.2,
+   0.9
+  ]
+ },
+ "sleeves": "long"
 }

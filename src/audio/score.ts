@@ -32,9 +32,12 @@ export interface Score {
   c?: number[];
   /** the whole track is a solo on this instrument */
   s?: 'guitar' | 'drums' | 'bass' | 'keys';
+  /** which LRCLIB entry the line times are from (Sing along asks it for the words); for a video of several songs: each one's entry and start, seconds */
+  l?: number | [id: number, start: number][];
 }
 
 export interface LyricsHit {
+  id?: number;
   duration?: number;
   trackName?: string;
   artistName?: string;
@@ -84,7 +87,7 @@ export function mouthShapes(text: string): string {
   return out;
 }
 
-type Line = [start: number, end: number, who: number, chorus: boolean, mouth: string];
+type Line = [start: number, end: number, who: number, chorus: boolean, mouth: string, text: string];
 /** the timed lines of one lyrics file, in seconds, and whether each is one that comes round again */
 export function sungLines(lrc: string): Line[] {
   const rows: { t: number; text: string }[] = [];
@@ -110,7 +113,7 @@ export function sungLines(lrc: string): Line[] {
     // how long the line is sung: by its length at the song's pace, its last note held, up to the next line
     const len = Math.min(room - 0.12, Math.max(0.7, 0.5 + chars * 0.1, shapes[i].length * pace + 0.5));
     const who = /^\(.*\)$/.test(r.text) ? BACKING : chars / room > 11.5 && chars > 16 ? RAP : LEAD;
-    out.push([r.t, r.t + len, who, (said.get(bare(r.text)) ?? 0) > 1, shapes[i]]);
+    out.push([r.t, r.t + len, who, (said.get(bare(r.text)) ?? 0) > 1, shapes[i], r.text]);
   });
   return out;
 }
@@ -134,13 +137,14 @@ export function steadyVoices(v: number[], c: number[]): number[] {
 }
 
 /** Of the lyrics found for a track, the timing most of them agree on; null if none is this recording. */
-export function pickLines(hits: LyricsHit[], title: string, artist: string, seconds: number): { v: number[]; c: number[]; m?: string } | null {
+export function pickLines(hits: LyricsHit[], title: string, artist: string, seconds: number): { v: number[]; c: number[]; m?: string; l?: Score['l'] } | null {
   const want = bare(title), who = bare(artist);
   const same = hits.filter((h) => {
     const n = bare(h.trackName ?? ''), a = bare(h.artistName ?? '');
     return Math.abs((h.duration ?? 0) - seconds) <= 2.5 && (n === want || n.includes(want) || (n.length > 4 && want.includes(n))) && (!who || a.includes(who) || who.includes(a));
   });
-  const timed = same.map((h) => sungLines(h.syncedLyrics ?? '')).filter((l) => l.length > 3 && l[l.length - 1][0] < seconds + 1);
+  const files = same.map((h) => ({ id: h.id, lines: sungLines(h.syncedLyrics ?? '') })).filter(({ lines: l }) => l.length > 3 && l[l.length - 1][0] < seconds + 1);
+  const timed = files.map((f) => f.lines);
   if (!timed.length) return same.some((h) => h.instrumental) ? { v: [], c: [] } : null;
   // the one closest to all the others: a file made for another edit, or sloppily, stands apart
   const off = (a: Line[], b: Line[]) => {
@@ -148,7 +152,7 @@ export function pickLines(hits: LyricsHit[], title: string, artist: string, seco
     return d[Math.floor(d.length / 2)];
   };
   const cost = timed.map((l) => timed.reduce((n, o) => n + off(l, o) + off(o, l), 0));
-  const best = timed[cost.indexOf(Math.min(...cost))];
+  const pick = cost.indexOf(Math.min(...cost)), best = timed[pick], l = files[pick].id;
   // a chorus: a run of repeated lines, eight seconds or more
   const c: number[] = [];
   for (let i = 0; i < best.length; i++) {
@@ -159,7 +163,7 @@ export function pickLines(hits: LyricsHit[], title: string, artist: string, seco
     if (j - i >= 2 && best[j][1] - best[i][0] > 8) c.push(Math.round(best[i][0] * 10), Math.round(best[j][1] * 10));
     i = j;
   }
-  return { v: steadyVoices(best.flatMap(([s, e, w]) => [Math.round(s * 10), Math.round((e - s) * 10), w]), c), c, m: best.map((l) => l[4]).join(' ') };
+  return { v: steadyVoices(best.flatMap(([s, e, w]) => [Math.round(s * 10), Math.round((e - s) * 10), w]), c), c, m: best.map((x) => x[4]).join(' '), ...(l ? { l } : {}) };
 }
 
 export const packLevels = (levels: number[]) => levels.map((x) => String(Math.max(0, Math.min(99, Math.round(x)))).padStart(2, '0')).join('');

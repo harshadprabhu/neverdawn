@@ -1,0 +1,14 @@
+{
+ "base": "Adults/Male_Adult_11",
+ "top": "#1b1f2b",
+ "bottom": "#1d2430",
+ "crop": "#4a3424",
+ "mane": {
+  "color": "#523a28",
+  "length": 0.036,
+  "volume": 0.04,
+  "back": 0.3
+ },
+ "phones": "#1a1a1d",
+ "closeup": true
+}

@@ -1,0 +1,35 @@
+{
+ "base": "Adults/Male_Adult_02",
+ "top": "#141417",
+ "bottom": "#1a1b20",
+ "sleeves": "long",
+ "mane": {
+  "color": "#a98a55",
+  "length": 0.19,
+  "volume": 0.05,
+  "back": 0.35,
+  "tips": "#cdb079",
+  "part": 0.01
+ },
+ "face": {
+  "style": "full",
+  "color": "#8a7356",
+  "length": 0.005,
+  "paint": 0.45
+ },
+ "paint": [
+  {
+   "what": "arm",
+   "color": "skin",
+   "from": 0.62,
+   "to": 1.2
+  },
+  {
+   "what": "forearm",
+   "color": "skin",
+   "from": -0.2,
+   "to": 1.1
+  }
+ ],
+ "closeup": true
+}

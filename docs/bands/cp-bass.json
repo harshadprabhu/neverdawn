@@ -1,5 +1,17 @@
 {
  "base": "Adults/Male_Adult_20",
  "top": "#2a3b33",
- "bottom": "#2a2f38"
+ "bottom": "#2a2f38",
+ "mane": {
+  "color": "#35241a",
+  "length": 0.075,
+  "back": 0.75,
+  "volume": 0.1
+ },
+ "face": {
+  "style": "full",
+  "color": "#35241a",
+  "length": 0.005,
+  "paint": 0.5
+ }
 }

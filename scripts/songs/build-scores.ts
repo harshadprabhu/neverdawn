@@ -1,7 +1,7 @@
 // Works out a score (src/audio/score.ts) for every song in the set and writes public/scores/<act>.json.
 //   node --experimental-strip-types scripts/songs/build-scores.ts [act ...]
 // Songs: src/config/setlist.json. sources.json has the length of each video and the waveform picture of the
-// same recording on the act's own SoundCloud; `other` is one of another length (a video with an intro), used
+// same recording on the act's own SoundCloud; `parts` the songs of a video that has several (LRCLIB entry, start); `other` is one of another length (a video with an intro), used
 // if the sung lines show how much later the video starts it.
 // Also uses LRCLIB (times of sung lines; of the words only the mouth's movements are kept) and Deezer (tempo).
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import { accentsOf, barStart, beatGrid, followBeat, laterBy, levelsFromLines, pa
 
 const read = (p: string) => JSON.parse(fs.readFileSync(new URL(p, import.meta.url), 'utf8'));
 const songs: Record<string, [string, string][]> = read('../../src/config/setlist.json');
-const known: Record<string, Record<string, { d: number; wave?: string; other?: [string, number] }>> = read('./sources.json');
+const known: Record<string, Record<string, { d: number; wave?: string; other?: [string, number]; parts?: [id: number, start: number][] }>> = read('./sources.json');
 const usual: Record<string, number> = {}, bands = new Set<string>();
 for (const m of fs.readFileSync(new URL('../../src/config/spotify.ts', import.meta.url), 'utf8').matchAll(/\{ name: (?:'([^']+)'|"([^"]+)")[\s\S]*?bpm: (\d+)/g)) {
   usual[m[1] ?? m[2]] = +m[3];
@@ -65,7 +65,15 @@ async function work() {
     const hits = (dz?.data ?? []) as { id: number; duration: number }[];
     const hit = hits.find((d) => Math.abs(d.duration - sec) <= 3) ?? hits[0];
     const listed = KNOWN[`${act}|${title}`] ?? (hit ? (await get(`https://api.deezer.com/track/${hit.id}`))?.bpm || 0 : 0);
-    const sung = pickLines([...(a ?? []), ...(b ?? [])], title, who, sec);
+    let sung = pickLines([...(a ?? []), ...(b ?? [])], title, who, sec);
+    if (src.parts) {
+      // a video that runs through several songs: each one's lines, from where it starts
+      const all = await Promise.all(src.parts.map(async ([id, from]) => {
+        const e = await get(`https://lrclib.net/api/get/${id}`), l = pickLines([e], e.trackName, who, e.duration)!;
+        return { v: l.v.map((x, i) => (i % 3 ? x : x + Math.round(from * 10))), c: l.c.map((x) => x + Math.round(from * 10)), m: l.m };
+      }));
+      sung = { v: all.flatMap((x) => x.v), c: all.flatMap((x) => x.c), m: all.map((x) => x.m).join(' '), l: src.parts };
+    }
     let samples: number[] | undefined = wave?.samples;
     if (samples && !src.wave) {
       const album = pickLines([...(a ?? []), ...(b ?? [])], title, who, src.other![1]);

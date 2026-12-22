@@ -2,5 +2,15 @@
  "base": "Adults/Male_Adult_14",
  "top": "#1f1f24",
  "bottom": "#1c1c20",
- "sleeves": "long"
+ "sleeves": "long",
+ "mane": {
+  "color": "#a8a199",
+  "length": 0.22,
+  "volume": 0.06
+ },
+ "face": {
+  "style": "goatee",
+  "color": "#b9b3ab",
+  "length": 0.01
+ }
 }

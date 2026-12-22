@@ -1,6 +1,36 @@
 {
- "base": "Adults/Male_Adult_09",
+ "base": "Professions/Business_Male_06",
  "top": "#1c1c21",
  "bottom": "#23252b",
- "plain": true
+ "mane": {
+  "color": "#120e0d",
+  "length": 0.33,
+  "volume": 0.03,
+  "count": 320
+ },
+ "paint": [
+  {
+   "what": "arm",
+   "color": "skin",
+   "from": 0.2,
+   "to": 1.2
+  },
+  {
+   "what": "forearm",
+   "color": "skin",
+   "from": -0.2,
+   "to": 1.1
+  }
+ ],
+ "sleeves": "long",
+ "slim": {
+  "arm": [
+   0.2,
+   0.88
+  ],
+  "forearm": [
+   0,
+   0.86
+  ]
+ }
 }

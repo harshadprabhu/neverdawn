@@ -1,5 +1,5 @@
 /**
- * A live band on the main stage, in place of the DJ: original characters (ara3d, CC0) playing
+ * A live band on the main stage, in place of the DJ: photo-textured people (Microsoft Rocketbox, MIT) playing
  * real-looking gear in time with the music. The body comes from motion-captured clips (idle,
  * walk, sit, dance and gestures); the hands are placed with two-bone IK on the strings, frets,
  * drums, keys, decks and mics, so what the hands do follows the beat:
@@ -16,7 +16,7 @@ import type { BandMember, BandSpec } from '../config/bands';
 import { FOCUS, STAGE } from './Stage';
 import { LEAD, RAP } from '../audio/score';
 import { Face } from './Face';
-import { aimBone, hdMaterial, skinMaterial } from './RealPerformer';
+import { HIPS, aimBone, hdMaterial, skinMaterial } from './RealPerformer';
 import * as K from './bandKit';
 
 const FLOOR = STAGE.floorY;
@@ -30,7 +30,6 @@ const CLIP_NAMES: Record<Clip, string> = {
 /** how fast the captured walk and run really go (m/s), so feet don't slide */
 const WALK_SPEED = 1.35, RUN_SPEED = 2.9;
 /** hip height of the body the motion file was made on */
-const HIPS = 0.895;
 /** dance and gesture clips loop on the beat grid; idle, walk, run, sit and crouch go at their own pace */
 const BEAT_LOCKED = new Set<Clip>(['groove', 'bounce', 'cheer', 'wave']);
 
@@ -660,6 +659,12 @@ export class Band {
     };
     // drum riser and kit
     put(K.makeRiser(5.2, 3.4, RISER_H, mats), 0, FLOOR, -19.7);
+    if (spec.lamps) {
+      put(K.makeRiser(8.4, 0.9, RISER_H / 2, mats), 0, FLOOR, -17.55);
+      const lamps = K.makeLamps([[8.2, 0.13, -17.085], [5, 0.37, -17.985]]);
+      put(lamps.obj, 0, FLOOR, 0);
+      this.disposables.push(lamps);
+    }
     for (const m of this.members) {
       const r = m.spec.role;
       const [x, z] = m.spec.at;

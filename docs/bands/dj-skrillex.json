@@ -1,0 +1,38 @@
+{
+ "base": "Adults/Male_Adult_06",
+ "top": "#121214",
+ "bottom": "#141417",
+ "mane": {
+  "color": "#120f0e",
+  "length": 0.27,
+  "volume": 0.03,
+  "part": -0.03,
+  "shaved": -1
+ },
+ "glasses": {
+  "kind": "aviator",
+  "color": "clear",
+  "frame": "#0c0c0e"
+ },
+ "face": {
+  "style": "full",
+  "color": "#1a1412",
+  "length": 0.005,
+  "paint": 0.35
+ },
+ "paint": [
+  {
+   "what": "arm",
+   "color": "skin",
+   "from": 0.62,
+   "to": 1.2
+  },
+  {
+   "what": "forearm",
+   "color": "skin",
+   "from": -0.2,
+   "to": 1.1
+  }
+ ],
+ "closeup": true
+}

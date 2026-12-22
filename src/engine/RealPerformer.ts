@@ -1,5 +1,5 @@
 /**
- * The realistic DJ: a rigged human (CC0, ara3d) driven by motion-captured clips, with
+ * The realistic DJ: a rigged human (docs/ASSETS.md) driven by motion-captured clips, with
  * two-bone IK layered on the arm bones so the hands really land on the jog wheels, knobs
  * and faders. What the DJ does follows the music analysis:
  *   groove     → dancing on the decks: jog, scratch, EQ, faders, crossfader
@@ -20,6 +20,9 @@ import { STAGE } from './Stage';
 
 type Mode = 'decks' | 'cheer' | 'clap' | 'point' | 'wave' | 'idle';
 type DeckMove = 'jog' | 'scratch' | 'filter' | 'eqLow' | 'fader' | 'xfader' | 'up';
+
+/** hip height of the person the shared motion file was made on */
+export const HIPS = 0.895;
 
 const CLIP_NAMES: Record<string, string> = {
   idle: 'Idle', groove: 'Dance (groove)', bounce: 'Dance (party bounce)', cheer: 'Cheer', clap: 'Clap', point: 'Point', wave: 'Wave',
@@ -96,8 +99,10 @@ export class RealPerformer {
         let mat = (m.material as THREE.MeshStandardMaterial).clone();
         mat.envMapIntensity = 0.8;
         mat = hdMaterial(mat);
-        // (inside the mouth it's dark)
-        if (mat.name === 'Teeth') mat.color.multiplyScalar(0.5);
+        if (mat.name === 'Face') {
+          const bones = (m as THREE.SkinnedMesh).skeleton?.bones.map((x) => x.name) ?? [];
+          skinMaterial(mat, [bones.indexOf('Face_LEye'), bones.indexOf('Face_REye')]);
+        }
         if (look) {
           const n = mat.name.toLowerCase();
           if (look.tee && (n.includes('tee'))) mat.color.set(look.tee);
@@ -110,7 +115,7 @@ export class RealPerformer {
     });
     // crowd bodies come in different heights: stand them all at about 1.8 m so the hands reach the decks
     this.group.updateMatrixWorld(true);
-    if (look && look.body !== 'dj') {
+    if (look && typeof look.body === 'number') {
       const box = new THREE.Box3().setFromObject(model);
       const h = box.max.y - box.min.y;
       if (h > 0.5) model.scale.multiplyScalar(1.8 / h);
@@ -121,14 +126,21 @@ export class RealPerformer {
     const head = model.getObjectByName('Head');
     this.head = head ? { bone: head, posed: head.quaternion.clone() } : null;
     this.mixer = new THREE.AnimationMixer(model);
+    // (the motion file the bands share: a body with longer or shorter legs scales how high the hips ride)
+    const hips = model.getObjectByName('Hips'), legs = hips && model.getObjectByName('Face_LEye') ? hips.position.y / HIPS : 1;
     for (const [k, n] of Object.entries(CLIP_NAMES)) {
-      const clip = gltf.animations.find((a) => a.name === n);
-      if (clip) {
-        const a = this.mixer.clipAction(clip);
-        a.setLoop(THREE.LoopRepeat, Infinity);
-        this.actions[k] = a;
+      // "Dance (groove)|8" loops over exactly eight beats
+      let clip = gltf.animations.find((a) => a.name.split('|')[0] === n);
+      if (!clip) continue;
+      if (Math.abs(legs - 1) > 0.004) {
+        clip = clip.clone();
+        for (const t of clip.tracks) if (t.name === 'Hips.position') t.values = t.values.map((v) => v * legs);
       }
+      const a = this.mixer.clipAction(clip);
+      a.setLoop(THREE.LoopRepeat, Infinity);
+      this.actions[k] = a;
     }
+    this.actions.point ??= this.actions.wave;
     const bone = (n: string) => model.getObjectByName(n) as THREE.Bone;
     model.updateMatrixWorld(true);
     for (const [side, pre] of [[-1, 'Right'], [1, 'Left']] as const) {
@@ -138,6 +150,8 @@ export class RealPerformer {
       const b = fore.getWorldPosition(new THREE.Vector3()).distanceTo(hand.getWorldPosition(new THREE.Vector3()));
       this.arms.push({ upper, fore, hand, a, b, side, target: new THREE.Vector3(), weight: 0 });
     }
+    // shorter arms stand closer to the decks
+    if (this.arms.length) this.group.position.z += Math.min(0.14, Math.max(0, 0.54 - this.arms[0].a - this.arms[0].b) * 3);
     this.play('bounce', 0);
   }
 
@@ -251,7 +265,7 @@ export class RealPerformer {
       const d = this.current.getClip().duration;
       // loop over a whole number of beats, picking the count closest to the clip's own speed,
       // so moves land on the beat without being sped up or slowed down much
-      const nat = Math.max(1, Math.round(d / beatLen));
+      const nat = +this.current.getClip().name.split('|')[1] || Math.max(1, Math.round(d / beatLen));
       const beats = [nat, nat * 2, Math.max(1, Math.round(nat / 2))].reduce((b, n) => (Math.abs(Math.log(d / (n * beatLen))) < Math.abs(Math.log(d / (b * beatLen))) ? n : b), nat);
       this.current.timeScale = d / (beats * beatLen);
       // lock the loop to the beat grid, not just its speed: loop start sits on a beat, so steps

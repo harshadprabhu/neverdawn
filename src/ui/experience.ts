@@ -17,6 +17,7 @@ import { mountPerfHud, wantsPerfHud } from './perfHud';
 import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
 import { lineupCards } from './lineup';
+import { SingAlong } from './singAlong';
 import { CATEGORIES, SPOTIFY_ARTISTS, categoryOf, onSoundCloud, scoreId, watchUrl, type Category, type SpotifyArtist } from '../config/spotify';
 import { indexesIn, pickAct, saveCategory, stepAct } from './category';
 
@@ -77,11 +78,11 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   <div class="experience">
     <div class="stage-holder"></div>
     <div class="hud-top">
-      <div class="now glass">
-        <div class="now-dj"><span class="live-dot"></span><b></b><span class="muted dj-genre-hud"></span></div>
-        <div class="now-track"><span class="title"></span><span class="muted artist"></span></div>
-        <div class="now-meta"><span class="state"></span><span class="muted bpm"></span></div>
-      </div>
+      <button class="now glass" data-act="change" aria-haspopup="dialog" title="Change the song, the act or the kind of music">
+        <span class="now-dj"><span class="live-dot"></span><b></b><span class="muted dj-genre-hud"></span><svg class="now-more" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+        <span class="now-track"><span class="title"></span><span class="muted artist"></span></span>
+        <span class="now-meta"><span class="state"></span><span class="muted bpm"></span></span>
+      </button>
       <div class="top-actions">
         <button class="icon glass" data-act="cast" aria-label="Cast to TV" title="Cast to TV">${ICON.cast}</button>
         <button class="icon glass" data-act="full" aria-label="Full screen" title="Full screen (F)">${ICON.full}</button>
@@ -145,7 +146,9 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <div class="lineup" role="listbox" aria-label="Acts">${lineupCards()}
       </div>
     </div>
+    <div class="sing-along" aria-live="off" hidden></div>
     <div class="player slim" hidden>
+      <button class="pl-sing" role="switch" aria-checked="false">Sing along<i aria-hidden="true"></i></button>
       <div class="pl-video" hidden></div>
       <div class="pl-bar">
         <input class="pl-seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
@@ -360,6 +363,12 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     musicPanel.hidden = !open;
     if (open) { togglePanel(false); toggleCast(false); }
     $<HTMLButtonElement>('[data-act="music"]').classList.toggle('on', open);
+    if (open && current >= 0) {
+      // open at the act that's on, its songs right below
+      showKind(categoryOf(SPOTIFY_ARTISTS[current]));
+      const card = musicPanel.querySelector<HTMLElement>(`.lineup-card[data-artist="${current}"]`);
+      if (card) musicPanel.scrollTop += card.getBoundingClientRect().top - musicPanel.getBoundingClientRect().top - 96;
+    }
   };
   const leaveSpotify = () => {
     if (!spotifyOn) return;
@@ -482,6 +491,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     if (!onNow) { by.textContent = SPOTIFY_ARTISTS[current].name; return; }
     by.replaceChildren(Object.assign(document.createElement('a'), { href: onNow.link, target: '_blank', rel: 'noopener', textContent: `${onNow.artist} on SoundCloud` }), onNow.preview ? ' (preview)' : '');
   };
+  const sing = new SingAlong($<HTMLElement>('.sing-along'), $<HTMLElement>('.pl-sing'), () => engine.autopilot.at, (m) => showToast(m));
   const loadSong = (a: SpotifyArtist) => {
     const [id, name] = a.songs[songIndex];
     const book = scoreId(a.name, a.songs[songIndex]);
@@ -506,10 +516,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     player.classList.add('has-video');
     engine.featureSource = 'autopilot';
     music.load(id);
+    sing.song(book ? undefined : null);
     if (book) void scoreFor(a.name, book).then((s) => {
       // another recording of the song, by its length: its timing wouldn't fit
       const secs = a.songs[songIndex]?.[2];
-      if (!s || (secs && Math.abs(secs - s.d) > 2.5) || SPOTIFY_ARTISTS[current] !== a || a.songs[songIndex][0] !== id) return;
+      if (SPOTIFY_ARTISTS[current] !== a || a.songs[songIndex][0] !== id) return;
+      const fits = !!s && !(secs && Math.abs(secs - s.d) > 2.5);
+      sing.song(fits ? s : null);
+      if (!fits) return;
       if (s.w) engine.autopilot.setScore(s);
       else if (s.b) engine.autopilot.setTrack(s.b[0]);
     });
@@ -628,6 +642,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const onCsp = (e: SecurityPolicyViolationEvent) => { if (spotifyOn && /youtube|soundcloud/.test(e.blockedURI)) events.onDead(); };
   document.addEventListener('securitypolicyviolation', onCsp);
   $<HTMLButtonElement>('[data-act="music"]').addEventListener('click', () => toggleMusic());
+  $<HTMLButtonElement>('[data-act="change"]').addEventListener('click', () => toggleMusic());
   root.querySelectorAll<HTMLButtonElement>('[data-src]').forEach((b) =>
     b.addEventListener('click', () => {
       leaveSpotify();

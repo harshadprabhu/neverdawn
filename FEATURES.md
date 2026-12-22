@@ -5,7 +5,7 @@ Legend: ✅ implemented · 🧪 tested · 🟡 partial · 🧱 placeholder · �
 Testing so far: TypeScript type-check and production build pass; the music analysis has an automated test
 (tests/analyzer.test.ts: 239 of 240 beats found, 126 BPM, both drops detected on the right bar, sections correct).
 The 3D scene has NOT yet been watched on a real screen by us: the build environment has no browser.
-First on-device check is with Harshad.
+First on-device check is on a real phone.
 Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches three.js skinning to 8e-8 m, and the DJ's hands land on the fader and jog with 0.000 m error.
 
 | Feature | Status | Notes |
@@ -51,7 +51,7 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 ## Round 3 (Neverdawn, 21 Dec 2026)
 | Feature | Status | Notes |
 |---|---|---|
-| Renamed to NEVERDAWN, hosted on GitHub Pages | ✅ | harshadprabhu.github.io/neverdawn; Spotify player works in-page there |
+| Renamed to NEVERDAWN, hosted on GitHub Pages | ✅ | now at neverdawn.live; Spotify player works in-page there |
 | Festival-scale mainstage (Sun Gate ring, halo arcs, 8 facade towers, spires) | ✅ | about 150 m wide, 64 m tall; original design |
 | Festival-size speaker hangs on masts, subwoofer walls | ✅ | unbranded |
 | Live camera feed of the DJ/crowd on the side screens | ✅ | off on Low quality |
@@ -75,7 +75,7 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 |---|---|---|
 | Music from each DJ's official YouTube videos and sets in one small player (240×200, YouTube's minimum is 200×200) | ✅ | replaces Spotify and the built-in generated music; the show runs on its own beat |
 | Opens with a random DJ on Enter | ✅ | |
-| 11 new original performers (ara3d, CC0), each with own face, body, skin, hair and outfit, styled on the genre; loaded when picked | ✅ | not lookalikes; no real photos used. Tested: hands reach the decks for all 11 |
+| 11 new original performers (ara3d, CC0), each with own face, body, skin, hair and outfit, styled on the genre; loaded when picked | ✅ | replaced later: see the DJs and bands below. Tested: hands reach the decks for all 11 |
 | Own audio file kept in the Music menu | ✅ | |
 
 ## Round 6 (21 Dec 2026)
@@ -168,3 +168,10 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - Drum strokes, fills and the bass-drum foot land on the song's beat where one could be found, harder where the record hits harder. Cameras go to the drummer or the strings when they lead.
 
 - Eagle view sweeps in front of the stage instead of circling the grounds, so the stage stays in the picture, also on a phone held upright.
+
+| Everyone on stage | |
+| --- | --- |
+| DJs and bands in their own style | photo-real people with each artist's hair, beard, hat, glasses and clothes; faces original (docs/bands/README.md) |
+| Queen as in Montreal, 1981 | "We Will Rock You" plays that concert's video, running on into "We Are the Champions" |
+| Sing along | on/off switch in the player: the words light up as they are sung |
+| The name at the top | opens the lineup, to change the artist, the song, or from DJs to bands |

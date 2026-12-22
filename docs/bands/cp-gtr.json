@@ -1,3 +1,14 @@
 {
- "base": "Adults/Male_Adult_07"
+ "base": "Adults/Male_Adult_07",
+ "hat": {
+  "kind": "cap",
+  "color": "#23303f"
+ },
+ "face": {
+  "style": "full",
+  "color": "#5c4a3c",
+  "length": 0.004,
+  "paint": 0.45
+ },
+ "strip": true
 }

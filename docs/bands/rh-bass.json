@@ -1,6 +1,15 @@
 {
- "base": "Adults/Male_Adult_16",
- "top": "#e2b13a",
+ "base": "Professions/Sports_Male_04",
  "bottom": "#2a3f78",
- "shoes": "#c23b2e"
+ "legs": "bare",
+ "top": "#e2b13a",
+ "shoes": "#c23b2e",
+ "crop": "#1d4a7c",
+ "mane": {
+  "color": "#2f74b4",
+  "length": 0.036,
+  "volume": 0.1,
+  "back": 0.3,
+  "tips": "#5fb0e0"
+ }
 }

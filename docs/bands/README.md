@@ -1,9 +1,10 @@
-# Rock bands: what each show is based on
+# Performers: what each show is based on
 
 The people on stage are original characters: photo-textured people from Microsoft Rocketbox (MIT
-licence). The recipes here (`<id>.json`) choose a person near each musician's age and build and set the
-colours of plain clothes (and, for the Linkin Park singer and rapper, the hairstyle, beard, earrings and build). No real musician's face,
-signature outfit or tattoos.
+licence). The recipes here (`<id>.json`, the DJs' `dj-<name>.json`) choose a person near each artist's age
+and build, and give them that artist's hair, beard, hat, glasses and stage clothes, as widely known. The
+faces are not the artists', and no tattoos or logos are copied. Queen wear what they wore in the
+Montreal film of 1981: https://youtu.be/_uVb7Ju8VQk
 What is real is the line-up (who sings, who plays what) and how the band performs.
 
 Rebuild a character with `bash scripts/build-bands.sh <id>` (its header says what it needs), then
@@ -54,7 +55,7 @@ Rebuild after changing what an act plays: edit `src/config/setlist.json`, then r
 
 - Where each player stands, how far they roam, and how hard each band nods its head.
 - The Guns N' Roses singer running the stage: widely said, but no source was found.
-- Guitar and bass colours, and everyone's clothes.
+- Guitar and bass colours, and the exact clothes (typical ones for each artist, Queen's from the film above).
 - Metallica played this tour in the round. Here every band plays our one front stage.
 - Linkin Park's second vocalist also played rhythm guitar at that concert; ours raps and plays keys only.
 - Moves follow each song's own timing (above), but they are not copied from a recording of the band.

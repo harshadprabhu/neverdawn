@@ -78,6 +78,13 @@ function makeEnvironment(renderer: THREE.WebGLRenderer) {
   return rt;
 }
 
+/** a DJ: their body, dancing with the motion file the bands share */
+async function loadPerson(path: string): Promise<GLTF> {
+  const [person, moves] = await Promise.all([loadGLTF(path), loadGLTF(bandModel('moves'))]);
+  if (!person.animations.length) person.animations = moves.animations;
+  return person;
+}
+
 export class FestivalEngine {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -431,7 +438,7 @@ export class FestivalEngine {
     const path = act && typeof act.look.body === 'string' ? act.look.body : null;
     if (path && !this.actModels.has(path)) {
       try {
-        this.actModels.set(path, await loadGLTF(path));
+        this.actModels.set(path, await loadPerson(path));
       } catch (e) {
         console.error(e);
         this.onError?.(`This performer could not load: ${(e as Error).message}`);
@@ -477,7 +484,7 @@ export class FestivalEngine {
     const files = [actBody ?? DJ_FILE, ...CROWD_FILES.slice(0, QUALITY[this.qualityLevel].crowdModels)];
     let done = 0;
     const tick = () => onProgress?.(++done, files.length);
-    const [dj, ...crowd] = await Promise.all(files.map((f) => loadGLTF(f).then((g) => (tick(), g))));
+    const [dj, ...crowd] = await Promise.all(files.map((f, i) => (i || !actBody ? loadGLTF(f) : loadPerson(f)).then((g) => (tick(), g))));
     const gone = () => !this.running && !this.wanted && !this.raf; // disposed meanwhile
     if (gone()) return;
     // Getting the realistic crowd ready is a few seconds of work in all. Done in one go it froze

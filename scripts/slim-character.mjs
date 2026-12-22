@@ -34,6 +34,16 @@ for (const mesh of root.listMeshes()) {
     if (name === 'teeth' || name === 'tongue') prim.dispose();
   }
 }
+// the motion file is for bodies of every size: only how the joints turn and how high the hips are, never how
+// long the limbs are or where the parts of the face sit
+if (!root.listMeshes().length) {
+  for (const a of root.listAnimations()) {
+    for (const c of a.listChannels()) {
+      const n = c.getTargetNode()?.getName() ?? '', path = c.getTargetPath();
+      if (/^(Face_|Jaw)/.test(n) || (path !== 'rotation' && !(n === 'Hips' && path === 'translation'))) c.dispose();
+    }
+  }
+}
 await doc.transform(weld(), dedup(), prune());
 
 const dir = mkdtempSync(join(tmpdir(), 'slim-'));

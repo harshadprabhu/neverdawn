@@ -1,5 +1,7 @@
 {
  "base": "Adults/Male_Adult_08",
  "top": "#1d1e23",
- "bottom": "#262d38"
+ "bottom": "#262d38",
+ "crop": "#55504a",
+ "strip": true
 }

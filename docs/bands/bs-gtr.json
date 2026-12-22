@@ -2,5 +2,24 @@
  "base": "Adults/Male_Adult_05",
  "top": "#1d1d21",
  "bottom": "#1b1b1f",
- "sleeves": "long"
+ "sleeves": "long",
+ "mane": {
+  "color": "#231b18",
+  "length": 0.15,
+  "back": 0.55,
+  "curl": 0.2,
+  "volume": 0.05
+ },
+ "face": {
+  "style": "goatee",
+  "color": "#2a221f",
+  "length": 0.01,
+  "grey": 0.3
+ },
+ "glasses": {
+  "kind": "aviator",
+  "color": "#3b2f2a",
+  "frame": "#8a8c90"
+ },
+ "shoes": "#141416"
 }

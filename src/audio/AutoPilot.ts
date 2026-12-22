@@ -35,6 +35,8 @@ export class AutoPilot {
   };
   /** position in the track, seconds */
   private t = 0;
+  /** where the song is, seconds */
+  get at() { return this.t; }
   private wall = 0;
   private lastBeat = -1;
   /** true while the player is playing; when nothing has reported yet the clock free-runs */

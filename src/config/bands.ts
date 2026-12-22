@@ -1,9 +1,9 @@
 /**
  * Live rock bands. Each line-up and stage habit follows how the band really plays live, on the
  * tour or show named in `basis` (sources in docs/bands/README.md): who sings, who plays what,
- * and the stage pieces reviewers describe. Every person on stage is an ORIGINAL character
- * (recipes in docs/bands/*.json): general build, age and skin tone only, never the real
- * musician's face, hair, signature outfit or tattoos.
+ * and the stage pieces reviewers describe. Every person on stage has the
+ * musician's hair, beard, build, age and kind of clothes (recipes in docs/bands/*.json), but a face
+ * of their own: never the real one, nor tattoos.
  */
 export type BandRole =
   /** lead singer: handheld mic, or a mic stand when they also play guitar */
@@ -60,6 +60,8 @@ export interface BandSpec {
   callAndResponse?: boolean;
   /** long instrumental jams: on the quiet parts the players turn in to face the drummer */
   jams?: boolean;
+  /** rows of round white lamps along the steps in front of the drums */
+  lamps?: boolean;
   /** headbanging on the heavy parts (0 = none, 1 = full) */
   headbang?: number;
 }
@@ -90,7 +92,8 @@ export const BANDS: Record<string, BandSpec> = {
     ],
   },
   Queen: {
-    basis: 'Live Aid, Wembley Stadium, 13 July 1985',
+    basis: 'Queen Rock Montreal, Montreal Forum, 24–25 November 1981',
+    lamps: true,
     piano: { at: [-6.6, -14.6], facing: Math.PI / 2 },
     stickMic: true,
     callAndResponse: true,
@@ -98,7 +101,7 @@ export const BANDS: Record<string, BandSpec> = {
     members: [
       { role: 'vocals', id: 'qn-vox', at: [0, -12.2], style: 'roam' },
       { role: 'guitar', id: 'qn-gtr', at: [4.2, -13.8], finish: '#5a1a12' },
-      { role: 'bass', id: 'qn-bass', at: [-3.4, -15.6], finish: '#e8e0d0' },
+      { role: 'bass', id: 'qn-bass', at: [-3.4, -15.6], finish: '#8a5528' },
       { role: 'drums', id: 'qn-drums', at: [0, -20.1] },
     ],
   },

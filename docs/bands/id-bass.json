@@ -1,6 +1,16 @@
 {
- "base": "Adults/Male_Adult_02",
+ "base": "Professions/Business_Male_04",
  "top": "#33424a",
  "bottom": "#22252b",
- "sleeves": "long"
+ "sleeves": "long",
+ "face": {
+  "style": "full",
+  "color": "#3a2a20",
+  "length": 0.045,
+  "wide": 0.0028
+ },
+ "glasses": {
+  "kind": "round",
+  "color": "#23262c"
+ }
 }

@@ -8,6 +8,8 @@ The recipe names the Rocketbox person and the colours of their clothes:
       "beardStyle": "chin", "spikes": ["#0c0a0a", "#7d1512"], "earrings": "#c9ccd2" }
 `girth` under 1 makes a leaner body (not the head, hands or feet); `beard` paints a short one, `beardFull` how dense, "chin" only a chin beard;
 `spikes` swaps the hair for a short spiky cut, some of the front tips in the second colour.
+Longer hair, moustaches, hats, glasses, things worn and painted details (`mane`, `face`, `hat`, `glasses`, `phones`, `scarf`,
+`towel`, `paint`): see looks.py. `strip` drops the person's own hair strands.
 Clothes keep their folds and shading: only the colour changes. Skin is left alone. Bones get
 Mixamo-style names, so the band code drives every character the same way. No clips are written:
 all performers share one motion file (moves.py).
@@ -15,6 +17,9 @@ all performers share one motion file (moves.py).
 import bpy, json, os, sys, tempfile
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import looks
 
 recipe_path, assets, out = sys.argv[-3:]
 R = json.load(open(recipe_path))
@@ -101,6 +106,20 @@ def region_of(mesh, faces):
     legs, arms = votes.get('bottom', 0), votes.get('top', 0)
     votes['bottom' if legs > arms else 'top'] = votes.get('bottom' if legs > arms else 'top', 0) + votes.pop('hips', 0)
     return max(votes, key=votes.get)
+
+
+def skin_of(img, mesh, mat_index):
+    """the skin's colour, from the hands"""
+    a = np.asarray(img.convert('RGB')).astype(float)
+    h, w = a.shape[:2]
+    uv, names = mesh.data.uv_layers.active.data, [g.name for g in mesh.vertex_groups]
+    im = Image.new('L', (w, h), 0)
+    d = ImageDraw.Draw(im)
+    for p in mesh.data.polygons:
+        if p.material_index == mat_index and all(any('Hand' in names[g.group] and g.weight > 0.5 for g in mesh.data.vertices[v].groups) for v in p.vertices):
+            d.polygon([(uv[li].uv.x * w, (1 - uv[li].uv.y) * h) for li in p.loop_indices], fill=255)
+    m = np.asarray(im) > 0
+    return np.median(a[m], axis=0) if m.any() else np.array([205., 160., 135.])
 
 
 def recolour(img, mesh, mat_index):
@@ -413,6 +432,13 @@ def main():
     tmp = tempfile.mkdtemp()
     tex = os.path.join(src, 'Textures')
     files = {f.lower(): os.path.join(tex, f) for f in os.listdir(tex)}
+    if 'slim' in R:
+        looks.slim(meshes[0], arm, R['slim'])
+    if R.get('noTail'):
+        looks.no_tail(meshes[0], arm)
+    if R.get('hat', {}).get('kind', 'band') != 'band':
+        looks.under_hat(meshes[0], arm)
+    body = looks.Body(meshes[0], arm)
     for mesh in meshes:
         for i, slot in enumerate(mesh.material_slots):
             mat = slot.material
@@ -422,7 +448,10 @@ def main():
             nor = next((p for f, p in files.items() if f.endswith(f'{kind}_normal.tga')), None)
             img = Image.open(col)
             if kind == 'body':
+                photo = img
                 img = recolour(img, mesh, i)
+                if 'paint' in R:
+                    img = looks.paint_clothes(img, body, i, R['paint'], skin_of(photo, mesh, i))
             elif kind == 'opacity':
                 img = img.convert('RGBA')
                 if 'hair' in R:
@@ -449,6 +478,8 @@ def main():
                 img = img.convert('RGB')
                 if 'crop' in R:
                     img = crop_hair(img, mesh, i, arm)
+                if 'mane' in R or 'face' in R:
+                    img = looks.paint_head(img, body, R)
                 if 'beard' in R:
                     img = beard(img, mesh, i, arm)
                 if 'spikes' in R:
@@ -489,7 +520,9 @@ def main():
                 nt.links.new(n.outputs['Color'], nm.inputs['Color'])
                 nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
             mat.name = {'body': 'Clothes', 'head': 'Face', 'opacity': 'Hair'}[kind]
-    if 'spikes' in R:
+    if any(k in R for k in ('mane', 'face', 'hat', 'glasses', 'phones', 'scarf', 'towel', 'bucket')):
+        looks.wear(body, R)
+    if 'spikes' in R or 'mane' in R or R.get('strip'):
         # the old hairstyle's strands go
         import bmesh
         for mesh in meshes:

@@ -1,6 +1,17 @@
 {
  "base": "Adults/Male_Adult_09",
- "top": "#6d2024",
- "bottom": "#39424f",
- "plain": true
+ "top": "#1a1b20",
+ "bottom": "#2b323d",
+ "plain": true,
+ "hat": {
+  "kind": "cap",
+  "color": "#141416"
+ },
+ "face": {
+  "style": "chin",
+  "color": "#17110f",
+  "length": 0.006
+ },
+ "noTail": true,
+ "strip": true
 }
