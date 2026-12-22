@@ -1,5 +1,5 @@
 // Works out a score (src/audio/score.ts) for every track the acts play and writes public/scores/<act>.json.
-//   node scripts/songs/list-tracks.cjs tracks.json < acts.json
+//   node scripts/songs/list-tracks.cjs tracks.json
 //   node --experimental-strip-types scripts/songs/build-scores.ts tracks.json
 // Sources: SoundCloud's waveform, LRCLIB (times of sung lines; the words are not kept), Deezer (tempo).
 import fs from 'node:fs';
@@ -23,7 +23,9 @@ const get = async (url: string) => {
   return null;
 };
 /** tempos Deezer doesn't list and the waveform alone gets wrong */
-const KNOWN: Record<string, number> = { 'Linkin Park|Lost': 105 };
+const KNOWN: Record<string, number> = {
+  'Linkin Park|Numb': 110, "Linkin Park|What I've Done": 120, "Queen|Don't Stop Me Now": 156, 'Avicii|SOS': 100, 'Marshmello|Happier': 100,
+};
 const q = encodeURIComponent;
 const out: Record<string, Record<string, Score>> = {};
 const jobs = Object.entries(acts).flatMap(([act, ts]) => ts.map((t) => ({ act, t })));

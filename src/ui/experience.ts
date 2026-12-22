@@ -25,12 +25,14 @@ const CAMS: [CameraMode, string, string][] = [
   ['free', 'Free look', 'Free'],
   ['cinematic', 'Cinematic', 'Cinema'],
   ['eagle', 'Eagle view', 'Eagle'],
+  ['front', 'Front row', 'Front'],
   ['booth', 'Booth', 'Booth'],
 ];
 const CAM_ICON: Record<CameraMode, string> = {
   free: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>',
   cinematic: '<svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="M3 9l2-5 16 0-2 5M9 4l-2 5M15 4l-2 5"/></svg>',
   eagle: '<svg viewBox="0 0 24 24"><path d="M2 10c3-1 6 0 8 2l2-3 2 3c2-2 5-3 8-2-2 1-4 3-5 5l-5 1-5-1c-1-2-3-4-5-5z"/></svg>',
+  front: '<svg viewBox="0 0 24 24"><path d="M4 4h16v7H4z"/><circle cx="6.5" cy="16" r="1.8"/><circle cx="12" cy="16" r="1.8"/><circle cx="17.5" cy="16" r="1.8"/><path d="M3.5 21c.4-1.6 1.5-2.4 3-2.4s2.6.8 3 2.4M9 21c.4-1.6 1.5-2.4 3-2.4s2.6.8 3 2.4M14.5 21c.4-1.6 1.5-2.4 3-2.4s2.6.8 3 2.4"/></svg>',
   booth: '<svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>',
 };
 const QUALS: (QualityLevel | 'auto')[] = ['auto', 'low', 'medium', 'high', 'ultra'];
@@ -369,11 +371,13 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     $<HTMLElement>('.now-track .artist').textContent = '';
   };
   // the DJ's music plays in SoundCloud's slim audio player at the bottom; the show runs on its own beat
-  const openSpotify = (a: SpotifyArtist) => {
+  const openSpotify = (a: SpotifyArtist, song = 0) => {
+    // the act's next song: they're already on stage, only the music changes
+    const onStage = spotifyOn && SPOTIFY_ARTISTS[current] === a;
     current = SPOTIFY_ARTISTS.indexOf(a);
+    songIndex = song;
     userPaused = false;
-    previewSkips = 0;
-    medley = false;
+    if (onStage) return loadSong(a);
     root.querySelectorAll<HTMLButtonElement>('.lineup-card').forEach((c) => {
       const on = +c.dataset.artist! === current;
       c.classList.toggle('on', on);
@@ -397,25 +401,27 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     $<HTMLElement>('.now-track .title').textContent = '';
     $<HTMLElement>('.now-track .artist').textContent = '';
     $<HTMLElement>('.dock-label').textContent = a.name;
+    loadSong(a);
+    dock.hidden = false;
+    toggleMusic(false);
+    syncAudio();
+  };
+  const loadSong = (a: SpotifyArtist) => {
+    engine.autopilot.setPlayback(false);
     dockFrame.innerHTML = '';
     const frame = document.createElement('iframe');
-    frame.src = soundcloudEmbedUrl(a);
+    frame.src = soundcloudEmbedUrl(a, songIndex);
     frame.title = `${a.name} on SoundCloud`;
     frame.allow = 'autoplay; encrypted-media';
     frame.scrolling = 'no';
     frame.height = '20';
     dockFrame.append(frame);
     attachWidget(frame);
-    dock.hidden = false;
-    toggleMusic(false);
-    syncAudio();
   };
   // ---- player buttons, through SoundCloud's own widget API ----------------------------
   type SCWidget = {
     bind(ev: string, fn: () => void): void;
-    toggle(): void; play(): void; prev(): void; next(): void; skip(i: number): void;
-    getCurrentSoundIndex(cb: (i: number) => void): void;
-    getSounds(cb: (s: unknown[]) => void): void;
+    toggle(): void; play(): void;
     getPosition(cb: (ms: number) => void): void;
     getCurrentSound(cb: (s: { id?: number; bpm?: number | null; policy?: string; waveform_url?: string; full_duration?: number; title?: string; user?: { username?: string }; artwork_url?: string | null; duration?: number } | null) => void): void;
     seekTo(ms: number): void;
@@ -426,32 +432,20 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   let dragging = false;
   const showSound = (w: SCWidget) =>
     w.getCurrentSound((snd) => {
-      if (!snd) return;
+      if (!snd || w !== widget) return; // (a player that has just been replaced can still report)
       $<HTMLElement>('.dock-title').textContent = snd.title ?? '';
       $<HTMLElement>('.dock-artist').textContent = snd.user?.username ?? '';
       duration = snd.duration ?? 0;
-      // SoundCloud only lets some tracks play as 30-second previews in players like this one:
-      // skip those, and move on to the next DJ if every track they have is a preview
+      // every song in the set plays in full where it was checked, but labels set that by country:
+      // where one is cut to a 30-second preview, go straight to the next (a few times: if they all
+      // are there, a preview beats bands flicking past)
       const preview = snd.policy === 'SNIP' || (!!snd.full_duration && !!snd.duration && snd.full_duration - snd.duration > 5000);
-      if (preview && !medley) {
+      if (preview && previewSkips < 5) {
         previewSkips++;
-        const a = SPOTIFY_ARTISTS[current];
-        // a band whose label only allows previews here: rather than skip the band, play their
-        // previews one after another, a medley of the songs
-        const toMedley = () => {
-          medley = true;
-          showToast(`Most of ${a?.name ?? 'this band'}'s tracks are 30-second previews on SoundCloud, so you'll hear a medley.`, 6000);
-          w.skip(0);
-          w.play();
-        };
-        if (previewSkips > 30) {
-          previewSkips = 0;
-          if (a?.band) return toMedley();
-          showToast(`${a?.name ?? 'This act'} only has previews on SoundCloud. Skipping to the next act.`, 4000);
-          nextDj(1);
-        } else w.getCurrentSoundIndex((i) => w.getSounds((all) => (i >= all.length - 1 ? (a?.band ? toMedley() : nextDj(1)) : (w.next(), w.play()))));
+        step(1);
         return;
       }
+      if (!preview) previewSkips = 0;
       // the show's beat grid: the track's own tempo if SoundCloud lists one, else the DJ's usual tempo
       const a = SPOTIFY_ARTISTS[current];
       if (snd.id !== gridTrack) {
@@ -469,9 +463,9 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   let widget: SCWidget | null = null;
   let gridTrack: number | undefined;
   let previewSkips = 0;
-  /** playing a band's previews as a medley (their full songs aren't available here) */
-  let medley = false;
   let current = -1;
+  /** which of the act's songs is on */
+  let songIndex = 0;
   let closeMenusForShow = () => {};
   let isPlaying = false;
   let userPaused = false;
@@ -519,6 +513,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         w.bind(SC.Widget.Events.READY, () => {
           dropWarm();
           showSound(w);
+          if (widget !== w) return;
           // the Enter tap already counts as the go-ahead for sound: start straight away
           if (!userPaused) w.play();
           window.setTimeout(() => {
@@ -527,23 +522,31 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
             musicReady(); // the browser wants a tap first: don't hold the show for it
           }, 1800);
         });
-        w.bind(SC.Widget.Events.PLAY, () => { setPlaying(true); musicReady(); showSound(w); w.getPosition((ms) => engine.autopilot.setPlayback(true, ms / 1000)); });
+        w.bind(SC.Widget.Events.PLAY, () => { if (widget !== w) return; setPlaying(true); musicReady(); showSound(w); w.getPosition((ms) => engine.autopilot.setPlayback(true, ms / 1000)); });
         w.bind(SC.Widget.Events.PLAY_PROGRESS, ((e: { currentPosition: number }) => {
           // a last progress report can arrive just after the pause: it must not restart the show
+          if (widget !== w) return;
           if (isPlaying) engine.autopilot.setPlayback(true, e.currentPosition / 1000);
           if (dragging || !duration) return;
           seek.value = String(Math.round((e.currentPosition / duration) * 1000));
           $<HTMLElement>('.dock-time').textContent = `${fmt(e.currentPosition)} / ${fmt(duration)}`;
         }) as unknown as () => void);
-        w.bind(SC.Widget.Events.PAUSE, () => { setPlaying(false); engine.autopilot.setPlayback(false); });
-        // when the DJ's last track ends, carry on with the next DJ
-        w.bind(SC.Widget.Events.FINISH, () => engine.autopilot.setPlayback(false));
-        w.bind(SC.Widget.Events.FINISH, () => w.getCurrentSoundIndex((i) => w.getSounds((all) => { if (i >= all.length - 1) nextDj(1); })));
+        w.bind(SC.Widget.Events.PAUSE, () => { if (widget !== w) return; setPlaying(false); engine.autopilot.setPlayback(false); });
+        w.bind(SC.Widget.Events.FINISH, () => { if (widget === w) step(1); });
       })
       .catch(() => musicReady());
   };
   // next, previous and shuffle stay with the kind of act that's on
-  const nextDj = (step: number) => openSpotify(SPOTIFY_ARTISTS[stepAct(current, step)]);
+  const nextDj = (by: number, last = false) => {
+    const a = SPOTIFY_ARTISTS[stepAct(current, by)];
+    openSpotify(a, last ? a.songs.length - 1 : 0);
+  };
+  /** the act's next or previous song; past either end, the next or previous act */
+  const step = (by: 1 | -1) => {
+    const a = SPOTIFY_ARTISTS[current];
+    if (a.songs[songIndex + by]) openSpotify(a, songIndex + by);
+    else nextDj(by, by < 0);
+  };
   const randomDj = () => {
     const others = indexesIn(categoryOf(SPOTIFY_ARTISTS[current])).filter((k) => k !== current);
     const i = others[Math.floor(Math.random() * others.length)];
@@ -559,16 +562,9 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         if (bpm) showToast(`${Math.round(bpm)} BPM from your taps`, 1600);
         return;
       }
-      if (!widget) return act === 'next' ? nextDj(1) : act === 'prev' ? nextDj(-1) : undefined;
       const w = widget;
-      if (act === 'play') { if (isPlaying) userPaused = true; else userPaused = false; w.toggle(); }
-      // within the DJ's tracks; past either end, move on to the next or previous DJ
-      else w.getCurrentSoundIndex((i) =>
-        w.getSounds((all) => {
-          if (act === 'next') (i >= all.length - 1 ? nextDj(1) : (w.next(), w.play()));
-          else (i <= 0 ? nextDj(-1) : (w.prev(), w.play()));
-        }),
-      );
+      if (act === 'play') { if (!w) return; if (isPlaying) userPaused = true; else userPaused = false; w.toggle(); }
+      else step(act === 'next' ? 1 : -1);
     }),
   );
 

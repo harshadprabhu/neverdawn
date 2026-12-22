@@ -25,7 +25,7 @@ check('no beat in noise', fooled === 0, `${fooled} of 20`);
 
 // a real song: In the End. Quiet piano, the band comes in at 0:18, two voices trade lines
 const book = JSON.parse(readFileSync(new URL('../public/scores/linkin-park.json', import.meta.url), 'utf8'));
-const s = Object.values<any>(book).find((x) => Math.abs(x.d - 216.3) < 0.2 && Math.abs(x.b[0] - 105.2) < 0.3)!;
+const s = book['219074813'];
 const parts = partsOf(s), entry = parts.find((p) => p.state === 'drop')!;
 check('the band comes in', Math.abs(entry.from - 18) < 1.5, entry.from.toFixed(1));
 const ap = new AutoPilot();
@@ -62,5 +62,5 @@ for (const f of readdirSync(new URL('../public/scores/', import.meta.url))) {
     if (v.length && v[v.length - 3] / 10 > x.d + 1) broken++;
   }
 }
-check('score files', files === 21 && broken === 0, `${songs} songs in ${files} files`);
+check('score files', songs === 25 && files === 19 && broken === 0, `${songs} songs in ${files} files`);
 if (bad) process.exit(1);

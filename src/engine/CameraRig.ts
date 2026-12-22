@@ -7,13 +7,14 @@
  *            you're looking at, out = the camera rises up and back over your shoulder for a
  *            wide view. Movement has inertia; arrow keys and +/- also work.
  *  CINEMATIC Automated shots that cut on detected beats and jump to a wide crane on a drop.
+ *  FRONT     Same free-look controls, from a seat in the front row with the whole stage in view.
  *  BOOTH     Same free-look controls, standing just behind the DJ, looking out at the crowd.
  */
 import * as THREE from 'three';
 import type { AudioFeatures } from '../audio/Analyzer';
 import { FOCUS, STAGE } from './Stage';
 
-export type CameraMode = 'free' | 'cinematic' | 'booth' | 'eagle';
+export type CameraMode = 'free' | 'cinematic' | 'booth' | 'eagle' | 'front';
 
 interface Shot {
   beats: number;
@@ -24,6 +25,7 @@ interface Shot {
 }
 
 
+const _seat = new THREE.Vector3();
 export const SHOTS: Shot[] = [
   // the whole mainstage from far back, high, sweeping across (also the drop shot)
   { beats: 16, fov: 50, pos: (t, o) => o.set(-45 + 90 * t, 32 - 8 * t, 120 - 25 * t), look: (t, o) => o.set(-6 + 12 * t, 20, -28) },
@@ -55,6 +57,8 @@ export const SHOTS: Shot[] = [
   { beats: 16, fov: 55, pos: (t, o) => { const a = -0.9 + 1.8 * t; return o.set(Math.sin(a) * 110, 70, 30 + Math.cos(a) * 110); }, look: (_t, o) => o.set(0, 10, -10) },
   // the DJ, medium shot from the barrier
   { beats: 8, fov: 30, pos: (t, o) => o.set(-1.5 + 3 * t, 3.2, -8.3), look: (_t, o) => o.copy(FOCUS.head) },
+  // from a front-row seat: the whole stage, leaning in a little
+  { beats: 16, fov: (t) => 68 - 6 * t, pos: (t, o) => o.copy(STAGE.frontSeat).add(_seat.set(-1.4 + 2.8 * t, 0, 0)), look: (_t, o) => o.set(0, 6.4, -20) },
 ];
 const DROP_SHOT = 0;
 
@@ -82,6 +86,8 @@ const BAND_SHOTS: Shot[] = [
   // in the crowd, over their heads, zooming in
   { beats: 8, fov: (t) => 30 - 14 * t, pos: (t, o) => o.set(-5 + 1.5 * t, 3.4, 2), look: (_t, o) => o.set(STAR.head.x, STAR.head.y - 0.4, STAR.head.z) },
   SHOTS[7],
+  // the front-row seat
+  SHOTS[14],
 ];
 
 export class CameraRig {
@@ -229,9 +235,9 @@ export class CameraRig {
       this.eEl = 1.05;
       this.eDist = this.eDistTarget = 150;
       this.eTarget.set(0, 0, 18);
-    } else if (m === 'free') {
-      this.yaw = 0;
-      this.pitch = 0.12;
+    } else if (m === 'free' || m === 'front') {
+      this.yaw = m === 'front' ? 0.04 : 0;
+      this.pitch = m === 'front' ? 0.14 : 0.12;
       this.zoomTarget = 0;
     }
   }
@@ -295,18 +301,20 @@ export class CameraRig {
       this.pos.x += Math.sin(time * 1.1) * 0.03;
       targetFov = typeof sh.fov === 'number' ? sh.fov : sh.fov(ease);
     } else {
-      const pivot = this.mode === 'booth' ? new THREE.Vector3(0, STAGE.floorY + 1.95, STAGE.djZ - 1.4) : new THREE.Vector3(STAGE.userSpot.x, 1.68, STAGE.userSpot.z);
+      const front = this.mode === 'front';
+      const pivot = front ? STAGE.frontSeat : this.mode === 'booth' ? new THREE.Vector3(0, STAGE.floorY + 1.95, STAGE.djZ - 1.4) : new THREE.Vector3(STAGE.userSpot.x, 1.68, STAGE.userSpot.z);
       const dir = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
       const out = Math.max(0, this.zoom);
-      const back = out * (this.mode === 'booth' ? 3 : 22);
-      const rise = out * (this.mode === 'booth' ? 1.5 : 28);
+      const back = out * (this.mode === 'booth' ? 3 : front ? 9 : 22);
+      const rise = out * (this.mode === 'booth' ? 1.5 : front ? 3 : 28);
       const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
       this.pos.copy(pivot).addScaledVector(flat, -back).add(new THREE.Vector3(0, rise, 0));
       // subtle bob with the beat so you feel part of the crowd
       if (this.mode === 'free') this.pos.y += -0.025 * f.energy * (0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2));
       this.pos.y = Math.max(0.5, this.pos.y);
       this.look.copy(this.pos).addScaledVector(dir, 10);
-      targetFov = this.zoom < 0 ? THREE.MathUtils.lerp(60, 20, -this.zoom) : 60 + out * 5;
+      const wide = front ? 68 : 60;
+      targetFov = this.zoom < 0 ? THREE.MathUtils.lerp(wide, 20, -this.zoom) : wide + out * 5;
     }
     this.lastDrop = f.dropPulse;
 

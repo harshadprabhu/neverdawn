@@ -19,6 +19,8 @@ export const STAGE = {
   userSpot: new THREE.Vector3(0, 0, 9),
   /** where the camera operator stands for the shot from inside the crowd: nobody else stands here */
   crowdCam: new THREE.Vector3(0, 0, 3.5),
+  /** a seat on a small riser in the front rows: eyes above the stage floor and the raised hands */
+  frontSeat: new THREE.Vector3(0.6, 3.05, -4.4),
 };
 
 /**

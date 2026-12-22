@@ -86,7 +86,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     const a = b?.dataset.dj !== undefined ? SPOTIFY_ARTISTS[+b.dataset.dj!] : null;
     scene?.setPalette(a ? (a.tribute ? ['#fff1d6', '#f5c26b', '#3fd0c9'] : a.look.palette) : null);
     // what you'd hear, under the poster
-    caption.innerHTML = a ? `<b>${a.name}</b>: ${a.genre}, ${a.bpm} BPM. ${a.tribute ? `In memory of ${a.tributeTo}.` : `${a.set}.`}` : today;
+    caption.innerHTML = a ? `<b>${a.name}</b>: ${a.genre}, ${a.bpm} BPM. ${a.tribute ? `In memory of ${a.tributeTo}.` : `${a.band ? `Line-up from ${a.band.basis}.` : ''}`} Plays ${a.songs.map(([, t]) => t).join(', ')}.` : today;
   };
   rows.addEventListener('pointerover', (e) => lightFor((e.target as HTMLElement).closest<HTMLElement>('[data-dj]')));
   rows.addEventListener('pointerleave', () => lightFor(null));

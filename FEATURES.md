@@ -141,11 +141,17 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 
 ## Rock bands (22 Dec 2026)
 
-- Ten bands with their real live line-ups, played by original characters: Linkin Park, Imagine Dragons, Queen, Coldplay, Black Sabbath, AC/DC, Metallica, Guns N' Roses, Foo Fighters, Red Hot Chili Peppers. Sources: `docs/bands/README.md`.
-- Linkin Park is a tribute to Chester Bennington: the 2008 line-up with an original male singer, playing *Papercuts*, the band's own best-of album on SoundCloud (all 20 songs are his).
+- Nine bands with their real live line-ups, played by original characters: Linkin Park, Imagine Dragons, Queen, Coldplay, Black Sabbath, Metallica, Guns N' Roses, Foo Fighters, Red Hot Chili Peppers. Sources: `docs/bands/README.md`.
+- Linkin Park is a tribute to Chester Bennington: the 2008 line-up with an original male singer, playing In the End, Numb and What I've Done.
 - Pick DJs or Bands on the homepage or during the show. Only the chosen act downloads, and the browser keeps it.
 - Measured over 3 minutes of music per band: hands stay on the guitar and bass necks, players stay upright and keep clear of each other.
 - The players are photo-textured people (Microsoft Rocketbox, MIT) near each musician's age and build, in plain clothes. They are not copies of the musicians' faces.
 - Hands close round mics, sticks and guitar necks, press on the keys, and stay there while they move. Guitars hang from straps.
-- The show follows the song. Mouths move only while a line is sung; rapped lines go to the rapper; in long loud breaks the lead guitarist comes to the front and the cameras and screens follow. 244 of the 287 tracks have sung-line times; the rest go by loudness alone. Which instrument has a break isn't known from the data, so it goes to the lead guitar unless the title names a drum solo.
+- The show follows the song. Mouths move only while a line is sung; rapped lines go to the rapper; in long loud breaks the lead guitarist comes to the front and the cameras and screens follow. 24 of the 25 songs have sung-line times (Animals has none). Which instrument has a break isn't known from the data, so it goes to the lead guitar unless the title names a drum solo.
 - Linkin Park's screens read LOVE YOU CHESTER.
+
+## The set and the front row (22 Dec 2026)
+
+- 25 of the best-known songs across 19 acts, each checked to play in full on SoundCloud (`songs` in `src/config/spotify.ts`; check again with `scripts/songs/list-tracks.cjs`). When an act's last song ends, the next act comes on. Labels set previews by country, so a song that is cut to 30 seconds where the visitor is gets skipped, up to five in a row.
+- AC/DC and Charlotte de Witte sit out: nothing famous of theirs plays in full on SoundCloud.
+- Front row: a fifth view, from a seat at the front with the whole stage in frame (drag to look round, pinch to zoom). Cinema cuts to it as well.

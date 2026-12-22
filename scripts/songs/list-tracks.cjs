@@ -1,44 +1,38 @@
-// Lists every track each act plays through the SoundCloud player (id, title, length, waveform), as
-// scripts/songs/build-scores.ts needs. Run: node list-tracks.cjs out.json < acts.json
-// acts.json: [{ "name": ..., "url": ... }]
-// Uses only the public Widget API: a list gives the ids, then each track is loaded by itself (skipping
-// through a list isn't reliable: a track that can't play here leaves the previous one's details showing).
+// Looks up every song in the set (src/config/spotify.ts) through the SoundCloud player: length, waveform
+// and whether it plays in full. Run: node scripts/songs/list-tracks.cjs tracks.json
+// Uses only the public Widget API. Songs that are only 30-second previews are listed as PREVIEW: swap them.
 const { chromium } = require('playwright');
 const fs = require('fs');
-const acts = JSON.parse(fs.readFileSync(0, 'utf8'));
+const path = require('path');
+const config = fs.readFileSync(path.join(__dirname, '../../src/config/spotify.ts'), 'utf8');
+const unquote = (t) => t.slice(1, -1).replace(/\\'/g, "'");
+const Q = `'(?:[^'\\\\]|\\\\.)*'|"[^"]*"`;
+const jobs = [], out = {};
+for (const m of config.matchAll(new RegExp(`\\{ name: (${Q})[\\s\\S]*?songs: \\[(.*?)\\] \\}`, 'g'))) {
+  const act = unquote(m[1]);
+  out[act] = [];
+  for (const t of m[2].matchAll(new RegExp(`\\[(\\d+), (${Q})`, 'g'))) jobs.push({ act, i: out[act].push(null) - 1, id: +t[1], title: unquote(t[2]) });
+}
 (async () => {
   const b = await chromium.launch();
-  const page = async (url) => {
+  await Promise.all(Array.from({ length: 6 }, async () => {
     const p = await b.newPage();
-    await p.setContent(`<iframe id=f src="https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&auto_play=false"></iframe><script src="https://w.soundcloud.com/player/api.js"></script>`);
+    await p.setContent(`<iframe id=f src="https://w.soundcloud.com/player/?url=${encodeURIComponent('https://api.soundcloud.com/tracks/' + jobs[0].id)}&auto_play=false"></iframe><script src="https://w.soundcloud.com/player/api.js"></script>`);
     await p.waitForFunction(() => window.SC);
-    return p;
-  };
-  const jobs = [], out = {};
-  const run = (list, n, fn) => Promise.all(Array.from({ length: n }, async () => { while (list.length) await fn(list.shift()); }));
-  await run([...acts], 5, async ({ name, url }) => {
-    try {
-      const p = await page(url);
-      const ids = await p.evaluate(() => new Promise((res) => { const w = SC.Widget(document.getElementById('f')); w.bind(SC.Widget.Events.READY, () => w.getSounds((s) => res(s.map((x) => x.id)))); }));
-      out[name] = ids.map(() => null);
-      ids.forEach((id, i) => jobs.push({ name, i, id }));
-      await p.close();
-    } catch (e) { console.log('FAILED', name, e.message); }
-  });
-  const pages = await Promise.all(Array.from({ length: 6 }, () => page('https://api.soundcloud.com/tracks/' + jobs[0].id)));
-  await Promise.all(pages.map(async (p) => {
-    while (jobs.length) {
-      const j = jobs.shift();
+    await p.evaluate(() => new Promise((r) => { SC.Widget(document.getElementById('f')).bind(SC.Widget.Events.READY, r); setTimeout(r, 6000); }));
+    for (let j = jobs.shift(); j; j = jobs.shift()) {
       const s = await p.evaluate((id) => new Promise((res) => {
         const w = SC.Widget(document.getElementById('f'));
         const t = setTimeout(() => res(null), 9000);
         w.load('https://api.soundcloud.com/tracks/' + id, { auto_play: false, callback: () => w.getCurrentSound((s) => { clearTimeout(t); res(s); }) });
       }), j.id).catch(() => null);
-      if (s?.id === j.id) out[j.name][j.i] = { id: s.id, title: s.title, artist: s.publisher_metadata?.artist, ms: s.full_duration || s.duration, policy: s.policy, wave: s.waveform_url };
-      else console.log('no details', j.name, j.id);
+      if (s?.id !== j.id) { console.log('NO DETAILS', j.act, j.title); continue; }
+      const full = s.policy !== 'SNIP' && Math.abs((s.full_duration || s.duration) - s.duration) < 5000;
+      console.log(full ? 'full   ' : 'PREVIEW', j.act, '|', j.title, '|', Math.round(s.duration / 1000) + ' s');
+      out[j.act][j.i] = { id: s.id, title: j.title, ms: s.full_duration || s.duration, policy: s.policy, wave: s.waveform_url };
     }
   }));
-  for (const [k, v] of Object.entries(out)) { out[k] = v.filter(Boolean); console.log(k, v.length, out[k].length); }
+  for (const k in out) out[k] = out[k].filter(Boolean);
   fs.writeFileSync(process.argv[2], JSON.stringify(out, null, 1));
   await b.close();
 })();
