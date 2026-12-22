@@ -15,6 +15,7 @@ import type { PerformerConfig } from '../config/performers';
 import type { ActLook } from '../config/spotify';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Booth } from './Booth';
+import { Face } from './Face';
 import { STAGE } from './Stage';
 
 type Mode = 'decks' | 'cheer' | 'clap' | 'point' | 'wave' | 'idle';
@@ -69,6 +70,9 @@ export class RealPerformer {
   private wasPlaying = false;
   private dropBeat = -100;
   private lastDrop = 0;
+  private readonly face: Face;
+  private readonly head: { bone: THREE.Object3D; posed: THREE.Quaternion } | null;
+  private belt = 0;
   private readonly arms: Arm[] = [];
   private readonly prevScratch = [0, 0];
   private readonly disposables: { dispose(): void }[] = [];
@@ -91,6 +95,8 @@ export class RealPerformer {
         let mat = (m.material as THREE.MeshStandardMaterial).clone();
         mat.envMapIntensity = 0.8;
         mat = hdMaterial(mat);
+        // (inside the mouth it's dark)
+        if (mat.name === 'Teeth') mat.color.multiplyScalar(0.5);
         if (look) {
           const n = mat.name.toLowerCase();
           if (look.tee && (n.includes('tee'))) mat.color.set(look.tee);
@@ -110,6 +116,9 @@ export class RealPerformer {
       this.group.updateMatrixWorld(true);
     }
     if (look && look.accessory !== 'none') this.addAccessory(model, look);
+    this.face = new Face(model, look ? look.accent.charCodeAt(2) : 1);
+    const head = model.getObjectByName('Head');
+    this.head = head ? { bone: head, posed: head.quaternion.clone() } : null;
     this.mixer = new THREE.AnimationMixer(model);
     for (const [k, n] of Object.entries(CLIP_NAMES)) {
       const clip = gltf.animations.find((a) => a.name === n);
@@ -249,8 +258,21 @@ export class RealPerformer {
       const want = ((((beatT % beats) + beats) % beats) / beats) * d;
       this.current.time = Math.max(0, want - dt * this.current.timeScale);
     }
+    // three.js doesn't rewrite a joint that hasn't moved in the clip: last frame's tilt comes off first
+    if (this.head) this.head.bone.quaternion.copy(this.head.posed);
     this.mixer.update(dt);
+    if (this.head) this.head.posed.copy(this.head.bone.quaternion);
     this.group.updateMatrixWorld(true);
+    // they sing along with the words, chin up on the loud lines
+    const song = f.playing && f.song?.timed ? f.song : undefined, out = song?.belt ?? 0;
+    this.belt += (out - this.belt) * (1 - Math.exp(-dt * (out > this.belt ? 5 : 3)));
+    this.face.update(!!song && song.voice >= 0, song, time, dt, this.belt);
+    if (this.head && this.belt > 0.01) {
+      const { bone } = this.head, parent = bone.parent!.getWorldQuaternion(_q1), world = _q2.copy(parent).multiply(bone.quaternion);
+      world.premultiply(_q3.setFromAxisAngle(_v1.set(1, 0, 0), -0.38 * this.belt));
+      bone.quaternion.copy(parent.invert().multiply(world));
+      bone.updateMatrixWorld(true);
+    }
 
     // ---- IK: hands onto the gear while working the decks --------------------------------
     for (let i = 0; i < this.arms.length; i++) {

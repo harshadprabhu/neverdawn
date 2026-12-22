@@ -268,6 +268,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .experience.idle .player.yt .pl-bar:not(:focus-within) { pointer-events: none; }
 .experience.phone:not(.landscape) .player.slim.yt.yt .pl-bar { gap: 8px; }
 .experience.phone .player.yt .pl-title { font-size: 25px; }
+/* a long title takes two lines on a narrow phone */
+.experience.phone:not(.landscape) .player.yt .pl-title { font-size: 23px; line-height: 0.95; white-space: normal; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .experience.phone .player.yt .pl-ctl { gap: 0; }
 @media (prefers-reduced-motion: reduce) { .player.yt::before, .experience .player.slim.yt.yt [data-mc="play"] { transition: none; } }
 .experience.phone.landscape .panel, .experience.phone.landscape .phone-sheet { left: auto; width: min(380px, 60%); max-height: 100%; border-radius: 12px 0 0 0; }

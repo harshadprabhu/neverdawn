@@ -1,12 +1,12 @@
 /**
  * A song's "score": what the show needs to know to follow the music that's really playing.
  *
- * The music plays inside SoundCloud's (or YouTube's) own player, which keeps its audio to itself, so the show can't listen to it. Two public things
- * say enough about a song to follow it anyway:
+ * The music plays inside YouTube's own player, which keeps its audio to itself, so the show can't
+ * listen to it. Two public things say enough about a song to follow it anyway:
  *   - the loudness picture (waveform) of the same recording on the act's own SoundCloud: 1800 levels,
- *     first to last second. From it come the quiet and loud parts, and often the beat.
- *   - the times of the sung lines, from LRCLIB (an open database of timed lyrics). Only the times are
- *     kept, never the words.
+ *     first to last second (moved to fit where the video starts the song later). From it come the quiet and loud parts, and often the beat and its accents.
+ *   - the times of the sung lines, from LRCLIB (an open database of timed lyrics). The times
+ *     are kept, and how the mouth moves on each syllable, never the words.
  * `scripts/songs/build-scores.ts` works these out ahead for the songs each act plays (public/scores).
  */
 
@@ -20,8 +20,14 @@ export interface Score {
   w: string;
   /** sung lines, flat: start and length in tenths of a second, then who (LEAD, RAP, BACKING). Missing: not known. */
   v?: number[];
-  /** beat grid, when the loudness picture shows a steady one: tempo and the time of a beat (or just the tempo) */
+  /** how the mouth goes on each sung line: a digit a syllable (see mouthShapes), the lines in v's order */
+  m?: string;
+  /** beat grid, when the loudness picture shows a steady one: tempo and the time a bar starts (or just the tempo) */
   b?: [number, number?];
+  /** for a band that speeds up and slows down: the time of every eighth beat from b's bar line, hundredths of a second */
+  g?: number[];
+  /** how hard each eighth note lands, from the start of the grid: 0..9 (only with a beat grid) */
+  a?: string;
   /** choruses, flat: start and end in tenths of a second (the lines that come round again) */
   c?: number[];
   /** the whole track is a solo on this instrument */
@@ -41,7 +47,44 @@ const bare = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u
 /** a track title as a lyrics search would want it: no "(Live in ...)", "feat." or "[Official ...]" */
 export const searchTitle = (title: string) => title.replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\b(feat|ft)\b\.?.*$/i, '').replace(/\s+/g, ' ').trim() || title;
 
-type Line = [start: number, end: number, who: number, chorus: boolean];
+/** lips on a vowel: wide open (ah), spread (ee), rounded (oo) */
+export const OPEN = 0, SPREAD = 1, ROUND = 2;
+/** common words that aren't said the way they're spelled */
+const SAID: Record<string, string> = {
+  i: '0', my: '3', by: '3', why: '0', you: '2', your: '2', youre: '2', the: '1', a: '0', of: '0', love: '0', loved: '0', every: '01', everybody: '0131', everything: '011', oh: '2', ohh: '2', know: '2', now: '0', down: '0', how: '0', out: '0', about: '03', around: '00', cant: '0', dont: '2', wont: '2', come: '0', some: '3', was: '0', are: '0', what: '0', one: '2', done: '0', gone: '0', none: '0',
+  to: '2', do: '2', who: '2', two: '2', me: '4', be: '4', we: '1', he: '1', she: '1', eyes: '0', im: '0', ill: '0', ive: '0', hey: '1', they: '1', said: '1', says: '1', were: '1', put: '5', but: '3', give: '1', live: '1', have: '0', people: '45',
+};
+/**
+ * How a singer's mouth goes through a line: one digit a syllable, the vowel's lips (OPEN, SPREAD, ROUND)
+ * plus 3 if the lips shut before it (m, b, p) or 6 if the teeth meet the lip (f, v). English spelling
+ * is only a guide to the sound, but these three things are what an eye reads off a mouth.
+ */
+export function mouthShapes(text: string): string {
+  const words = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').match(/[a-z]+/g);
+  if (!words) return Array.from(text.match(/[\p{L}\p{N}]/gu) ?? [], (_, i) => i % 3).join('');
+  let out = '', shut = false;
+  for (const w of words) {
+    if (SAID[w]) { out += shut && +SAID[w] < 3 ? +SAID[w] + 3 : SAID[w]; shut = false; continue; }
+    // the e at the end is silent (time, times, loved), but colours the vowel before it
+    const long = /[^aeiouy]e[sd]?$/.test(w) && /[aeiouy].*[^aeiouy]e[sd]?$/.test(w) && !/([^aeiouy]l|[td])ed?$|(s|x|z|ch|sh|c|g)es$/.test(w) || /[aeiouy][^aeiouyl]*[td]e$/.test(w);
+    const said = (long ? w.replace(/e([sd]?)$/, '$1') : w).replace(/qu/g, 'k').replace(/^y/, 'j');
+    const beats = [...said.matchAll(/([^aeiouy]*)([aeiouy]+)/g)];
+    if (!beats.length) continue;
+    beats.forEach(([, on, v], i) => {
+      const last = i === beats.length - 1, after = said.slice(beats[i].index! + on.length + v.length);
+      const lips = /oo|ou|ow|oa|oe|ew|ui|^u$|^eu/.test(v) || (v === 'o' && ((last && (long || !after)) || /^(w|r|l)/.test(after) || /^[^aeiouy][aeiou]/.test(after))) ? ROUND
+        : /^(ee|ea|ie|ei|ey|e|ay|ai)$/.test(v) || (v === 'a' && last && long) ? SPREAD
+        : v === 'i' && !(last && (long || /^(gh|nd|ld)/.test(after))) ? SPREAD
+        : v === 'y' && beats.length > 1 ? SPREAD : OPEN;
+      out += lips + (/[mbp]/.test(on.replace(/ph/g, 'f')) || (shut && !on) ? 3 : /[fv]|ph/.test(on) ? 6 : 0);
+      shut = false;
+    });
+    shut = /[mbp][^aeiouy]*$/.test(said) && !/ph$/.test(said);
+  }
+  return out;
+}
+
+type Line = [start: number, end: number, who: number, chorus: boolean, mouth: string];
 /** the timed lines of one lyrics file, in seconds, and whether each is one that comes round again */
 export function sungLines(lrc: string): Line[] {
   const rows: { t: number; text: string }[] = [];
@@ -63,13 +106,13 @@ export function sungLines(lrc: string): Line[] {
     // how long the line is sung: by its length at a singing pace, up to the next line
     const len = Math.min(room - 0.08, Math.max(0.7, 0.5 + chars * 0.1));
     const who = /^\(.*\)$/.test(r.text) ? BACKING : chars / room > 11.5 && chars > 16 ? RAP : LEAD;
-    out.push([r.t, r.t + len, who, (said.get(bare(r.text)) ?? 0) > 1]);
+    out.push([r.t, r.t + len, who, (said.get(bare(r.text)) ?? 0) > 1, mouthShapes(r.text) || '0']);
   });
   return out;
 }
 
 /** Of the lyrics found for a track, the timing most of them agree on; null if none is this recording. */
-export function pickLines(hits: LyricsHit[], title: string, artist: string, seconds: number): { v: number[]; c: number[] } | null {
+export function pickLines(hits: LyricsHit[], title: string, artist: string, seconds: number): { v: number[]; c: number[]; m?: string } | null {
   const want = bare(title), who = bare(artist);
   const same = hits.filter((h) => {
     const n = bare(h.trackName ?? ''), a = bare(h.artistName ?? '');
@@ -94,7 +137,7 @@ export function pickLines(hits: LyricsHit[], title: string, artist: string, seco
     if (j - i >= 2 && best[j][1] - best[i][0] > 8) c.push(Math.round(best[i][0] * 10), Math.round(best[j][1] * 10));
     i = j;
   }
-  return { v: best.flatMap(([s, e, w]) => [Math.round(s * 10), Math.round((e - s) * 10), w]), c };
+  return { v: best.flatMap(([s, e, w]) => [Math.round(s * 10), Math.round((e - s) * 10), w]), c, m: best.map((l) => l[4]).join(' ') };
 }
 
 export const packLevels = (levels: number[]) => levels.map((x) => String(Math.max(0, Math.min(99, Math.round(x)))).padStart(2, '0')).join('');
@@ -128,6 +171,25 @@ export function levelsFromLines(v: number[], c: number[], seconds: number): numb
   });
   // no hard steps: a second or two to rise or fall
   return raw.map((_, i) => { const a = raw.slice(Math.max(0, i - 2), i + 3); return a.reduce((n, x) => n + x, 0) / a.length; });
+}
+
+/**
+ * How much later a video starts its song than the album track does, in seconds: the time between the same
+ * sung lines in the two. Null unless most lines agree on it, so the video is that recording throughout.
+ */
+export function laterBy(video: { v: number[]; m?: string }, album: { v: number[]; m?: string }): number | null {
+  const a = video.m?.split(' ') ?? [], b = album.m?.split(' ') ?? [], gaps: number[][] = [];
+  a.forEach((x, i) => { if (x.length > 3) { const g = b.flatMap((y, k) => (x === y ? [(video.v[i * 3] - album.v[k * 3]) / 10] : [])); if (g.length) gaps.push(g); } });
+  let best = 0, at = 0;
+  for (const g of gaps.flat()) { const n = gaps.filter((l) => l.some((x) => Math.abs(x - g) <= 0.25)).length; if (n > best) { best = n; at = g; } }
+  if (best < 6 || best < gaps.length * 0.7) return null;
+  const near = gaps.flatMap((l) => l.filter((x) => Math.abs(x - at) <= 0.25)).sort((x, y) => x - y);
+  return near[near.length >> 1];
+}
+/** an album track's loudness picture, laid under a video that starts it `later` seconds in */
+export function movedTo(samples: number[], seconds: number, later: number, video: number): number[] {
+  const dt = seconds / samples.length, n = Math.round(video / dt);
+  return Array.from({ length: n }, (_, i) => samples[Math.floor(((i + 0.5) * video / n - later) / dt)] ?? 0);
 }
 
 /**
@@ -182,6 +244,128 @@ export function beatGrid(samples: number[], seconds: number, near: number, liste
   // (a level is the loudest moment of its slice: on average the beat came half a slice in)
   const at = (((all.at + dt * 0.5) % beat) + beat) % beat;
   return [Math.round(all.bpm * 1000) / 1000, Math.round(at * 1000) / 1000];
+}
+
+/**
+ * Where bars start: of the four beats a bar could start on, the one where the loudness most often
+ * changes for good (verses, choruses and breaks begin on a "one"). If none stands out, the first beat.
+ * Returns the time of the last bar line at or before the start of the track (0 or less).
+ */
+export function barStart(samples: number[], seconds: number, bpm: number, at: number): number {
+  const dt = seconds / samples.length, beat = 60 / bpm;
+  const sum = [0];
+  for (const x of samples) sum.push(sum[sum.length - 1] + x);
+  const mean = (a: number, b: number) => { const i = Math.max(0, Math.round(a / dt)), j = Math.min(samples.length, Math.max(i + 1, Math.round(b / dt))); return i < j ? (sum[j] - sum[i]) / (j - i) : 0; };
+  const step: number[] = [];
+  for (let t = at; t < seconds; t += beat) step.push(Math.abs(mean(t, t + 8 * beat) - mean(t - 8 * beat, t)));
+  // the clearest changes only: a beat that beats its neighbours
+  const votes = [0, 0, 0, 0];
+  for (let i = 8; i < step.length - 8; i++) if (step[i] === Math.max(...step.slice(i - 6, i + 7))) votes[i % 4] += step[i];
+  const order = [0, 1, 2, 3].sort((a, b) => votes[b] - votes[a]);
+  const one = votes[order[0]] > 1.35 * votes[order[1]] ? order[0] : 0;
+  const t = at + one * beat;
+  return Math.round((t - (t > 0.001 ? Math.ceil(t / (4 * beat) - 1e-6) : 0) * 4 * beat) * 1000) / 1000;
+}
+
+/**
+ * The beat of a band playing without a click: the tempo breathes, so one steady grid doesn't fit. In
+ * windows of twelve seconds the beat's place is read from the loudness picture, and the likeliest path
+ * through the whole song is kept, one that only bends as much as players do. Trusted only if it stands
+ * well clear of what the same song gives at tempos it isn't played in.
+ * Returns the tempo and the time of every beat, or null.
+ */
+export function followBeat(samples: number[], seconds: number, near: number, listed: boolean): { bpm: number; beats: number[] } | null {
+  const dt = seconds / samples.length, HOP = 3, WIN = 6, BINS = 48, BEND = 5;
+  if (dt > 0.2) return null;
+  const rise = samples.map((v, i) => (i ? Math.max(0, v - samples[i - 1]) : 0));
+  const hops = Math.floor(seconds / HOP) + 1;
+  const path = (bpm: number, keep: boolean) => {
+    const w = (2 * Math.PI * bpm) / 60, back: Int8Array[] = [];
+    let score = new Float64Array(BINS), total = 0;
+    for (let h = 0; h < hops; h++) {
+      let x = 0, y = 0, n = 1e-6;
+      for (let i = Math.max(1, Math.ceil((h * HOP - WIN) / dt)); i < Math.min(samples.length, (h * HOP + WIN) / dt); i++) {
+        const u = Math.cos(((i * dt - h * HOP) / WIN) * (Math.PI / 2)), r = rise[i] * u * u;
+        x += r * Math.cos(w * (i + 0.5) * dt); y += r * Math.sin(w * (i + 0.5) * dt); n += r;
+      }
+      const next = new Float64Array(BINS), from = new Int8Array(BINS);
+      for (let k = 0; k < BINS; k++) {
+        let best = -Infinity, at = 0;
+        for (let d = h ? -BEND : 0; d <= (h ? BEND : 0); d++) {
+          const s = score[(k - d + BINS) % BINS] - 0.006 * d * d;
+          if (s > best) { best = s; at = d; }
+        }
+        const a = (2 * Math.PI * k) / BINS;
+        next[k] = best + (x * Math.cos(a) + y * Math.sin(a)) / n;
+        from[k] = at;
+      }
+      score = next;
+      if (keep) back.push(from);
+    }
+    let k = 0;
+    for (let j = 1; j < BINS; j++) if (score[j] > score[k]) k = j;
+    total = score[k] / hops;
+    // the phase at each window, unwound into one line
+    const phase: number[] = [];
+    if (keep) { let p = k; for (let h = hops - 1; h >= 0; h--) { phase.unshift(p); p -= back[h][((p % BINS) + BINS) % BINS]; } }
+    return { total, phase: phase.map((p) => p / BINS) };
+  };
+  const tries: number[] = [];
+  if (listed) for (let r = 0.97; r <= 1.031; r += 0.01) tries.push(near * r);
+  else for (let bpm = Math.max(70, near * 0.72); bpm <= Math.min(185, near * 1.4); bpm *= 1.012) tries.push(bpm);
+  let bpm = 0, best = -Infinity;
+  for (const b of tries) { const s = path(b, false).total * Math.exp(-0.5 * (Math.log2(b / near) / 0.7) ** 2); if (s > best) { best = s; bpm = b; } }
+  const p = path(bpm, true);
+  // at tempos the song isn't in, the path only finds what chance offers
+  const chance = [0.79, 0.84, 0.89, 1.13, 1.19, 1.27].map((r) => path(bpm * r, false).total).sort((a, b) => a - b);
+  if (p.total < (listed ? 1.42 : 1.6) * chance[3] || p.total < chance[5] * 1.08) return null;
+  // beats so far at time t: steady ones, less the wander
+  const count = (t: number) => { const x = Math.min(hops - 1.001, Math.max(0, t / HOP)), i = Math.floor(x); return (t * bpm) / 60 - (p.phase[i] + (p.phase[Math.min(hops - 1, i + 1)] - p.phase[i]) * (x - i)); };
+  const beats: number[] = [];
+  for (let n = Math.ceil(count(0)), t = 0; t < seconds; n++) {
+    while (t < seconds && count(t) < n) t += 0.005;
+    if (t < seconds) beats.push(t);
+  }
+  return { bpm: (60 * (beats.length - 1)) / (beats[beats.length - 1] - beats[0]), beats };
+}
+
+/** a list of beats as a bar line at or before the start, and the time of every eighth beat from there (hundredths) */
+export function packBeats(beats: number[], samples: number[], seconds: number): { b: [number, number]; g: number[] } {
+  // which beat is the bar's first: judged as if the tempo were steady, with the picture drawn to fit
+  const bpm = (60 * (beats.length - 1)) / (beats[beats.length - 1] - beats[0]), len = 60 / bpm, PER = 8;
+  const even: number[] = [];
+  for (let i = 0; i < beats.length - 1; i++) for (let k = 0; k < PER; k++) even.push(samples[Math.min(samples.length - 1, Math.floor(((beats[i] + ((beats[i + 1] - beats[i]) * k) / PER) / seconds) * samples.length))]);
+  const one = Math.round(barStart(even, (beats.length - 1) * len, bpm, 0) / len); // 0, -1, -2 or -3
+  const at = (n: number) => (n < 0 ? beats[0] + n * len : n < beats.length ? beats[n] : beats[beats.length - 1] + (n - beats.length + 1) * len);
+  const from = beats[0] > 0.001 && one === 0 ? -4 : one;
+  const g: number[] = [];
+  for (let n = from; ; n += 8) { g.push(Math.round(at(n) * 100)); if (at(n) >= seconds) break; }
+  return { b: [Math.round(bpm * 100) / 100, g[0] / 100], g };
+}
+
+/** the time of beat n of a score's grid, and the beat (with its fraction) at time t */
+export const beatTime = (s: Pick<Score, 'b' | 'g'>, n: number) => {
+  if (!s.g || s.g.length < 2) return (s.b?.[1] ?? 0) + (n * 60) / s.b![0];
+  const i = Math.max(0, Math.min(s.g.length - 2, Math.floor(n / 8)));
+  return (s.g[i] + ((s.g[i + 1] - s.g[i]) * (n - i * 8)) / 8) / 100;
+};
+export const beatAt = (s: Pick<Score, 'b' | 'g'>, t: number) => {
+  if (!s.g || s.g.length < 2) return ((t - (s.b?.[1] ?? 0)) * s.b![0]) / 60;
+  let lo = 0, hi = s.g.length - 2;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (s.g[m] <= t * 100) lo = m; else hi = m - 1; }
+  return 8 * (lo + (t * 100 - s.g[lo]) / (s.g[lo + 1] - s.g[lo]));
+};
+
+/** How hard each eighth note lands, 0..9: the jump in loudness there, against the song's own strong ones. */
+export function accentsOf(samples: number[], seconds: number, grid: Pick<Score, 'b' | 'g'>): string {
+  const dt = seconds / samples.length, jump: number[] = [];
+  for (let n = 0, t = beatTime(grid, 0); t < seconds; t = beatTime(grid, ++n / 2)) {
+    // (a level is the loudest moment of its slice: a hit at t shows in the slice that holds it, or the next)
+    const i = Math.floor(t / dt), r = (k: number) => Math.max(0, (samples[k] ?? 0) - Math.min(samples[k - 1] ?? 0, samples[k - 2] ?? samples[k - 1] ?? 0));
+    jump.push(i < 0 ? 0 : Math.max(r(i), r(i + 1)));
+  }
+  const top = [...jump].sort((a, b) => a - b)[Math.floor(jump.length * 0.95)] || 1;
+  return jump.map((x) => Math.min(9, Math.round((9 * x) / top))).join('');
 }
 
 export const soloOf = (title: string): Score['s'] => {
@@ -249,4 +433,34 @@ export function partsOf(s: Score): Part[] {
     parts[i].from = parts[i - 1].to = Math.max(parts[i - 1].from, at);
   }
   return parts;
+}
+
+/**
+ * How loud each sung line is, 0..1, against the song's other sung lines: the quiet verse stays near 0, a big
+ * chorus near 1. Many records are mastered to one steady level, so a line of the chorus (it comes back later
+ * in the song, `mouths` alike) counts as sung out too, unless the music is quiet there. Rapped and backing
+ * lines stay at 0.
+ */
+export function loudLines(v: number[], levels: number[], seconds: number, mouths: string[] = []): number[] {
+  const at = (t: number) => Math.max(0, Math.min(levels.length - 1, Math.floor((t / 10 / seconds) * levels.length)));
+  const mean: number[] = [];
+  for (let i = 0; i < v.length; i += 3) {
+    const a = at(v[i]), b = Math.max(a + 1, at(v[i] + v[i + 1]) + 1), part = levels.slice(a, b);
+    mean.push(part.reduce((x, y) => x + y, 0) / part.length);
+  }
+  const lead = mean.filter((_, i) => v[i * 3 + 2] === LEAD).sort((a, b) => a - b);
+  if (lead.length < 4) return mean.map(() => 0);
+  const lo = lead[Math.floor(lead.length * 0.15)], hi = lead[Math.min(lead.length - 1, Math.floor(lead.length * 0.9))];
+  const steady = hi - lo < 0.08;
+  const back = mouths.map((x, i) => x.length > 2 && mouths.some((m, k) => m === x && Math.abs(v[k * 3] - v[i * 3]) > 150));
+  // (a single line that returns is no chorus)
+  const again = (i: number) => back[i] && (!!back[i - 1] || !!back[i + 1]);
+  const out = mean.map((m, i) => {
+    if (v[i * 3 + 2] !== LEAD) return 0;
+    const n = steady ? (m > lo - 0.08 ? 0.5 : 0) : (m - lo) / (hi - lo);
+    const x = Math.max(0, Math.min(1, (n + (again(i) ? 0.38 : 0) - 0.55) / 0.35));
+    return x * x * (3 - 2 * x);
+  });
+  // one line between two loud ones is part of the same passage
+  return out.map((x, i) => (i && i < out.length - 1 && v[i * 3 + 2] === LEAD && v[i * 3 + 3] - v[i * 3 - 3] < 160 ? Math.max(x, Math.min(out[i - 1], out[i + 1])) : x));
 }

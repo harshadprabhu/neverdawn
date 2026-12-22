@@ -27,6 +27,16 @@ export interface SongNow {
   lead: 'voice' | 'rap' | 'guitar' | 'drums' | 'bass' | 'keys' | 'none';
   /** loudness now against the rest of the song, 0..1 */
   loud: number;
+  /** the syllable being sung: how the mouth goes (score.ts, mouthShapes), -1 if not known or nobody sings */
+  shape: number;
+  /** how loud this line is sung against the song's other lines, 0..1, from just before it starts */
+  belt: number;
+  /** how far through that syllable, 0..1 */
+  through: number;
+  /** beats until the next part of the song starts */
+  toPart: number;
+  /** how hard the eighth note at a beat lands in the recording, 0..1 (1/2 where that isn't known) */
+  hit: (beat: number) => number;
 }
 
 export interface AudioFeatures {

@@ -156,7 +156,14 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - Front row: a fifth view, from a seat at the front with the whole stage in frame (drag to look round, pinch to zoom). Cinema cuts to it as well.
 
 ## Music (22 Dec 2026)
-- The 21 DJs and bands play from their own SoundCloud pages, in SoundCloud's official one-line player (`docs/SOUNDCLOUD.md`): their best-known songs first, then their other releases there, up to 25 each. The list is `src/config/soundcloud-set.json`.
-- Play, pause, seek and song changes in SoundCloud's line move the show, just as our previous, next and progress line do.
-- A song its label blocks in the visitor's country is skipped; one that is only a preview there says so.
+- The 21 DJs and bands play full songs from official YouTube uploads (`src/config/setlist.json`), up to 25 each, in our own small player: song, progress as a string of stage lights, shuffle, previous, play, next. YouTube's video is hidden at the owner's request; YouTube may still play its adverts.
+- Next, previous and shuffle stay within the act; shuffled, every song plays once before any repeats. A song its label blocks in the visitor's country is skipped.
+- SoundCloud's player is still in the code, switched off (`src/config/soundcloud.ts`).
+
+## Singing (22 Dec 2026)
+- Lips follow the syllables of each sung line: open, wide and round vowels, lips together on m, b and p, teeth on the lip on f and v. 418 of the 506 songs have line times; in the rest the bands' singers move their mouths by rhythm and the DJs don't sing along.
+- On a loud line the singer stops, faces the crowd, tips the head back and sings with the mouth wide. Loud is measured against the song's other lines, or it's the chorus where a record keeps one steady level.
+- DJs sing along too, chin up on the loud lines.
+- Drum strokes, fills and the bass-drum foot land on the song's beat where one could be found, harder where the record hits harder. Cameras go to the drummer or the strings when they lead.
+
 - Eagle view sweeps in front of the stage instead of circling the grounds, so the stage stays in the picture, also on a phone held upright.

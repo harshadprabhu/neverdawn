@@ -13,9 +13,12 @@ async function load(file: string) {
   // strip textures (no image decoding in Node)
   const { NodeIO } = await import('@gltf-transform/core');
   const { ALL_EXTENSIONS } = await import('@gltf-transform/extensions');
-  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+  const { MeshoptDecoder } = await import('meshoptimizer');
+  await MeshoptDecoder.ready;
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
   const doc = await io.read(file);
   for (const t of doc.getRoot().listTextures()) t.dispose();
+  for (const x of doc.getRoot().listExtensionsUsed()) if (/meshopt/.test(x.extensionName)) x.dispose();
   const b = Buffer.from(await io.writeBinary(doc));
   return new Promise<any>((res, rej) => new GLTFLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '', res, rej));
 }

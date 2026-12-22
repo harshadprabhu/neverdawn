@@ -1,7 +1,7 @@
 // the show follows the song: section, singer, solos and beat from a track's score
 import { readFileSync } from 'node:fs';
 import { AutoPilot } from '../src/audio/AutoPilot';
-import { beatGrid, partsOf, pickLines, sungLines, BACKING, LEAD, RAP } from '../src/audio/score';
+import { beatGrid, loudLines, partsOf, pickLines, sungLines, unpackLevels, BACKING, LEAD, RAP } from '../src/audio/score';
 
 let bad = 0;
 const check = (what: string, ok: boolean, note = '') => { console.log(`score: ${what} ${ok ? 'PASS' : 'FAIL'} ${note}`); if (!ok) bad++; };
@@ -48,6 +48,12 @@ check('mouths move only while a line is sung', wrong < 60 && sung > 60 * 30 && r
 check('the lead does not flicker', turns < 40, `${turns} changes`);
 ap.setPlayback(true, 5);
 check('nobody sings in the intro', ap.update(1 / 30).song!.voice === -1 && ap.features.state === 'breakdown');
+
+// loud lines: the chorus of In the End is sung out, the verses and the rapped lines are not
+const loud = loudLines(s.v, unpackLevels(s.w), s.d, s.m.split(' ')), when = (sec: number) => { for (let i = s.v.length - 3; i >= 0; i -= 3) if (s.v[i] / 10 <= sec) return loud[i / 3]; return 0; };
+check('the chorus is sung out, the verse is not', when(60) > 0.9 && when(120) > 0.9 && when(136) > 0.9 && when(38.5) < 0.3 && when(24) === 0 && loud.every((x, i) => s.v[i * 3 + 2] === LEAD || x === 0));
+const quiet = [100, 20, 0, 200, 20, 0, 300, 20, 0, 400, 20, 0, 500, 20, 0, 600, 20, 0], flat = new Array(400).fill(0.8);
+check('no loud lines where none stands out', loudLines(quiet, flat, 100).every((x) => x === 0));
 
 // every score file is sound: lines in order and inside the song; the words themselves are never stored
 import { readdirSync } from 'node:fs';

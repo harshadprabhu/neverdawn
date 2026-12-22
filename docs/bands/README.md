@@ -17,8 +17,12 @@ From these the singer's mouth moves only on sung lines, rapped lines go to the b
 guitarist comes to the front in long loud breaks, the drummer rests in quiet parts, and the cameras and
 screens go to whoever leads. For a new track the browser works out the same thing when it starts.
 
+A line sung out loud (against the song's other lines, or in the chorus of a record mastered to one steady
+level; `loudLines` in `src/audio/score.ts`) stops the singer where they are: face up, mouth wide. The mouth
+follows the syllables of each line, spread over the time it is sung.
+
 What this can't know: which instrument has a break (it's given to the lead guitar unless the title says
-"drum solo"), and exact words or syllables. Rapped lines are told from sung ones by how fast they go.
+"drum solo"), and exactly when each syllable falls. Rapped lines are told from sung ones by how fast they go.
 
 Rebuild after changing what an act plays: edit `src/config/setlist.json`, then run
 `scripts/songs/build-scores.ts` (its header says how).

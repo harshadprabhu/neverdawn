@@ -1,6 +1,6 @@
 /**
- * The acts: internationally known DJs and rock bands, whose music plays from their own SoundCloud pages
- * (config/soundcloud.ts), or from official YouTube uploads.
+ * The acts: internationally known DJs and rock bands, whose music plays from official YouTube uploads, or
+ * from their own SoundCloud pages (config/soundcloud.ts).
  *
  * Their names appear only as a music choice. The on-stage performer stays an original
  * character; nothing here implies these artists are performing or endorse the festival.
@@ -103,14 +103,10 @@ const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
     look: { body: 'dj', accessory: 'none', accent: '#ff6a1f', palette: ['#ff6a1f', '#ffd23f', '#3aff8a'], hype: 0.8, scratch: 0 }, bpm: 110 },
 ];
 const YT_SET = SETLIST as unknown as Record<string, [string, string][]>;
-/** being tried out: these songs play in YouTube's player instead (act|title: video, title), as SoundCloud has only 30 seconds of them in some countries */
-const ON_YOUTUBE: Record<string, [string, string]> = {
-  'Linkin Park|In the End': ['eVTXPUF4Oz4', 'In the End'], 'Linkin Park|Numb': ['kXYiU_JCYtU', 'Numb'], 'Linkin Park|CASTLE OF GLASS': ['ScNNfyq3d_w', 'Castle of Glass'],
-};
 /** a song is a SoundCloud link or, if not, a YouTube video id */
 export const onSoundCloud = (id: string) => id.startsWith('https://soundcloud.com/');
 const songsOf = (act: string): SpotifyArtist['songs'] =>
-  SOUNDCLOUD ? ((SC_SET as unknown as Record<string, [string, string, number][]>)[act] ?? []).map(([at, title, s]): SpotifyArtist['songs'][number] => { const yt = ON_YOUTUBE[`${act}|${title}`]; return yt ?? [`https://soundcloud.com/${at}`, title, s]; }) : (YT_SET[act] ?? []);
+  SOUNDCLOUD ? ((SC_SET as unknown as Record<string, [string, string, number][]>)[act] ?? []).map(([at, title, s]): SpotifyArtist['songs'][number] => [`https://soundcloud.com/${at}`, title, s]) : (YT_SET[act] ?? []);
 export const SPOTIFY_ARTISTS: SpotifyArtist[] = ACTS.map((a) => ({ ...a, songs: songsOf(a.name) }));
 /** The scores (audio/score.ts) are filed under the YouTube video of the same song. */
 export const scoreId = (act: string, [id, title]: SpotifyArtist['songs'][number]) => (onSoundCloud(id) ? YT_SET[act]?.find(([, t]) => t === title)?.[0] : id);
