@@ -139,7 +139,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     <div class="panel glass music-panel" role="dialog" aria-label="Tonight's lineup" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
       <div class="lineup-head">
-        <div class="nd-kinds" role="group" aria-label="Show in the lineup">${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>
+        ${CATEGORIES.length < 2 ? '<h4>Music</h4>' : ''}<div class="nd-kinds" role="group" aria-label="Show in the lineup"${CATEGORIES.length < 2 ? ' hidden' : ''}>${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>
         <div class="lineup-btns"><button class="lineup-shuffle" data-lineup="shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg><span>Shuffle</span></button><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       </div>
       <form class="find" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input type="search" name="q" placeholder="Search songs and artists" aria-label="Search ad-free songs on Audius" autocomplete="off" enterkeyhint="search" maxlength="80"></form>
@@ -240,7 +240,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   engine.setStatsListener((s) => {
     stateEl.textContent = STATE_LABEL[s.state];
     stateEl.className = `state state-${s.state}`;
-    bpmEl.textContent = s.bpm > 0 ? `${s.bpm} BPM` : '';
+    bpmEl.textContent = s.bpm > 0 ? `${Math.round(s.bpm)} BPM` : '';
     perfEl.textContent = `${s.fps} fps · ${s.crowd.toLocaleString()} dancers${s.realistic ? '' : ' (simple)'} · ${s.quality} quality`;
   });
   const syncAudio = () => {

@@ -110,15 +110,22 @@ const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
   { name: 'House Band', genre: 'Rock, no vocals', band: BANDS['House Band'], free: true,
     look: { body: 'dj', accessory: 'none', accent: '#ff5d8f', palette: ['#ff5d8f', '#ffb35c', '#4f7dff'], hype: 0.8, scratch: 0 }, bpm: 128 },
 ];
-export const SPOTIFY_ARTISTS: SpotifyArtist[] = ACTS.map((a) => ({ ...a, songs: (SETLIST as unknown as Record<string, [string, string][]>)[a.name] ?? [] }));
+/**
+ * YouTube's rules keep its video on screen, and it may play adverts, so the acts that need it are off:
+ * the site is ad-free, with no video box. `true` brings the DJs and Bands tabs back.
+ */
+export const YOUTUBE: boolean = false;
+export const ALL_ACTS: SpotifyArtist[] = ACTS.map((a) => ({ ...a, songs: (SETLIST as unknown as Record<string, [string, string][]>)[a.name] ?? [] }));
+export const SPOTIFY_ARTISTS = ALL_ACTS.filter((a) => YOUTUBE || a.free);
 
 /** The show categories picked at the start: only the chosen kind of act downloads. */
 export type Category = 'dj' | 'rock' | 'free';
-export const CATEGORIES: { id: Category; label: string }[] = [
+const KINDS: { id: Category; label: string }[] = [
   { id: 'free', label: 'Ad-free' },
   { id: 'dj', label: 'DJs' },
   { id: 'rock', label: 'Bands' },
 ];
+export const CATEGORIES = KINDS.filter((k) => YOUTUBE || k.id === 'free');
 export const categoryOf = (a: SpotifyArtist): Category => (a.free ? 'free' : a.band ? 'rock' : 'dj');
 
 /** the song's own page, for when the player is blocked */

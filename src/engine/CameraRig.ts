@@ -95,6 +95,7 @@ export class CameraRig {
   private turn = 0;
   // eagle view: an orbit high over the grounds (yaw around, elevation up to straight down)
   private eYaw = 0;
+  private eTurn = -1;
   private eEl = 1.05;
   private eDist = 150;
   private eDistTarget = 150;
@@ -231,10 +232,13 @@ export class CameraRig {
       this.pitch = 0.0;
       this.zoomTarget = 0;
     } else if (m === 'eagle') {
-      this.eYaw = 0.35;
-      this.eEl = 1.05;
-      this.eDist = this.eDistTarget = 150;
-      this.eTarget.set(0, 0, 18);
+      // held upright, a phone sees a narrow slice: face the stage more squarely, from further back
+      const tall = this.camera.aspect < 1;
+      this.eYaw = tall ? 0.2 : 0.35;
+      this.eTurn = -1;
+      this.eEl = tall ? 0.8 : 0.92;
+      this.eDist = this.eDistTarget = tall ? 185 : 150;
+      this.eTarget.set(0, tall ? 8 : 0, tall ? 0 : 2);
     } else if (m === 'free' || m === 'front') {
       this.yaw = m === 'front' ? 0.04 : 0;
       this.pitch = m === 'front' ? 0.14 : 0.12;
@@ -268,7 +272,13 @@ export class CameraRig {
     let targetFov = 60;
     if (this.mode === 'eagle') {
       // slow drift around the grounds when nobody is steering
-      if (performance.now() - this.lastTouch > 2500) this.eYaw += dt * 0.025;
+      // (a sweep in front of the stage: all the way round, the stage would leave the picture)
+      if (performance.now() - this.lastTouch > 2500) {
+        const reach = this.camera.aspect < 1 ? 0.3 : 0.6;
+        this.eYaw = THREE.MathUtils.euclideanModulo(this.eYaw + Math.PI, Math.PI * 2) - Math.PI;
+        if (Math.abs(this.eYaw) > reach) this.eTurn = -Math.sign(this.eYaw);
+        this.eYaw += dt * 0.025 * this.eTurn;
+      }
       if (this.keys.has('ArrowLeft')) this.eYaw += kr;
       if (this.keys.has('ArrowRight')) this.eYaw -= kr;
       if (this.keys.has('ArrowUp')) this.eEl = Math.min(1.53, this.eEl + kr * 0.6);

@@ -1,7 +1,7 @@
 import { startHeroCanvas } from './heroCanvas';
 import { startHeroScene, type HeroScene } from './heroScene';
 
-import { CATEGORIES, SPOTIFY_ARTISTS, type Category } from '../config/spotify';
+import { CATEGORIES, SPOTIFY_ARTISTS, YOUTUBE, type Category } from '../config/spotify';
 import { AUDIUS_LINKS } from '../audio/audius';
 import { chooseAct, chooseCategory, indexesIn, loadCategory } from './category';
 import { mountSeason } from './seasonal';
@@ -12,7 +12,7 @@ const CREATOR_URL = 'https://www.linkedin.com/in/harshadprabhu';
 export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void }) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   // DJs or bands: the same choice sits by Enter and over the lineup
-  const kinds = (where: string) => `<div class="nd-kinds" role="group" aria-label="${where}">${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>`;
+  const kinds = (where: string) => CATEGORIES.length < 2 ? '' : `<div class="nd-kinds" role="group" aria-label="${where}">${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>`;
   root.innerHTML = `
   <div class="home nd">
     <div class="nd-sky" aria-hidden="true"><canvas class="nd-gl"></canvas></div>
@@ -43,7 +43,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     </section>
 
     <footer class="foot nd-foot">
-      <p>Made by <a href="${CREATOR_URL}" target="_blank" rel="noopener">Harshad Prabhu</a>. Ad-free songs stream from Audius, where artists upload their own music; the DJs' and bands' songs play from official YouTube uploads, which can carry adverts. The people on stage are made up, not likenesses.</p>
+      <p>Made by <a href="${CREATOR_URL}" target="_blank" rel="noopener">Harshad Prabhu</a>. Songs stream from Audius, where artists upload their own music, with no adverts${YOUTUBE ? "; the DJs' and bands' songs play from official YouTube uploads, which can carry them" : ''}. The people on stage are made up, not likenesses.</p>
       <p class="credits">Crowd and bands: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>). DJs: ara3d and MakeHuman (CC0). Open Decks: <a href="${AUDIUS_LINKS.site}" target="_blank" rel="noopener">Audius</a> (<a href="${AUDIUS_LINKS.licence}" target="_blank" rel="noopener">Open Music License</a>, <a href="${AUDIUS_LINKS.terms}" target="_blank" rel="noopener">API terms</a>, <a href="${AUDIUS_LINKS.privacy}" target="_blank" rel="noopener">privacy</a>). House DJ and House Band: <a href="https://incompetech.com" target="_blank" rel="noopener">Kevin MacLeod, incompetech.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Song timing: <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>. Built with three.js.</p>
     </footer>
   </div>`;

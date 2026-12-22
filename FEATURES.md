@@ -161,4 +161,5 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - The show hears these songs for real: lights, crowd and performers follow the sound through the analyser, not a timing file. (On iPhones and iPads it follows the song's tempo instead, so the music can carry on with the screen locked.)
 - House DJ and House Band can play Audius songs too: pick one, then search. If Audius doesn't answer, House DJ plays the festival's own tracks.
 - Allowed by Audius's Open Music License and API terms, linked in the lineup and on the homepage. Nothing it returns is kept after the visit. Tracks an artist has locked are left out.
-- The DJs and bands still play from YouTube, in its own small video.
+- YouTube is switched off (`YOUTUBE` in `src/config/spotify.ts`): its video has to stay on screen and may carry adverts. The famous DJs and bands need it for their songs, so they're off with it; `true` brings them back.
+- Eagle view sweeps in front of the stage instead of circling the grounds, so the stage stays in the picture, also on a phone held upright.

@@ -231,7 +231,9 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .experience.phone .now-track, .experience.phone .now-meta { display: none; }
 .experience.phone .now-dj { flex-wrap: nowrap; overflow: hidden; }
 .experience.phone .now-dj b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.experience.phone .dj-genre-hud { font-size: 11px; white-space: nowrap; }
+.experience.phone .now-dj b { flex: 0 0 auto; max-width: calc(100% - 20px); }
+/* the name comes first: the style gives way to it */
+.experience.phone .dj-genre-hud { flex: 0 1 auto; min-width: 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .experience.phone .top-actions { flex-wrap: nowrap; gap: 6px; }
 .experience.phone .top-actions > :not(.menu-btn):not([data-act="music"]):not([data-act="cast"]) { display: none; }
 .experience.phone .menu-btn { display: grid; }
@@ -315,6 +317,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .lineup-songs button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 /* DJs or bands */
 .nd-kinds { display: inline-flex; gap: 18px; }
+.nd-kinds[hidden] { display: none; }
+.lineup-head > h4 { margin: 0; font: 900 24px/40px var(--poster); text-transform: uppercase; }
 .nd-kinds button { min-height: 44px; padding: 0 2px; border: 0; background: none; color: #b3afd2; font: 900 24px/1 var(--poster); text-transform: uppercase; border-bottom: 3px solid transparent; }
 .nd-kinds button:hover { color: #fff; }
 .nd-kinds button[aria-pressed='true'] { color: #fff; border-bottom-color: #ffb35c; }

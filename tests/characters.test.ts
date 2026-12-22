@@ -95,9 +95,9 @@ const head = dj.scene.getObjectByName('Head').getWorldPosition(new THREE.Vector3
 console.log('DJ head at', head.toArray().map((x: number) => x.toFixed(2)).join(','), 'hands', hands.map((h) => h.toArray().map((x) => x.toFixed(2)).join(',')).join(' | '));
 
 // ---- 3. every artist's act: body loads, hands reach the decks, accessory sits on the head ----
-const { SPOTIFY_ARTISTS } = await import('../src/config/spotify.ts');
+const { ALL_ACTS } = await import('../src/config/spotify.ts');
 const crowdCache: Record<number, any> = {};
-for (const a of SPOTIFY_ARTISTS) {
+for (const a of ALL_ACTS) {
   const body = a.look.body === 'dj' ? dj : typeof a.look.body === 'string' ? await load(a.look.body.replace('models/', 'assets-src/models/').replace('.json', '.glb')) : (crowdCache[a.look.body] ??= await load(`assets-src/models/crowd/c${a.look.body}.glb`));
   const p: any = new RealPerformer(body, PERFORMERS[0], booth, a.look);
   for (let i = 0; i < 120; i++) { feats.beatPhase = (i % 28) / 28; p.update(1 / 60, feats, i / 60); }
