@@ -25,7 +25,8 @@ check('no beat in noise', fooled === 0, `${fooled} of 20`);
 
 // a real song: In the End. Quiet piano, the band comes in at 0:18, two voices trade lines
 const book = JSON.parse(readFileSync(new URL('../public/scores/linkin-park.json', import.meta.url), 'utf8'));
-const s = book['219074813'];
+const setlist = JSON.parse(readFileSync(new URL('../src/config/setlist.json', import.meta.url), 'utf8')) as Record<string, [string, string][]>;
+const s = book[setlist['Linkin Park'].find(([, t]) => /^in the end$/i.test(t))![0]];
 const parts = partsOf(s), entry = parts.find((p) => p.state === 'drop')!;
 check('the band comes in', Math.abs(entry.from - 18) < 1.5, entry.from.toFixed(1));
 const ap = new AutoPilot();
@@ -50,17 +51,20 @@ check('nobody sings in the intro', ap.update(1 / 30).song!.voice === -1 && ap.fe
 
 // every score file is sound: lines in order and inside the song; the words themselves are never stored
 import { readdirSync } from 'node:fs';
+const known = new Set(Object.values(setlist).flatMap((a) => a.map(([id]) => id)));
 let files = 0, songs = 0, broken = 0;
 for (const f of readdirSync(new URL('../public/scores/', import.meta.url))) {
   files++;
   const text = readFileSync(new URL('../public/scores/' + f, import.meta.url), 'utf8');
-  if (/[a-z]{3,}/i.test(text.replace(/"(guitar|drums|bass|keys)"/g, ''))) broken++;
-  for (const x of Object.values<any>(JSON.parse(text))) {
+  // apart from the song ids and the packed loudness, no field holds text
+  for (const x of Object.values<any>(JSON.parse(text))) if (Object.entries(x).some(([k, y]) => k !== 'w' && k !== 's' && /[a-z]/i.test(JSON.stringify(y)))) broken++;
+  for (const [id, x] of Object.entries<any>(JSON.parse(text))) {
     songs++;
+    if (!known.has(id)) broken++;
     const v: number[] = x.v ?? [];
     for (let i = 3; i < v.length; i += 3) if (v[i] < v[i - 3]) broken++;
     if (v.length && v[v.length - 3] / 10 > x.d + 1) broken++;
   }
 }
-check('score files', songs === 25 && files === 19 && broken === 0, `${songs} songs in ${files} files`);
+check('score files', songs > 250 && files === 23 && broken === 0, `${songs} songs in ${files} files, ${broken} broken`);
 if (bad) process.exit(1);

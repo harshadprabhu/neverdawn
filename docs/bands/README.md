@@ -20,8 +20,8 @@ screens go to whoever leads. For a new track the browser works out the same thin
 What this can't know: which instrument has a break (it's given to the lead guitar unless the title says
 "drum solo"), and exact words or syllables. Rapped lines are told from sung ones by how fast they go.
 
-Rebuild after changing what an act plays: `scripts/songs/list-tracks.cjs`, then
-`scripts/songs/build-scores.ts` (each says how in its header).
+Rebuild after changing what an act plays: edit `src/config/setlist.json`, then run
+`scripts/songs/build-scores.ts` (its header says how).
 
 
 ## Backed by a source

@@ -3,10 +3,14 @@
  *   - YouTubePlayer: an act's official videos, in YouTube's embedded player. YouTube asks that its player
  *     stays visible, at least 200 px each way with nothing over it, so the video keeps its corner even when
  *     the controls are hidden. YouTube may put an advert first: the show waits for the song itself.
- *   - FilePlayer: the ad-free tracks (public/music), in a plain audio element. Nothing to see, and it
- *     carries on with the screen off, with the phone's own lock-screen controls.
- * One player of each kind is kept from song to song, so the first tap's permission to make sound lasts.
+ *   - FilePlayer: the ad-free music, in a plain audio element: the site's own tracks (public/music) and
+ *     Audius (audio/audius.ts). Nothing to see, and it can carry on with the screen off, with the phone's
+ *     own lock-screen controls. Audius tracks also go through the audio engine, so the show hears them.
+ * One element of each kind is kept from song to song, so the first tap's permission to make sound lasts.
  */
+import type { AudioEngine } from '../audio/AudioEngine';
+import { streamUrl, trending } from '../audio/audius';
+
 export interface PlayerEvents {
   /** the song itself is moving: position and length, seconds (about four times a second) */
   onTime(at: number, length: number): void;
@@ -19,11 +23,14 @@ export interface PlayerEvents {
   /** the player itself didn't load */
   onDead(): void;
 }
+export interface SongInfo { title: string; artist: string; cover?: string }
 export interface MusicPlayer {
-  load(id: string, info: { title: string; artist: string }): void;
+  load(id: string, info: SongInfo): void;
   play(): void;
   pause(): void;
   seek(seconds: number): void;
+  /** 0..1, where the page may set it (YouTube keeps its own) */
+  volume?(v: number): void;
   destroy(): void;
 }
 
@@ -124,19 +131,28 @@ export class YouTubePlayer implements MusicPlayer {
 // ---- our own files -------------------------------------------------------------------------------
 let shared: HTMLAudioElement | null = null;
 const audioEl = () => (shared ??= Object.assign(new Audio(), { preload: 'auto' }));
+let streamed: HTMLAudioElement | null = null;
+/** Audius has its own element: once an element feeds the audio engine it can't go back to playing by itself */
+const streamEl = () => (streamed ??= Object.assign(new Audio(), { preload: 'auto', crossOrigin: 'anonymous' }));
+/** iPhones and iPads stop the audio engine when the screen locks, so there the music plays on its own */
+const APPLE_TOUCH = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const trackUrl = (id: string) => `${import.meta.env.BASE_URL}music/${id}.mp3`;
 
 export class FilePlayer implements MusicPlayer {
-  private readonly el = audioEl();
+  private readonly el: HTMLAudioElement;
+  /** the show hears this music itself, so it needs no score */
+  readonly heard: boolean;
   private readonly off: () => void;
   private poll = 0;
 
-  constructor(private readonly on: PlayerEvents, step: (by: 1 | -1) => void) {
-    const say = { playing: () => on.onPlaying(true), pause: () => { if (!this.el.ended) on.onPlaying(false); }, ended: () => { on.onPlaying(false); on.onEnded(); }, error: () => on.onBlocked() };
+  constructor(private readonly on: PlayerEvents, step: (by: 1 | -1) => void, private readonly kind: 'own' | 'audius' = 'own', private readonly engine?: AudioEngine) {
+    this.el = kind === 'audius' ? streamEl() : audioEl();
+    this.heard = kind === 'audius' && !!engine && !APPLE_TOUCH;
+    const say = { playing: () => on.onPlaying(true), pause: () => { if (!this.el.ended) on.onPlaying(false); }, ended: () => { on.onPlaying(false); on.onEnded(); }, error: () => { if (this.el.getAttribute('src')) { on.onPlaying(false); on.onBlocked(); } } };
     for (const [k, f] of Object.entries(say)) this.el.addEventListener(k, f);
     this.poll = window.setInterval(() => { if (!this.el.paused && this.el.currentTime > 0) this.on.onTime(this.el.currentTime, this.el.duration || 0); }, 250);
     const ms = navigator.mediaSession;
-    const keys: [MediaSessionAction, () => void][] = [['play', () => this.play()], ['pause', () => this.pause()], ['nexttrack', () => step(1)], ['previoustrack', () => step(-1)]];
+    const keys: [MediaSessionAction, MediaSessionActionHandler][] = [['play', () => this.play()], ['pause', () => this.pause()], ['nexttrack', () => step(1)], ['previoustrack', () => step(-1)], ['seekto', (d) => { const to = (d as { seekTo?: number }).seekTo; if (to !== undefined) this.seek(to); }]];
     keys.forEach(([k, f]) => { try { ms?.setActionHandler(k, f); } catch { /* not offered here */ } });
     this.off = () => {
       for (const [k, f] of Object.entries(say)) this.el.removeEventListener(k, f);
@@ -144,14 +160,22 @@ export class FilePlayer implements MusicPlayer {
       if (ms) ms.metadata = null;
     };
   }
-  load(id: string, info: { title: string; artist: string }) {
-    this.el.src = trackUrl(id);
-    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: info.title, artist: info.artist, album: 'Neverdawn' });
+  load(id: string, info: SongInfo) {
+    this.el.src = this.kind === 'audius' ? streamUrl(id) : trackUrl(id);
+    if (this.heard) this.engine!.playElement(this.el);
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: info.title, artist: info.artist, album: 'Neverdawn', artwork: info.cover ? [{ src: info.cover, sizes: '480x480' }] : [] });
     this.play();
   }
-  play() { void this.el.play().catch((e: Error) => { if (e.name === 'NotAllowedError') this.on.onNeedsTap(); }); }
+  play() {
+    if (this.heard) void this.engine!.resume().catch(() => undefined);
+    void this.el.play().catch((e: Error) => { if (e.name === 'NotAllowedError') this.on.onNeedsTap(); });
+  }
   pause() { this.el.pause(); }
   seek(s: number) { this.el.currentTime = s; }
+  volume(v: number) {
+    if (this.heard) this.engine!.setVolume(v);
+    else this.el.volume = v;
+  }
   destroy() {
     window.clearInterval(this.poll);
     this.off();
@@ -164,9 +188,13 @@ export class FilePlayer implements MusicPlayer {
 // ---- before the show opens -----------------------------------------------------------------------
 let linked = false;
 /** Start fetching what the first act needs, so its music is ready when the doors open. */
-export function warmMusic(first?: { id: string; free: boolean }) {
-  if (first?.free) {
-    if (!audioEl().src) audioEl().src = trackUrl(first.id);
+export function warmMusic(first: { id?: string; free: boolean; audius: boolean }) {
+  if (first.audius) {
+    void trending().catch(() => undefined);
+    return;
+  }
+  if (first.free) {
+    if (!audioEl().src) audioEl().src = trackUrl(first.id ?? '');
     return;
   }
   if (!linked) {
@@ -180,6 +208,17 @@ export function warmMusic(first?: { id: string; free: boolean }) {
 /** Call inside the Enter tap: phones let a sound start later only if its player was started by a tap. */
 export function unlockMusic() {
   const el = audioEl();
-  if (!el.src) return;
+  if (!el.src) return unlockStream();
   void el.play().then(() => { el.pause(); el.currentTime = 0; }).catch(() => undefined);
+}
+/** a moment of silence, played inside the tap: the first Audius track arrives after it */
+function unlockStream() {
+  const el = streamEl();
+  if (el.getAttribute('src')) return;
+  const b = new Uint8Array(44 + 800).fill(128); // 0.1 s of 8-bit silence at 8 kHz
+  const v = new DataView(b.buffer), put = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  put(0, 'RIFF'); v.setUint32(4, 836, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); put(36, 'data'); v.setUint32(40, 800, true);
+  el.src = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  void el.play().catch(() => undefined);
 }

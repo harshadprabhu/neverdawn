@@ -2,6 +2,7 @@ import { startHeroCanvas } from './heroCanvas';
 import { startHeroScene, type HeroScene } from './heroScene';
 
 import { CATEGORIES, SPOTIFY_ARTISTS, type Category } from '../config/spotify';
+import { AUDIUS_LINKS } from '../audio/audius';
 import { chooseAct, chooseCategory, indexesIn, loadCategory } from './category';
 import { mountSeason } from './seasonal';
 import { onCounts, startCounters } from './counters';
@@ -42,8 +43,8 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     </section>
 
     <footer class="foot nd-foot">
-      <p>Made by <a href="${CREATOR_URL}" target="_blank" rel="noopener">Harshad Prabhu</a>. The songs play from official YouTube uploads, which can carry YouTube's adverts; the people on stage are made up, not likenesses.</p>
-      <p class="credits">Crowd and bands: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>). DJs: ara3d and MakeHuman (CC0). Ad-free music: <a href="https://incompetech.com" target="_blank" rel="noopener">Kevin MacLeod, incompetech.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Song timing: <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>. Built with three.js.</p>
+      <p>Made by <a href="${CREATOR_URL}" target="_blank" rel="noopener">Harshad Prabhu</a>. Ad-free songs stream from Audius, where artists upload their own music; the DJs' and bands' songs play from official YouTube uploads, which can carry adverts. The people on stage are made up, not likenesses.</p>
+      <p class="credits">Crowd and bands: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>). DJs: ara3d and MakeHuman (CC0). Open Decks: <a href="${AUDIUS_LINKS.site}" target="_blank" rel="noopener">Audius</a> (<a href="${AUDIUS_LINKS.licence}" target="_blank" rel="noopener">Open Music License</a>, <a href="${AUDIUS_LINKS.terms}" target="_blank" rel="noopener">API terms</a>, <a href="${AUDIUS_LINKS.privacy}" target="_blank" rel="noopener">privacy</a>). House DJ and House Band: <a href="https://incompetech.com" target="_blank" rel="noopener">Kevin MacLeod, incompetech.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Song timing: <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>. Built with three.js.</p>
     </footer>
   </div>`;
 
@@ -86,7 +87,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     const a = b?.dataset.dj !== undefined ? SPOTIFY_ARTISTS[+b.dataset.dj!] : null;
     scene?.setPalette(a ? (a.tribute ? ['#fff1d6', '#f5c26b', '#3fd0c9'] : a.look.palette) : null);
     // what you'd hear, under the poster
-    caption.innerHTML = a ? `<b>${a.name}</b>: ${a.genre}, ${a.bpm} BPM. ${a.free ? 'No adverts. ' : a.tribute ? `In memory of ${a.tributeTo}. ` : a.band ? `Line-up from ${a.band.basis}. ` : ''}Plays ${a.songs.slice(0, 3).map(([, t]) => t).join(', ')} and ${a.songs.length - 3} more.` : today;
+    caption.innerHTML = a?.audius ? `<b>${a.name}</b>: search Audius for a song, or play what's trending. No adverts, no login.` : a ? `<b>${a.name}</b>: ${a.genre}, ${a.bpm} BPM. ${a.free ? 'No adverts. ' : a.tribute ? `In memory of ${a.tributeTo}. ` : a.band ? `Line-up from ${a.band.basis}. ` : ''}Plays ${a.songs.slice(0, 3).map(([, t]) => t).join(', ')} and ${a.songs.length - 3} more.` : today;
   };
   rows.addEventListener('pointerover', (e) => lightFor((e.target as HTMLElement).closest<HTMLElement>('[data-dj]')));
   rows.addEventListener('pointerleave', () => lightFor(null));

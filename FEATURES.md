@@ -152,6 +152,13 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 
 ## The set and the front row (22 Dec 2026)
 
-- 25 of the best-known songs across 19 acts, each checked to play in full on SoundCloud (`songs` in `src/config/spotify.ts`; check again with `scripts/songs/list-tracks.cjs`). When an act's last song ends, the next act comes on. Labels set previews by country, so a song that is cut to 30 seconds where the visitor is gets skipped, up to five in a row.
-- AC/DC and Charlotte de Witte sit out: nothing famous of theirs plays in full on SoundCloud.
+- Up to 25 of each act's best-known songs, from official YouTube uploads (`src/config/setlist.json`). When an act's last song ends, the next act comes on; songs that YouTube blocks are skipped.
 - Front row: a fifth view, from a seat at the front with the whole stage in frame (drag to look round, pinch to zoom). Cinema cuts to it as well.
+
+## Ad-free music from Audius (22 Dec 2026)
+- The show opens on Open Decks: this week's most played songs on [Audius](https://audius.co), with no login and no adverts. A search box in the lineup finds any song there (`src/audio/audius.ts`).
+- Our own player: cover, title, a link to the artist's page, previous, play, next, seek, volume. It hides itself, or folds to one button. Sound comes from a plain audio element, with lock-screen controls.
+- The show hears these songs for real: lights, crowd and performers follow the sound through the analyser, not a timing file. (On iPhones and iPads it follows the song's tempo instead, so the music can carry on with the screen locked.)
+- House DJ and House Band can play Audius songs too: pick one, then search. If Audius doesn't answer, House DJ plays the festival's own tracks.
+- Allowed by Audius's Open Music License and API terms, linked in the lineup and on the homepage. Nothing it returns is kept after the visit. Tracks an artist has locked are left out.
+- The DJs and bands still play from YouTube, in its own small video.

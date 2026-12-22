@@ -7,9 +7,9 @@ const PICK = 'neverdawn-dj';
 export function loadCategory(): Category {
   try {
     const k = localStorage.getItem(KEY);
-    return CATEGORIES.find((c) => c.id === k)?.id ?? 'dj';
+    return CATEGORIES.find((c) => c.id === k)?.id ?? 'free';
   } catch {
-    return 'dj';
+    return 'free';
   }
 }
 
@@ -30,6 +30,9 @@ export function pickAct(): number {
   const i = kept === null ? NaN : Number(kept);
   if (Number.isInteger(i) && SPOTIFY_ARTISTS[i]) return i;
   const all = indexesIn(loadCategory());
+  // ad-free opens with the visitor's own choice of music, not a random house act
+  const open = all.find((k) => SPOTIFY_ARTISTS[k].audius);
+  if (open !== undefined) return open;
   const pick = all[Math.floor(Math.random() * all.length)];
   sessionStorage.setItem(PICK, String(pick));
   return pick;

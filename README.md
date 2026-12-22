@@ -61,5 +61,5 @@ See FEATURES.md for the honest status of every feature and docs/ROADMAP.md for p
 - Crowd: `src/engine/RealCrowd.ts` bakes each character's clips into a bone-matrix texture and skins instances on the GPU; far dancers are animated impostor cards from an atlas rendered at load.
 - DJ: `src/engine/RealPerformer.ts` plays dance clips and uses two-bone IK so hands land on the decks.
 - Spotify: `src/config/spotify.ts` lists 10 artist IDs for the official embed. While Spotify plays, `src/audio/AutoPilot.ts` drives the show; Spotify audio is never analysed.
-- SoundCloud: the player's sound can't be analysed either, so the show follows a small timing file per act (`public/scores`: loudness, beat, when lines are sung). See `docs/bands/README.md`.
+- Music: Audius (ad-free, analysed live) and YouTube. YouTube's sound can't be analysed, so for those songs the show follows a small timing file per act (`public/scores`: loudness, beat, when lines are sung). See `docs/bands/README.md`.
 - Tests: `npm test` runs everything in `tests/`.

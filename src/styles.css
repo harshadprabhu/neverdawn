@@ -147,6 +147,45 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .src { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; border: 1px solid var(--line); background: rgba(255,255,255,0.04); border-radius: 12px; padding: 9px 11px; min-height: 44px; margin-bottom: 6px; }
 .src span { font-size: 12px; color: var(--muted); }
 .src:hover { border-color: rgba(255,255,255,0.25); }
+/* Audius: the search box, and its list of songs */
+.find { display: flex; align-items: center; gap: 10px; height: 46px; margin: 4px 0 10px; padding: 0 12px; border-radius: 8px; background: rgba(255,255,255,0.07); border: 1px solid transparent; }
+.find:focus-within { border-color: #ffb35c; }
+.find svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+.find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: #fff; font: 400 16px/1.2 inherit; font-family: inherit; }
+.find input::placeholder { color: var(--muted); }
+.lineup[hidden], .tracks[hidden] { display: none; }
+.tracks-title { margin: 16px 0 6px; font: 600 14px var(--display); color: var(--muted); }
+.tracks-note { margin: 0; color: var(--muted); font-size: 14px; }
+.tracks-note:empty { display: none; }
+.tracks-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.tracks-list button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px; border: 0; border-radius: 6px; background: none; color: #fff; text-align: left; cursor: pointer; }
+.tracks-list button:hover { background: rgba(255,255,255,0.06); }
+.tracks-list button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.tr-art, .pl-art { flex: none; width: 44px; height: 44px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,0.09); }
+.tr-art img, .pl-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tr-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.tr-text > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr-text b { font-weight: 600; font-size: 15px; }
+.tr-text span, .tr-len { font-size: 13px; color: var(--muted); }
+.tr-len { flex: none; font-variant-numeric: tabular-nums; }
+.tracks-list [aria-current] b { color: #ffb35c; }
+.pl-art { width: 38px; height: 38px; margin-left: -6px; }
+.pl-art[hidden] { display: none; }
+.pl-by a { color: inherit; text-decoration: none; }
+.pl-by a:hover { color: #fff; text-decoration: underline; }
+.pl-vol { display: none; align-items: center; gap: 6px; padding: 0 8px 0 4px; }
+.pl-vol svg { fill: none; }
+.pl-vol input { --at: 80%; width: 68px; height: 20px; margin: 0; background: none; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.pl-vol input::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(90deg, #fff var(--at), rgba(255,255,255,0.22) var(--at)); }
+.pl-vol input::-moz-range-track { height: 2px; background: linear-gradient(90deg, #fff var(--at), rgba(255,255,255,0.22) var(--at)); }
+.pl-vol input::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 10px; margin-top: -4px; border-radius: 50%; background: #fff; }
+.pl-vol input::-moz-range-thumb { width: 10px; height: 10px; border: 0; border-radius: 50%; background: #fff; }
+.pl-vol input:focus-visible { outline: 2px solid #fff; }
+/* phones have volume keys; YouTube keeps its own volume */
+.experience:not(.phone) .player:not(.has-video) .pl-vol { display: flex; }
+.player:not(.has-video) .pl-bar { flex-basis: 540px; }
+/* the show hears Audius tracks itself: there is no beat to tap in */
+.player.heard .mc-tap { display: none; }
 /* the player: one thin bar, no card; the song's progress is its top edge. YouTube's video sits beside it
    and stays when the bar hides (YouTube wants at least 200px each way, nothing on top) */
 .player { position: absolute; z-index: 11; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; align-items: flex-end; justify-content: center; gap: 8px; pointer-events: none; }
@@ -269,7 +308,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .lineup-card.on { background: rgba(255,255,255,0.06); }
 /* the songs of the act that's on, under its row */
 .lineup-songs { list-style: none; margin: 0; padding: 4px 0 8px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,0.03); }
-.lineup-songs[hidden] { display: none; }
+.lineup-songs[hidden], .lineup-songs:empty { display: none; }
 .lineup-songs button { width: 100%; min-height: 36px; padding: 6px 14px; border: 0; background: none; color: var(--muted); font-size: 14px; text-align: left; cursor: pointer; }
 .lineup-songs button:hover { color: #fff; }
 .lineup-songs button[aria-current] { color: #ffb35c; font-weight: 600; }
@@ -505,3 +544,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   .nd-below .nd-kinds { margin-bottom: 10px; }
 }
 @media (max-height: 700px) { .nd-lede { margin-bottom: 10px; } .nd-below .nd-kinds { margin-bottom: 10px; } }
+/* phones: the three kinds stay on one line, and Shuffle keeps only its icon */
+.nd-kinds button { white-space: nowrap; }
+.experience.phone .lineup-head { align-items: center; }
+.experience.phone .lineup-shuffle span { display: none; }
+.experience.phone .lineup-shuffle { padding: 0 11px; }

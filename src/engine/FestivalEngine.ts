@@ -612,6 +612,11 @@ export class FestivalEngine {
   }
 
   private shoutTimers: number[] = [];
+  /** a burst of show energy, whichever source is driving the lights */
+  private hype(seconds: number) {
+    if (this.featureSource === 'audio') this.audio.analyzer.shout(seconds);
+    else this.autopilot.shout(seconds);
+  }
   /** Crowd shout-out: the crowd's roar, hands up and a full burst of light. */
   shout(kind: ShoutKind) {
     this.shoutTimers.forEach((t) => window.clearTimeout(t));
@@ -623,11 +628,11 @@ export class FestivalEngine {
     const say = (t: string) => { this.stage.setText(t); this.mega.setScreenText(t); };
     if (kind === 'countdown') {
       ['3', '2', '1'].forEach((n, i) => this.shoutTimers.push(window.setTimeout(() => say(n), i * beat * 2000)));
-      this.shoutTimers.push(window.setTimeout(() => { say(name); this.autopilot.shout(4.5); }, 6 * beat * 1000));
+      this.shoutTimers.push(window.setTimeout(() => { say(name); this.hype(4.5); }, 6 * beat * 1000));
     } else if (kind === 'clap') {
-      this.shoutTimers.push(window.setTimeout(() => this.autopilot.shout(3), 8 * beat * 1000));
+      this.shoutTimers.push(window.setTimeout(() => this.hype(3), 8 * beat * 1000));
     } else {
-      this.autopilot.shout(Math.min(dur, 4.5));
+      this.hype(Math.min(dur, 4.5));
     }
   }
 
@@ -657,7 +662,7 @@ export class FestivalEngine {
     // 5 shells a wave every 2.3 s keeps all 10 shells in the pool busy without cutting one short
     for (let i = 0; i < 6; i++) this.shoutTimers.push(window.setTimeout(() => this.pyro.celebrate(this.time, 5), i * 2300));
     playShout(this.audio.ctx, 'scream', this.autopilot.features.bpm || 126);
-    this.autopilot.shout(6);
+    this.hype(6);
   }
 
   setCameraMode(m: CameraMode) {

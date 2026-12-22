@@ -14,7 +14,7 @@ import { Analyzer } from './Analyzer';
 import { GenerativeSet } from './GenerativeSet';
 import { presetById, type PresetId } from './presets';
 
-export type SourceKind = 'generative' | 'file';
+export type SourceKind = 'generative' | 'file' | 'stream';
 
 const dbToGain = (db: number) => Math.pow(10, db / 20);
 
@@ -215,6 +215,21 @@ export class AudioEngine {
     this.trackTitle = file.name.replace(/\.[^.]+$/, '');
     this.trackArtist = 'Your file · played only on this device';
     await this.resume();
+    this.emit();
+  }
+
+  private readonly wired = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>();
+  /** Send an audio element through the same analysis, presets and volume. Its files must allow it (CORS). */
+  playElement(el: HTMLMediaElement) {
+    this.set?.stop();
+    this.stopFile();
+    if (!this.wired.has(el)) {
+      const node = this.ctx.createMediaElementSource(el);
+      node.connect(this.input);
+      this.wired.set(el, node);
+    }
+    this.sourceActive = true;
+    this.sourceKind = 'stream';
     this.emit();
   }
 

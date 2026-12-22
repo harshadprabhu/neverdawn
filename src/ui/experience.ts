@@ -11,6 +11,7 @@ import type { CameraMode } from '../engine/CameraRig';
 import { mountSeason } from './seasonal';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { holdParsing } from '../engine/characters';
+import { AUDIUS_LINKS, coverImage, searchTracks, trending, type Track } from '../audio/audius';
 import { FilePlayer, YouTubePlayer, type MusicPlayer, type PlayerEvents } from './player';
 import { mountPerfHud, wantsPerfHud } from './perfHud';
 import { loadPrefs, savePrefs } from './prefs';
@@ -63,6 +64,7 @@ export interface MountOptions {
 
 export function mountExperience(root: HTMLElement, performer: PerformerConfig, onExit: () => void, opts: MountOptions = {}) {
   let musicTold = false;
+  let gone = false;
   const musicReady = () => {
     if (musicTold) return;
     musicTold = true;
@@ -140,19 +142,28 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         <div class="nd-kinds" role="group" aria-label="Show in the lineup">${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>
         <div class="lineup-btns"><button class="lineup-shuffle" data-lineup="shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg><span>Shuffle</span></button><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       </div>
+      <form class="find" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input type="search" name="q" placeholder="Search songs and artists" aria-label="Search ad-free songs on Audius" autocomplete="off" enterkeyhint="search" maxlength="80"></form>
       <div class="lineup" role="listbox" aria-label="Acts">${lineupCards()}
       </div>
+      <section class="tracks" aria-label="Songs from Audius" hidden>
+        <h4 class="tracks-title"></h4>
+        <p class="tracks-note" role="status"></p>
+        <ol class="tracks-list"></ol>
+        <p class="fine">Ad-free, from <a href="${AUDIUS_LINKS.site}" target="_blank" rel="noopener">Audius</a>, where artists upload their own music. <a href="${AUDIUS_LINKS.licence}" target="_blank" rel="noopener">Licence</a>, <a href="${AUDIUS_LINKS.terms}" target="_blank" rel="noopener">terms</a>, <a href="${AUDIUS_LINKS.privacy}" target="_blank" rel="noopener">privacy</a></p>
+      </section>
     </div>
     <div class="player" hidden>
       <div class="pl-video" hidden></div>
       <div class="pl-bar">
         <input class="pl-seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
+        <div class="pl-art" hidden></div>
         <div class="pl-info"><b class="pl-title"></b><span class="pl-by"></span></div>
         <span class="pl-time"></span>
         <div class="pl-ctl">
           <button data-mc="prev" aria-label="Previous song" title="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
           <button data-mc="play" aria-label="Play or pause" title="Play or pause"><svg viewBox="0 0 24 24"><path class="i-play" d="M7 5v14l12-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
           <button data-mc="next" aria-label="Next song" title="Next song"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+          <label class="pl-vol"><span class="sr">Volume</span>${ICON.vol}<input type="range" min="0" max="1" step="0.01"></label>
           <button data-mc="tap" class="mc-tap" aria-label="Tap along to the beat" title="Tap along to the beat">TAP</button>
           <button data-mc="hide" aria-label="Hide the player" title="Hide the player"><svg viewBox="0 0 24 24" class="line"><path d="M6 9l6 6 6-6"/></svg></button>
         </div>
@@ -348,11 +359,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   /** the act on stage is loaded and in place */
   let actReady: Promise<unknown> = Promise.resolve();
   let showOpen = false;
+  let shownKind: Category = 'free';
   const showKind = (c: Category) => {
     musicPanel.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === c)));
     musicPanel.querySelectorAll<HTMLElement>('[data-of]').forEach((b) => (b.hidden = b.dataset.of !== c));
+    shownKind = c;
+    showTracks();
   };
-  musicPanel.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((b) => b.addEventListener('click', () => showKind(b.dataset.kind as Category)));
+  musicPanel.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((b) => b.addEventListener('click', () => { find.value = ''; void lookUp(''); showKind(b.dataset.kind as Category); }));
   const toggleMusic = (open = musicPanel.hidden === true) => {
     musicPanel.hidden = !open;
     if (open) { togglePanel(false); toggleCast(false); }
@@ -368,13 +382,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     $<HTMLElement>('.now-track .artist').textContent = '';
   };
   // the act takes the stage and their song goes to the player (player.ts); the show follows the song's score
-  const openSpotify = (a: SpotifyArtist, song = 0) => {
+  const openSpotify = (a: SpotifyArtist, song = 0, tracks: Track[] | null = null) => {
     // the act's next song: they're already on stage, only the music changes
     const onStage = spotifyOn && SPOTIFY_ARTISTS[current] === a;
+    queue = tracks;
     current = SPOTIFY_ARTISTS.indexOf(a);
     songIndex = song;
     userPaused = false;
-    if (onStage) return loadSong(a);
+    if (onStage) return void startSong(a);
     root.querySelectorAll<HTMLButtonElement>('.lineup-card').forEach((c) => {
       const on = +c.dataset.artist! === current;
       c.classList.toggle('on', on);
@@ -389,7 +404,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     const settingUp = !!a.band && showOpen;
     if (settingUp) showToast(`${a.name} are setting up…`, 0);
     const ready = engine.setAct({ name: a.name, look: a.look, band: a.band, message: a.message });
-    void loadScores(a.name);
+    if (!a.audius) void loadScores(a.name);
     actReady = ready;
     void ready.finally(() => { if (settingUp && actReady === ready && toast.textContent === `${a.name} are setting up…`) showToast(null); });
     $<HTMLElement>('.now-dj b').textContent = a.name;
@@ -397,7 +412,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     // the player's bar already shows the song
     $<HTMLElement>('.now-track .title').textContent = '';
     $<HTMLElement>('.now-track .artist').textContent = '';
-    loadSong(a);
+    startSong(a);
     player.hidden = false;
     toggleMusic(false);
     syncAudio();
@@ -409,8 +424,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const fmt = (s: number) => { const t = Math.max(0, Math.floor(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   let music: MusicPlayer | null = null;
   let current = -1;
-  /** which of the act's songs is on */
+  /** which of the act's songs (or of the Audius list) is on */
   let songIndex = 0;
+  /** the Audius tracks being played through, in place of the act's own songs */
+  let queue: Track[] | null = null;
   let duration = 0, dragging = false, isPlaying = false, userPaused = false;
   /** songs in a row that wouldn't play here */
   let blocked = 0;
@@ -425,7 +442,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const events: PlayerEvents = {
     onPlaying(on) {
       setPlaying(on);
-      if (on) { window.clearTimeout(slow); blocked = 0; by.textContent = SPOTIFY_ARTISTS[current].name; musicReady(); }
+      if (on) { window.clearTimeout(slow); blocked = 0; showBy(); musicReady(); }
       else engine.autopilot.setPlayback(false);
     },
     onTime(at, length) {
@@ -447,6 +464,11 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       if (++blocked < 6) return step(1);
       musicReady();
       blocked = 0;
+      if (queue) {
+        by.textContent = "Audius isn't answering";
+        showToast('These songs are not loading from Audius. Check your connection, or pick House DJ in the lineup.', 8000);
+        return;
+      }
       by.textContent = "These songs won't play here";
       showToast('YouTube is not letting these songs play here. Try another act, or Ad-free in the lineup.', 8000);
     },
@@ -463,29 +485,66 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     video.replaceChildren(link);
   };
   let playerIsFree: boolean | null = null;
-  const loadSong = (a: SpotifyArtist) => {
-    const [id, name] = a.songs[songIndex], free = !!a.free;
+  let playerFrom: 'youtube' | 'own' | 'audius' | null = null;
+  /** who's playing it: a track from Audius links to its own page there */
+  const showBy = () => {
+    const t = queue?.[songIndex];
+    if (!t) { by.textContent = SPOTIFY_ARTISTS[current].name; return; }
+    by.replaceChildren(Object.assign(document.createElement('a'), { href: t.link, target: '_blank', rel: 'noopener', textContent: t.artist, title: `${t.artist} on Audius` }));
+  };
+  const setVolume = (v: number) => { music?.volume?.(v); plVol.value = String(v); plVol.style.setProperty('--at', `${v * 100}%`); };
+  /** Open Decks starts with what's trending on Audius; without a connection to it, the site's own tracks play */
+  const startSong = (a: SpotifyArtist) => {
+    if (!a.audius || queue) return loadSong(a);
+    music?.pause();
     engine.autopilot.setPlayback(false);
-    engine.autopilot.setTrack(a.bpm);
+    setPlaying(false);
+    title.textContent = 'Trending on Audius';
+    by.textContent = 'Starting…';
+    time.textContent = '';
+    art.hidden = true;
+    video.hidden = true;
+    player.classList.remove('has-video');
+    markSong();
+    const still = () => !gone && spotifyOn && SPOTIFY_ARTISTS[current] === a && !queue;
+    trending().then((t) => { if (still()) openSpotify(a, 0, t); }).catch(() => {
+      if (!still()) return;
+      showToast("Audius didn't answer, so House DJ is on with the festival's own tracks.", 7000);
+      openSpotify(SPOTIFY_ARTISTS.find((x) => x.name === 'House DJ')!);
+    });
+  };
+  const loadSong = (a: SpotifyArtist) => {
+    const track = queue?.[songIndex], free = !!a.free;
+    const [id, name] = track ? [track.id, track.title] : a.songs[songIndex];
+    const from = track ? 'audius' : free ? 'own' : 'youtube';
+    engine.autopilot.setPlayback(false);
+    engine.autopilot.setTrack(track?.bpm || a.bpm);
     setPlaying(false);
     title.textContent = name;
-    by.textContent = a.name;
+    showBy();
+    art.hidden = !track?.art.small.length;
+    art.replaceChildren(...(track?.art.small.length ? [coverImage(track.art.small)] : []));
     time.textContent = '';
     seek.value = '0';
     seek.style.setProperty('--at', '0%');
     duration = 0;
     markSong();
-    if (!music || playerIsFree !== free) {
+    if (!music || playerFrom !== from) {
       music?.destroy();
       video.hidden = free;
       if (free) video.replaceChildren();
-      music = free ? new FilePlayer(events, step) : new YouTubePlayer(video, events);
+      music = from === 'youtube' ? new YouTubePlayer(video, events) : new FilePlayer(events, step, from, audio);
+      playerFrom = from;
       playerIsFree = free;
     }
     player.classList.toggle('has-video', !free);
-    music.load(id, { title: name, artist: a.name });
-    void scoreFor(a.name, id).then((s) => {
-      if (!s || SPOTIFY_ARTISTS[current] !== a || a.songs[songIndex][0] !== id) return;
+    player.classList.toggle('heard', music instanceof FilePlayer && music.heard);
+    engine.featureSource = music instanceof FilePlayer && music.heard ? 'audio' : 'autopilot';
+    audio.analyzer.setTempo(track?.bpm ?? 0);
+    music.load(id, { title: name, artist: track?.artist ?? a.name, cover: track?.art.large[0] });
+    if (free) setVolume(loadPrefs().volume);
+    if (!track) void scoreFor(a.name, id).then((s) => {
+      if (!s || queue || SPOTIFY_ARTISTS[current] !== a || a.songs[songIndex][0] !== id) return;
       if (s.w) engine.autopilot.setScore(s);
       else if (s.b) engine.autopilot.setTrack(s.b[0]);
     });
@@ -494,7 +553,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     slow = window.setTimeout(() => {
       if (isPlaying || userPaused || !spotifyOn) return;
       musicReady();
-      if (tapStart.hidden) by.textContent = `${a.name}. Starting…`;
+      if (tapStart.hidden) by.textContent = `${track?.artist ?? a.name}. Starting…`;
     }, 5000);
   };
   seek.addEventListener('input', () => { dragging = true; seek.style.setProperty('--at', `${+seek.value / 10}%`); time.textContent = `${fmt((+seek.value / 1000) * duration)} / ${fmt(duration)}`; });
@@ -535,6 +594,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   });
   const markSong = () => {
     const a = SPOTIFY_ARTISTS[current];
+    markTracks();
     if (songList.dataset.act !== a.name) {
       songList.dataset.act = a.name;
       songList.dataset.of = categoryOf(a);
@@ -542,15 +602,89 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       root.querySelector(`.lineup-card[data-artist="${current}"]`)?.after(songList);
     }
     songList.querySelectorAll('button').forEach((b, i) => (i === songIndex ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+    if (queue) songList.querySelector('[aria-current]')?.removeAttribute('aria-current');
   };
+
+  // ---- Audius: what's trending, and the search --------------------------------------------------
+  const find = $<HTMLInputElement>('.find input');
+  const tracksEl = $<HTMLElement>('.tracks'), tracksTitle = $<HTMLElement>('.tracks-title'), tracksNote = $<HTMLElement>('.tracks-note'), tracksList = $<HTMLElement>('.tracks-list');
+  let listed: Track[] = [];
+  let asked = '', asking: AbortController | null = null, typing = 0;
+  /** a search takes the panel over; otherwise the list sits under the ad-free acts */
+  const showTracks = () => {
+    const searching = !!asked;
+    $<HTMLElement>('.lineup').hidden = searching;
+    tracksEl.hidden = !searching && shownKind !== 'free';
+    if (!tracksEl.hidden && !searching && !listed.length && !asking) void lookUp('');
+  };
+  const markTracks = () => {
+    const on = queue?.[songIndex]?.id;
+    tracksList.querySelectorAll<HTMLElement>('[data-track]').forEach((b) => (b.dataset.track === on ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+  };
+  const listTracks = (t: Track[]) => {
+    listed = t;
+    tracksList.replaceChildren(...t.map((x) => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.track = x.id;
+      const cover = Object.assign(document.createElement('span'), { className: 'tr-art' });
+      if (x.art.small.length) cover.append(coverImage(x.art.small));
+      const text = Object.assign(document.createElement('span'), { className: 'tr-text' });
+      text.append(Object.assign(document.createElement('b'), { textContent: x.title }), Object.assign(document.createElement('span'), { textContent: x.artist }));
+      b.append(cover, text, Object.assign(document.createElement('span'), { className: 'tr-len', textContent: fmt(x.length) }));
+      li.append(b);
+      return li;
+    }));
+    markTracks();
+  };
+  /** fill the list: a search, or (no words) what's trending */
+  const lookUp = async (words: string) => {
+    asked = words;
+    asking?.abort();
+    const mine = (asking = new AbortController());
+    tracksTitle.textContent = words ? `Songs for “${words}”` : 'Trending this week';
+    tracksNote.textContent = 'Looking…';
+    listTracks([]);
+    showTracks();
+    try {
+      const t = await (words ? searchTracks(words, mine.signal) : trending());
+      if (asking !== mine) return;
+      listTracks(t);
+      tracksNote.textContent = t.length ? '' : `Nothing on Audius for “${words}”. It's mostly independent artists, so try a style, like techno or rock.`;
+    } catch {
+      if (asking !== mine) return;
+      tracksNote.textContent = "Audius didn't answer. Check your connection and search again.";
+    }
+    asking = null;
+  };
+  const search = () => {
+    window.clearTimeout(typing);
+    const w = find.value.trim().replace(/\s+/g, ' ');
+    if (w !== asked) void lookUp(w);
+  };
+  find.addEventListener('input', () => { window.clearTimeout(typing); typing = window.setTimeout(search, 350); });
+  $<HTMLFormElement>('.find').addEventListener('submit', (e) => { e.preventDefault(); search(); find.blur(); });
+  tracksList.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-track]');
+    const i = b ? listed.findIndex((t) => t.id === b.dataset.track) : -1;
+    if (i < 0) return;
+    // a house act already on stage plays it; otherwise Open Decks takes over
+    const now = SPOTIFY_ARTISTS[current];
+    openSpotify(now?.free ? now : SPOTIFY_ARTISTS.find((a) => a.audius)!, i, listed);
+    toggleMusic(false);
+  });
+  const art = $<HTMLElement>('.pl-art');
+  const plVol = $<HTMLInputElement>('.pl-vol input');
+  plVol.addEventListener('input', () => { setVolume(+plVol.value); savePrefs({ volume: +plVol.value }); });
   // next, previous and shuffle stay with the kind of act that's on
   const nextDj = (by: number, last = false) => {
     const a = SPOTIFY_ARTISTS[stepAct(current, by)];
-    openSpotify(a, last ? a.songs.length - 1 : 0);
+    openSpotify(a, last ? Math.max(0, a.songs.length - 1) : 0);
   };
   /** the act's next or previous song; past either end, the next or previous act */
   const step = (by: 1 | -1) => {
     const a = SPOTIFY_ARTISTS[current];
+    if (queue) return openSpotify(a, (songIndex + by + queue.length) % queue.length, queue);
     if (a.songs[songIndex + by]) openSpotify(a, songIndex + by);
     else nextDj(by, by < 0);
   };
@@ -655,7 +789,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     }
   };
   const updateThird = () => {
-    tvDj.textContent = SPOTIFY_ARTISTS[current]?.name ?? '';
+    tvDj.textContent = queue?.[songIndex]?.artist ?? SPOTIFY_ARTISTS[current]?.name ?? '';
     tvTrack.textContent = title.textContent;
   };
   window.setInterval(updateThird, 1500);
@@ -796,6 +930,9 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   window.addEventListener('keydown', onKey);
 
   return () => {
+    gone = true;
+    asking?.abort();
+    window.clearTimeout(typing);
     music?.destroy();
     window.clearTimeout(slow);
     disposeHud?.();
