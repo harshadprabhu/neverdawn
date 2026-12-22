@@ -140,13 +140,11 @@ function doorsMarkup(dj: (typeof SPOTIFY_ARTISTS)[number]) {
     </svg>
     <div class="nd-horizon" aria-hidden="true"></div>
     <div class="nd-doors-text">
-      <p class="nd-kicker">Doors opening</p>
-      <p class="nd-next"><span>Next up</span> ${esc(dj.name)}</p>
-      <p class="nd-fine">${esc(dj.genre)} · ${dj.bpm} BPM</p>
+      <p class="nd-next"><span>On now</span> ${esc(dj.name)}</p>
+      <p class="nd-fine">${esc(dj.genre)}, ${dj.bpm} BPM</p>
     </div>
     <div class="nd-buffer" aria-hidden="true">
       <div class="nd-buf-arc"><i></i></div>
-      <p class="nd-buf-text"><span>Soundcheck</span><span>Aiming the lasers</span><span>Warming up the crowd</span><span>Almost showtime</span></p>
     </div>
     <div class="nd-iris-ring" aria-hidden="true"></div>
   </div>`;
