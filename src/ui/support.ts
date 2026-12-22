@@ -1,7 +1,9 @@
-/** "Support us": pay any amount from any UPI app, by QR code, by UPI ID or straight from the phone. */
+/**
+ * "Support us": pay any amount from any UPI app, by QR code or UPI ID. No button that opens the app:
+ * this is a shop's UPI ID, and a payment to it started from a web link was refused by the UPI network when tried.
+ */
 const UPI = 'Q00908267@ybl';
-const PAY = `upi://pay?pa=${UPI}&pn=Neverdawn&cu=INR`;
-/** a picture of PAY; make it again if that changes */
+/** a picture of upi://pay?pa=<UPI>&pn=Neverdawn&cu=INR; make it again if the ID changes */
 const QR = 'support-qr.png';
 
 export function mountSupport(root: HTMLElement, button: HTMLElement) {
@@ -13,7 +15,6 @@ export function mountSupport(root: HTMLElement, button: HTMLElement) {
     <p>Pay any amount from any UPI app.</p>
     <img src="${QR}" width="640" height="640" alt="QR code to pay ${UPI}" loading="lazy">
     <p class="support-id">${UPI}</p>
-    <a class="support-pay" href="${PAY}">Pay with a UPI app</a>
     <div class="support-more">
       <a href="${QR}" download="neverdawn-upi-qr.png">Download QR</a>
       <button type="button" data-copy>Copy UPI ID</button>

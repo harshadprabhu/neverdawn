@@ -413,9 +413,6 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .support p { margin: 8px 0 0; font-size: 15px; color: var(--haze); }
 .support img { display: block; width: min(232px, 46dvh); height: auto; aspect-ratio: 1; margin: 16px auto 0; border-radius: 8px; image-rendering: pixelated; }
 .support .support-id { margin-top: 12px; font-size: 17px; color: var(--mist); user-select: all; }
-.support-pay { display: none; margin-top: 14px; padding: 14px; border-radius: 4px; background: var(--amber); color: #17101c; font-weight: 700; text-decoration: none; }
-/* (only phones have UPI apps to open) */
-@media (hover: none) and (pointer: coarse) { .support-pay { display: block; } }
 .support-more { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; }
 .support-more a, .support-more button { min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; border: 0; background: none; color: var(--mist); font: inherit; font-size: 14px; text-decoration: underline; text-decoration-color: rgba(236,233,255,0.35); text-underline-offset: 3px; cursor: pointer; }
 .support-more a:hover, .support-more button:hover { color: var(--amber); }
@@ -423,7 +420,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 @media (max-height: 460px) {
   .support { width: min(600px, calc(100vw - 32px)); }
   .support[open] { display: grid; grid-template-columns: auto 1fr; column-gap: 24px; align-items: center; }
-  .support img { grid-row: 1 / span 5; grid-column: 1; width: min(232px, 62dvh); margin: 0; }
+  .support img { grid-row: 1 / span 4; grid-column: 1; width: min(232px, 62dvh); margin: 0; }
 }
 .nd-copy { position: absolute; inset: 0; pointer-events: none; }
 .nd-copy > * { pointer-events: auto; }
