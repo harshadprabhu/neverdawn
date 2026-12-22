@@ -10,6 +10,7 @@ import type { CameraMode } from '../engine/CameraRig';
 import { mountSeason } from './seasonal';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { holdParsing } from '../engine/characters';
+import { dropWarm, loadScApi } from './scWarm';
 import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
 import { lineupCards } from './lineup';
@@ -49,11 +50,28 @@ export interface MountOptions {
   entrance?: Promise<void>;
   /** the first frame of the show is on screen (or it failed to start) */
   onFirstFrame?: () => void;
+  /** the music has started, or it is waiting for a tap (or could not load) */
+  onMusic?: () => void;
 }
 
 export function mountExperience(root: HTMLElement, performer: PerformerConfig, onExit: () => void, opts: MountOptions = {}) {
   // never let a lost signal hold the crowd back for good
-  if (opts.entrance) holdParsing(Promise.race([opts.entrance, new Promise<void>((r) => window.setTimeout(r, 15000))]));
+  // the crowd's models are unpacked once the doors are gone and the music is going: unpacking takes
+  // the main thread, and on phones SoundCloud's player shares it, so it would hold the music back
+  let musicGo!: () => void;
+  const musicGoing = new Promise<void>((r) => (musicGo = r));
+  let musicTold = false;
+  const musicReady = () => {
+    if (musicTold) return;
+    musicTold = true;
+    musicGo();
+    opts.onMusic?.();
+  };
+  const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+  if (opts.entrance) {
+    const after = opts.entrance.then(() => Promise.race([musicGoing, sleep(3500)]));
+    holdParsing(Promise.race([after, sleep(15000)]));
+  }
   const audio = getAudioEngine();
   const prefs = loadPrefs();
   root.innerHTML = `
@@ -449,15 +467,6 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   /** playing a band's previews as a medley (their full songs aren't available here) */
   let medley = false;
   let current = -1;
-  let scApi: Promise<void> | null = null;
-  const loadScApi = () =>
-    (scApi ??= new Promise<void>((res, rej) => {
-      const el = document.createElement('script');
-      el.src = 'https://w.soundcloud.com/player/api.js';
-      el.onload = () => res();
-      el.onerror = () => rej(new Error('SoundCloud controls could not load'));
-      document.head.append(el);
-    }));
   let closeMenusForShow = () => {};
   let isPlaying = false;
   let userPaused = false;
@@ -503,12 +512,17 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         const w = SC.Widget(frame);
         widget = w;
         w.bind(SC.Widget.Events.READY, () => {
+          dropWarm();
           showSound(w);
           // the Enter tap already counts as the go-ahead for sound: start straight away
           if (!userPaused) w.play();
-          window.setTimeout(() => { if (!isPlaying && !userPaused && widget === w) tapStart.hidden = false; }, 1800);
+          window.setTimeout(() => {
+            if (isPlaying || userPaused || widget !== w) return;
+            tapStart.hidden = false;
+            musicReady(); // the browser wants a tap first: don't hold the show for it
+          }, 1800);
         });
-        w.bind(SC.Widget.Events.PLAY, () => { setPlaying(true); showSound(w); w.getPosition((ms) => engine.autopilot.setPlayback(true, ms / 1000)); });
+        w.bind(SC.Widget.Events.PLAY, () => { setPlaying(true); musicReady(); showSound(w); w.getPosition((ms) => engine.autopilot.setPlayback(true, ms / 1000)); });
         w.bind(SC.Widget.Events.PLAY_PROGRESS, ((e: { currentPosition: number }) => {
           // a last progress report can arrive just after the pause: it must not restart the show
           if (isPlaying) engine.autopilot.setPlayback(true, e.currentPosition / 1000);
@@ -521,7 +535,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
         w.bind(SC.Widget.Events.FINISH, () => engine.autopilot.setPlayback(false));
         w.bind(SC.Widget.Events.FINISH, () => w.getCurrentSoundIndex((i) => w.getSounds((all) => { if (i >= all.length - 1) nextDj(1); })));
       })
-      .catch(() => undefined);
+      .catch(() => musicReady());
   };
   const nextDj = (step: number) => openSpotify(SPOTIFY_ARTISTS[(current + step + SPOTIFY_ARTISTS.length) % SPOTIFY_ARTISTS.length]);
   const randomDj = () => {
