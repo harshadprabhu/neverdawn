@@ -66,5 +66,5 @@ for (const f of readdirSync(new URL('../public/scores/', import.meta.url))) {
     if (v.length && v[v.length - 3] / 10 > x.d + 1) broken++;
   }
 }
-check('score files', songs > 250 && files === 23 && broken === 0, `${songs} songs in ${files} files, ${broken} broken`);
+check('score files', songs > 250 && files === 21 && broken === 0, `${songs} songs in ${files} files, ${broken} broken`);
 if (bad) process.exit(1);

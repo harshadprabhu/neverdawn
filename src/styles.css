@@ -249,7 +249,10 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .experience.phone .panel { left: 0; right: 0; top: auto; bottom: 0; width: 100%; max-height: 70%; border-radius: 12px 12px 0 0; z-index: 30; padding: 16px max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
 .experience.phone .music-panel { right: 0; }
 .experience.phone .player { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); }
-.experience.phone .pl-video { width: 200px; }
+/* the videos are widescreen: the box takes their shape, so the picture fills it (YouTube asks for 200 px of height) */
+.experience:not(.phone) .pl-video { width: 356px; }
+.experience.phone .pl-video { width: min(356px, 100%); }
+.experience.phone.landscape .pl-video { width: 300px; }
 .experience.phone:not(.landscape) .player { flex-direction: column; align-items: stretch; }
 .experience.phone:not(.landscape) .pl-bar { flex: none; }
 .experience.phone:not(.landscape) .pl-show { align-self: flex-start; }
@@ -317,8 +320,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .lineup-songs button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 /* DJs or bands */
 .nd-kinds { display: inline-flex; gap: 18px; }
-.nd-kinds[hidden] { display: none; }
-.lineup-head > h4 { margin: 0; font: 900 24px/40px var(--poster); text-transform: uppercase; }
+
 .nd-kinds button { min-height: 44px; padding: 0 2px; border: 0; background: none; color: #b3afd2; font: 900 24px/1 var(--poster); text-transform: uppercase; border-bottom: 3px solid transparent; }
 .nd-kinds button:hover { color: #fff; }
 .nd-kinds button[aria-pressed='true'] { color: #fff; border-bottom-color: #ffb35c; }

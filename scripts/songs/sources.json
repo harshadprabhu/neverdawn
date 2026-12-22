@@ -282,7 +282,7 @@
   "NRmSf9VqrUA": {"d": 155}
  },
  "Linkin Park": {
-  "g9j5UzxEhEM": {"d": 217, "wave": "https://wave.sndcdn.com/s6N7dAkM6BYT_m.json"},
+  "eVTXPUF4Oz4": {"d": 219, "wave": "https://wave.sndcdn.com/s6N7dAkM6BYT_m.json"},
   "kXYiU_JCYtU": {"d": 188, "wave": "https://wave.sndcdn.com/bkKH2iep4m6z_m.json"},
   "8sgycukafqQ": {"d": 208, "wave": "https://wave.sndcdn.com/zb1gZSEyqnpM_m.json"},
   "LYU-8IFcDPw": {"d": 169},
@@ -546,33 +546,5 @@
   "0kT5w27YxyI": {"d": 247, "wave": "https://wave.sndcdn.com/hOfIHz3rkJi0_m.json"},
   "X6YbVCyXs98": {"d": 336, "wave": "https://wave.sndcdn.com/iO0GKoEYwecn_m.json"},
   "OS8taasZl8k": {"d": 234, "wave": "https://wave.sndcdn.com/B2cHTXpiMlNs_m.json"}
- },
- "House DJ": {
-  "edm-detection-mode": {"bpm": 128},
-  "raving-energy-faster": {"bpm": 134},
-  "voltaic": {"bpm": 120},
-  "shiny-tech": {"bpm": 138},
-  "delightful-d": {"bpm": 120},
-  "exit-the-premises": {"bpm": 128},
-  "special-spotlight": {"bpm": 126},
-  "rising-tide-faster": {"bpm": 122},
-  "laserpack": {"bpm": 128},
-  "show-your-moves": {"bpm": 136},
-  "neon-laser-horizon": {"bpm": 160},
-  "cut-and-run": {"bpm": 109}
- },
- "House Band": {
-  "metalmania": {"bpm": 150},
-  "ready-aim-fire": {"bpm": 172},
-  "summon-the-rawk": {"bpm": 209},
-  "exhilarate": {"bpm": 170},
-  "cool-rock": {"bpm": 128},
-  "hotrock": {"bpm": 124},
-  "welcome-to-the-show": {"bpm": 124},
-  "take-the-lead": {"bpm": 69},
-  "motherlode": {"bpm": 90},
-  "retrofuture-nasty": {"bpm": 91},
-  "riptide": {"bpm": 128},
-  "noise-attack": {"bpm": 65}
  }
 }

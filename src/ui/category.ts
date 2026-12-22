@@ -1,15 +1,15 @@
 /** Which kind of act the visitor picked (DJs or bands): remembered in this browser, so only that kind downloads. */
 import { CATEGORIES, SPOTIFY_ARTISTS, categoryOf, type Category } from '../config/spotify';
 
-const KEY = 'neverdawn.kind';
+const KEY = 'neverdawn.kind.v2';
 const PICK = 'neverdawn-dj';
 
 export function loadCategory(): Category {
   try {
     const k = localStorage.getItem(KEY);
-    return CATEGORIES.find((c) => c.id === k)?.id ?? 'free';
+    return CATEGORIES.find((c) => c.id === k)?.id ?? 'dj';
   } catch {
-    return 'free';
+    return 'dj';
   }
 }
 
@@ -30,9 +30,6 @@ export function pickAct(): number {
   const i = kept === null ? NaN : Number(kept);
   if (Number.isInteger(i) && SPOTIFY_ARTISTS[i]) return i;
   const all = indexesIn(loadCategory());
-  // ad-free opens with the visitor's own choice of music, not a random house act
-  const open = all.find((k) => SPOTIFY_ARTISTS[k].audius);
-  if (open !== undefined) return open;
   const pick = all[Math.floor(Math.random() * all.length)];
   sessionStorage.setItem(PICK, String(pick));
   return pick;

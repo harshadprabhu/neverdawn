@@ -155,11 +155,9 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - Up to 25 of each act's best-known songs, from official YouTube uploads (`src/config/setlist.json`). When an act's last song ends, the next act comes on; songs that YouTube blocks are skipped.
 - Front row: a fifth view, from a seat at the front with the whole stage in frame (drag to look round, pinch to zoom). Cinema cuts to it as well.
 
-## Ad-free music from Audius (22 Dec 2026)
-- The show opens on Open Decks: this week's most played songs on [Audius](https://audius.co), with no login and no adverts. A search box in the lineup finds any song there (`src/audio/audius.ts`).
-- Our own player: cover, title, a link to the artist's page, previous, play, next, seek, volume. It hides itself, or folds to one button. Sound comes from a plain audio element, with lock-screen controls.
-- The show hears these songs for real: lights, crowd and performers follow the sound through the analyser, not a timing file. (On iPhones and iPads it follows the song's tempo instead, so the music can carry on with the screen locked.)
-- House DJ and House Band can play Audius songs too: pick one, then search. If Audius doesn't answer, House DJ plays the festival's own tracks.
-- Allowed by Audius's Open Music License and API terms, linked in the lineup and on the homepage. Nothing it returns is kept after the visit. Tracks an artist has locked are left out.
-- YouTube is switched off (`YOUTUBE` in `src/config/spotify.ts`): its video has to stay on screen and may carry adverts. The famous DJs and bands need it for their songs, so they're off with it; `true` brings them back.
+## Music (22 Dec 2026)
+- The DJs and bands play up to 25 of their own best-known songs each, from official YouTube uploads. YouTube's rules keep its small widescreen video on screen, and it may play adverts. A song it refuses is asked for twice, then skipped.
+- Ad-free: a search box in the lineup finds any song on [Audius](https://audius.co) (`src/audio/audius.ts`), and "Your pick" plays what's trending there, with no login, adverts or video. Lights, crowd and DJ follow the real sound through the analyser (on iPhones and iPads, the song's tempo, so music can carry on with the screen locked).
+- Our own player for both: title, artist, previous, play, next, seek; cover and volume for Audius songs. It hides itself, or folds to one button.
+- Allowed by Audius's Open Music License and API terms, linked in the lineup and on the homepage. Nothing it returns is kept after the visit.
 - Eagle view sweeps in front of the stage instead of circling the grounds, so the stage stays in the picture, also on a phone held upright.

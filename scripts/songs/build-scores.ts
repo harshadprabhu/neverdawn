@@ -2,10 +2,8 @@
 //   node --experimental-strip-types scripts/songs/build-scores.ts [act ...]
 // Songs: src/config/setlist.json. What is known about each: sources.json (length of the video; the
 // waveform of the same recording on the act's own SoundCloud, if it has one of that length).
-// Also uses LRCLIB (times of sung lines; the words are not kept) and Deezer (tempo). The ad-free
-// tracks are measured directly from public/music (needs ffmpeg).
+// Also uses LRCLIB (times of sung lines; the words are not kept) and Deezer (tempo).
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { beatGrid, levelsFromLines, levelsOf, packLevels, pickLines, searchTitle, type Score } from '../../src/audio/score.ts';
 
@@ -51,31 +49,12 @@ const out: Record<string, Record<string, Score>> = {};
 const jobs = Object.entries(songs).filter(([a]) => !only.length || only.includes(a)).flatMap(([act, l]) => l.map(([id, title]) => ({ act, id, title })));
 const count: Record<string, { n: number; loud: number; lines: number; grid: number; tempo: number }> = {};
 
-/** loudness of one of our own files, 40 times a second: everything, and the low end alone (for the beat) */
-function measure(id: string) {
-  const env = (filter: string) => {
-    const r = spawnSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', `public/music/${id}.mp3`, '-ac', '1', '-af', filter, '-ar', '8000', '-f', 's16le', '-'], { maxBuffer: 1 << 28 });
-    const x = new Int16Array(r.stdout.buffer, r.stdout.byteOffset, r.stdout.length >> 1), out: number[] = [];
-    for (let i = 0; i + 200 <= x.length; i += 200) { let s = 0; for (let k = 0; k < 200; k++) s += x[i + k] ** 2; out.push(Math.sqrt(s / 200)); }
-    return { out, sec: x.length / 8000 };
-  };
-  const all = env('anull'), low = env('lowpass=f=140');
-  return { all: all.out, low: low.out, sec: all.sec };
-}
-
 async function work() {
   for (let j = jobs.shift(); j; j = jobs.shift()) {
-    const { act, id, title } = j, src = known[act]?.[id] ?? {};
+    const { act, id, title } = j, src = known[act][id];
     const c = (count[act] ??= { n: 0, loud: 0, lines: 0, grid: 0, tempo: 0 });
     c.n++;
-    if (!src.d) {
-      const m = measure(id), s: Score = { d: Math.round(m.sec * 10) / 10, w: packLevels(levelsOf(m.all, m.sec)), v: [], c: [] };
-      s.b = beatGrid(m.low, m.sec, src.bpm!, true) ?? [src.bpm!];
-      (out[act] ??= {})[id] = s;
-      c.loud++; c.tempo++; if (s.b.length > 1) c.grid++;
-      continue;
-    }
-    const sec = src.d, name = searchTitle(title), who = act.replace(/\.+$/, '');
+    const sec = src.d!, name = searchTitle(title), who = act.replace(/\.+$/, '');
     const [wave, a, b, dz] = await Promise.all([
       src.wave ? get(src.wave) : null,
       get(`https://lrclib.net/api/search?track_name=${q(name)}&artist_name=${q(who)}`),

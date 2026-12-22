@@ -27,7 +27,7 @@ function firstPick() {
 function preload() {
   void loadExperience();
   const a = firstPick();
-  warmMusic({ id: a.songs[0]?.[0], free: !!a.free, audius: !!a.audius });
+  warmMusic(!!a.free);
 }
 
 let entering = false;
@@ -57,8 +57,8 @@ async function enterShow(performerId?: string) {
   void audio.ctx.resume().catch(() => undefined); // unlock audio inside the Enter tap, for your own tracks later
   const dj = firstPick();
   // the music gets ready during the entrance, so it's there when the doors open
-  warmMusic({ id: dj.songs[0]?.[0], free: !!dj.free, audius: !!dj.audius });
-  if (dj.free) unlockMusic();
+  warmMusic(!!dj.free);
+  unlockMusic();
   const experience = loadExperience();
   // the homepage flies through the gate while the show's code arrives
   const dived = leaveHome();
@@ -139,7 +139,7 @@ function doorsMarkup(dj: (typeof SPOTIFY_ARTISTS)[number]) {
     <div class="nd-horizon" aria-hidden="true"></div>
     <div class="nd-doors-text">
       <p class="nd-next"><span>On now</span> ${esc(dj.name)}</p>
-      <p class="nd-fine">${esc(dj.genre)}${dj.audius ? '' : `, ${dj.bpm} BPM`}</p>
+      <p class="nd-fine">${esc(dj.genre)}${dj.free ? '' : `, ${dj.bpm} BPM`}</p>
     </div>
     <div class="nd-buffer" aria-hidden="true">
       <div class="nd-buf-arc"><i></i></div>

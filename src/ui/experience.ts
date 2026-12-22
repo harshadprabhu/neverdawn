@@ -12,7 +12,7 @@ import { mountSeason } from './seasonal';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { holdParsing } from '../engine/characters';
 import { AUDIUS_LINKS, coverImage, searchTracks, trending, type Track } from '../audio/audius';
-import { FilePlayer, YouTubePlayer, type MusicPlayer, type PlayerEvents } from './player';
+import { StreamPlayer, YouTubePlayer, type MusicPlayer, type PlayerEvents } from './player';
 import { mountPerfHud, wantsPerfHud } from './perfHud';
 import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
@@ -139,10 +139,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     <div class="panel glass music-panel" role="dialog" aria-label="Tonight's lineup" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
       <div class="lineup-head">
-        ${CATEGORIES.length < 2 ? '<h4>Music</h4>' : ''}<div class="nd-kinds" role="group" aria-label="Show in the lineup"${CATEGORIES.length < 2 ? ' hidden' : ''}>${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>
+        <div class="nd-kinds" role="group" aria-label="Show in the lineup">${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>
         <div class="lineup-btns"><button class="lineup-shuffle" data-lineup="shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg><span>Shuffle</span></button><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       </div>
-      <form class="find" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input type="search" name="q" placeholder="Search songs and artists" aria-label="Search ad-free songs on Audius" autocomplete="off" enterkeyhint="search" maxlength="80"></form>
+      <form class="find" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input type="search" name="q" placeholder="Search ad-free songs" aria-label="Search ad-free songs on Audius" autocomplete="off" enterkeyhint="search" maxlength="80"></form>
       <div class="lineup" role="listbox" aria-label="Acts">${lineupCards()}
       </div>
       <section class="tracks" aria-label="Songs from Audius" hidden>
@@ -404,7 +404,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     const settingUp = !!a.band && showOpen;
     if (settingUp) showToast(`${a.name} are setting up…`, 0);
     const ready = engine.setAct({ name: a.name, look: a.look, band: a.band, message: a.message });
-    if (!a.audius) void loadScores(a.name);
+    if (!a.free) void loadScores(a.name);
     actReady = ready;
     void ready.finally(() => { if (settingUp && actReady === ready && toast.textContent === `${a.name} are setting up…`) showToast(null); });
     $<HTMLElement>('.now-dj b').textContent = a.name;
@@ -466,17 +466,17 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       blocked = 0;
       if (queue) {
         by.textContent = "Audius isn't answering";
-        showToast('These songs are not loading from Audius. Check your connection, or pick House DJ in the lineup.', 8000);
+        showToast('These songs are not loading from Audius. Check your connection, or pick a DJ or band in the lineup.', 8000);
         return;
       }
       by.textContent = "These songs won't play here";
-      showToast('YouTube is not letting these songs play here. Try another act, or Ad-free in the lineup.', 8000);
+      showToast('YouTube is not letting these songs play here. Try another act, or search Ad-free in the lineup.', 8000);
     },
     onDead() {
       musicReady();
       by.textContent = "YouTube didn't load";
       offerLink();
-      showToast("YouTube didn't load. The Ad-free acts in the lineup play without it.", 8000);
+      showToast("YouTube didn't load. Ad-free songs in the lineup play without it.", 8000);
     },
   };
   /** where a viewer blocks other sites' players, offer the song on YouTube instead */
@@ -485,7 +485,6 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     video.replaceChildren(link);
   };
   let playerIsFree: boolean | null = null;
-  let playerFrom: 'youtube' | 'own' | 'audius' | null = null;
   /** who's playing it: a track from Audius links to its own page there */
   const showBy = () => {
     const t = queue?.[songIndex];
@@ -493,9 +492,9 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     by.replaceChildren(Object.assign(document.createElement('a'), { href: t.link, target: '_blank', rel: 'noopener', textContent: t.artist, title: `${t.artist} on Audius` }));
   };
   const setVolume = (v: number) => { music?.volume?.(v); plVol.value = String(v); plVol.style.setProperty('--at', `${v * 100}%`); };
-  /** Open Decks starts with what's trending on Audius; without a connection to it, the site's own tracks play */
+  /** the visitor's pick starts with what's trending on Audius */
   const startSong = (a: SpotifyArtist) => {
-    if (!a.audius || queue) return loadSong(a);
+    if (!a.free || queue) return loadSong(a);
     music?.pause();
     engine.autopilot.setPlayback(false);
     setPlaying(false);
@@ -509,14 +508,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     const still = () => !gone && spotifyOn && SPOTIFY_ARTISTS[current] === a && !queue;
     trending().then((t) => { if (still()) openSpotify(a, 0, t); }).catch(() => {
       if (!still()) return;
-      showToast("Audius didn't answer, so House DJ is on with the festival's own tracks.", 7000);
-      openSpotify(SPOTIFY_ARTISTS.find((x) => x.name === 'House DJ')!);
+      by.textContent = "Audius didn't answer";
+      musicReady();
+      showToast("Audius didn't answer. Check your connection, or pick a DJ or band in the lineup.", 8000);
     });
   };
   const loadSong = (a: SpotifyArtist) => {
     const track = queue?.[songIndex], free = !!a.free;
     const [id, name] = track ? [track.id, track.title] : a.songs[songIndex];
-    const from = track ? 'audius' : free ? 'own' : 'youtube';
     engine.autopilot.setPlayback(false);
     engine.autopilot.setTrack(track?.bpm || a.bpm);
     setPlaying(false);
@@ -529,17 +528,16 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     seek.style.setProperty('--at', '0%');
     duration = 0;
     markSong();
-    if (!music || playerFrom !== from) {
+    if (!music || playerIsFree !== free) {
       music?.destroy();
       video.hidden = free;
       if (free) video.replaceChildren();
-      music = from === 'youtube' ? new YouTubePlayer(video, events) : new FilePlayer(events, step, from, audio);
-      playerFrom = from;
+      music = free ? new StreamPlayer(events, step, audio) : new YouTubePlayer(video, events);
       playerIsFree = free;
     }
     player.classList.toggle('has-video', !free);
-    player.classList.toggle('heard', music instanceof FilePlayer && music.heard);
-    engine.featureSource = music instanceof FilePlayer && music.heard ? 'audio' : 'autopilot';
+    player.classList.toggle('heard', music instanceof StreamPlayer && music.heard);
+    engine.featureSource = music instanceof StreamPlayer && music.heard ? 'audio' : 'autopilot';
     audio.analyzer.setTempo(track?.bpm ?? 0);
     music.load(id, { title: name, artist: track?.artist ?? a.name, cover: track?.art.large[0] });
     if (free) setVolume(loadPrefs().volume);
@@ -668,9 +666,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-track]');
     const i = b ? listed.findIndex((t) => t.id === b.dataset.track) : -1;
     if (i < 0) return;
-    // a house act already on stage plays it; otherwise Open Decks takes over
-    const now = SPOTIFY_ARTISTS[current];
-    openSpotify(now?.free ? now : SPOTIFY_ARTISTS.find((a) => a.audius)!, i, listed);
+    openSpotify(SPOTIFY_ARTISTS.find((a) => a.free)!, i, listed);
     toggleMusic(false);
   });
   const art = $<HTMLElement>('.pl-art');

@@ -1,7 +1,6 @@
 /**
  * The acts: internationally known DJs and rock bands, whose music plays from their official YouTube
- * uploads, and three house acts that play with no adverts: Open Decks (Audius, picked by the visitor)
- * and two that play the site's own free-licence files.
+ * uploads. The visitor can also search Audius for any song there, with no adverts (audio/audius.ts).
  *
  * Their names appear only as a music choice. The on-stage performer stays an original
  * character; nothing here implies these artists are performing or endorse the festival.
@@ -38,12 +37,10 @@ export interface SpotifyArtist {
   look: ActLook;
   /** usual tempo for this act's style; the light show uses it for songs whose tempo isn't known */
   bpm: number;
-  /** what they play, best known first: [YouTube video id, or the file name of an ad-free track; title] */
+  /** what they play, best known first: [YouTube video id, title] */
   songs: [string, string][];
-  /** plays the site's own ad-free tracks (public/music) instead of YouTube */
+  /** plays from Audius, without adverts: what's trending there, or what the visitor searched for (audio/audius.ts) */
   free?: boolean;
-  /** plays from Audius: what's trending there, or what the visitor searched for (audio/audius.ts) */
-  audius?: boolean;
   /** shown as a tribute on the lineup card */
   tribute?: boolean;
   /** who the tribute remembers, as shown on the card */
@@ -101,31 +98,19 @@ const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
     look: { body: 'dj', accessory: 'none', accent: '#ff3b30', palette: ['#ff3b30', '#ffffff', '#ffd23f'], hype: 0.8, scratch: 0 }, bpm: 130 },
   { name: 'Red Hot Chili Peppers', genre: 'Funk rock', band: BANDS['Red Hot Chili Peppers'],
     look: { body: 'dj', accessory: 'none', accent: '#ff6a1f', palette: ['#ff6a1f', '#ffd23f', '#3aff8a'], hype: 0.8, scratch: 0 }, bpm: 110 },
-  // ---- ad-free: whatever is trending or searched for on Audius, played by a made-up DJ
-  { name: 'Open Decks', genre: 'Any song on Audius', free: true, audius: true,
+  // ---- ad-free: not an artist, but the visitor's own pick from Audius
+  { name: 'Your pick', genre: 'Search for any song', free: true,
     look: { body: 'models/acts/garrix.json', accessory: 'none', accent: '#4fd8c4', palette: ['#4fd8c4', '#ffb35c', '#ff5d8f'], hype: 0.8, scratch: 0.4 }, bpm: 128 },
-  // the site's own files, instrumentals by Kevin MacLeod (CC BY 4.0, credited on the homepage)
-  { name: 'House DJ', genre: 'Dance, no vocals', free: true,
-    look: { body: 'models/acts/harris.json', accessory: 'none', accent: '#ffb35c', palette: ['#ffb35c', '#ff5d8f', '#4f7dff'], hype: 0.7, scratch: 0.3 }, bpm: 128 },
-  { name: 'House Band', genre: 'Rock, no vocals', band: BANDS['House Band'], free: true,
-    look: { body: 'dj', accessory: 'none', accent: '#ff5d8f', palette: ['#ff5d8f', '#ffb35c', '#4f7dff'], hype: 0.8, scratch: 0 }, bpm: 128 },
 ];
-/**
- * YouTube's rules keep its video on screen, and it may play adverts, so the acts that need it are off:
- * the site is ad-free, with no video box. `true` brings the DJs and Bands tabs back.
- */
-export const YOUTUBE: boolean = false;
-export const ALL_ACTS: SpotifyArtist[] = ACTS.map((a) => ({ ...a, songs: (SETLIST as unknown as Record<string, [string, string][]>)[a.name] ?? [] }));
-export const SPOTIFY_ARTISTS = ALL_ACTS.filter((a) => YOUTUBE || a.free);
+export const SPOTIFY_ARTISTS: SpotifyArtist[] = ACTS.map((a) => ({ ...a, songs: (SETLIST as unknown as Record<string, [string, string][]>)[a.name] ?? [] }));
 
 /** The show categories picked at the start: only the chosen kind of act downloads. */
 export type Category = 'dj' | 'rock' | 'free';
-const KINDS: { id: Category; label: string }[] = [
-  { id: 'free', label: 'Ad-free' },
+export const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'dj', label: 'DJs' },
   { id: 'rock', label: 'Bands' },
+  { id: 'free', label: 'Ad-free' },
 ];
-export const CATEGORIES = KINDS.filter((k) => YOUTUBE || k.id === 'free');
 export const categoryOf = (a: SpotifyArtist): Category => (a.free ? 'free' : a.band ? 'rock' : 'dj');
 
 /** the song's own page, for when the player is blocked */

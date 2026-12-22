@@ -282,7 +282,7 @@
   ["NRmSf9VqrUA", "Here With Me"]
  ],
  "Linkin Park": [
-  ["g9j5UzxEhEM", "In the End"],
+  ["eVTXPUF4Oz4", "In the End"],
   ["kXYiU_JCYtU", "Numb"],
   ["8sgycukafqQ", "What I've Done"],
   ["LYU-8IFcDPw", "Faint"],
@@ -546,33 +546,5 @@
   ["0kT5w27YxyI", "My Friends"],
   ["X6YbVCyXs98", "Brendan's Death Song"],
   ["OS8taasZl8k", "Black Summer"]
- ],
- "House DJ": [
-  ["edm-detection-mode", "EDM Detection Mode"],
-  ["raving-energy-faster", "Raving Energy (faster)"],
-  ["voltaic", "Voltaic"],
-  ["shiny-tech", "Shiny Tech"],
-  ["delightful-d", "Delightful D"],
-  ["exit-the-premises", "Exit the Premises"],
-  ["special-spotlight", "Special Spotlight"],
-  ["rising-tide-faster", "Rising Tide (faster)"],
-  ["laserpack", "Laserpack"],
-  ["show-your-moves", "Show Your Moves"],
-  ["neon-laser-horizon", "Neon Laser Horizon"],
-  ["cut-and-run", "Cut and Run"]
- ],
- "House Band": [
-  ["metalmania", "Metalmania"],
-  ["ready-aim-fire", "Ready Aim Fire"],
-  ["summon-the-rawk", "Summon the Rawk"],
-  ["exhilarate", "Exhilarate"],
-  ["cool-rock", "Cool Rock"],
-  ["hotrock", "Hotrock"],
-  ["welcome-to-the-show", "Welcome to the Show"],
-  ["take-the-lead", "Take the Lead"],
-  ["motherlode", "Motherlode"],
-  ["retrofuture-nasty", "RetroFuture Nasty"],
-  ["riptide", "Riptide"],
-  ["noise-attack", "Noise Attack"]
  ]
 }
