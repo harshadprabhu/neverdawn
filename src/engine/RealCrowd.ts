@@ -348,7 +348,7 @@ export class RealCrowd {
   }
 
   private readonly startScore: (i: number) => number;
-  private pendingImpostors: (() => Generator<void>) | null = null;
+  private pendingImpostors: (() => Generator<Promise<unknown> | void>) | null = null;
 
   /**
    * Draw the far crowd's sprite atlas (hundreds of small renders) a few poses at a time, giving a
@@ -359,8 +359,13 @@ export class RealCrowd {
     this.pendingImpostors = null;
     if (!steps) return;
     // a few milliseconds of drawing per frame: quick devices finish sooner, slow ones never stall
-    for (let t = performance.now(); !steps.next().done; ) {
-      if (performance.now() - t > 6) {
+    for (let t = performance.now(); ; ) {
+      const step = steps.next();
+      if (step.done) break;
+      if (step.value) {
+        await step.value; // shaders compiling in the background
+        t = performance.now();
+      } else if (performance.now() - t > 6) {
         await nextFrame();
         t = performance.now();
       }
@@ -455,16 +460,17 @@ export class RealCrowd {
   private readonly tmpV = new THREE.Vector3();
 
   /** Render every character type into a sprite atlas, then draw far dancers as cards. */
-  private *impostorSteps(renderer: THREE.WebGLRenderer, rnd: () => number): Generator<void> {
+  private *impostorSteps(renderer: THREE.WebGLRenderer, rnd: () => number): Generator<Promise<unknown> | void> {
     // one frame per beat over an 8-beat loop; the card shader blends neighbouring frames
     const FR = 8; // frames per clip
     const LOOP_BEATS = 8;
     const CLIPSET = [1, 3]; // own groove dance and cheer (drop)
     const tilesPerVariant = FR * CLIPSET.length * 2;
     // far dancers are recoloured per person anyway, so up to 24 body types is plenty; fewer types
-    // leaves room for sharper tiles. The atlas stays within about 4096 x 4096.
+    // leaves room for sharper tiles. The atlas stays within about 4096 x 4096, or 2048 x 2048 for the
+    // lighter crowds (phones), where the far people are only a few dozen pixels tall anyway.
     const nv = Math.min(this.tiers.length, 24);
-    const maxTex = Math.min(4096, renderer.capabilities.maxTextureSize);
+    const maxTex = Math.min(this.nearMax <= 600 ? 2048 : 4096, renderer.capabilities.maxTextureSize);
     const tiles = nv * tilesPerVariant;
     // the tallest tile (a multiple of 16, at most 320 px) whose atlas fits the budget
     let TH = Math.min(320, Math.floor(Math.sqrt((maxTex * maxTex * 2) / tiles) / 16) * 16);
@@ -477,8 +483,11 @@ export class RealCrowd {
     const TW = TH / 2;
     cols = Math.min(cols, tiles);
     rows = Math.ceil(tiles / cols);
-    // multisampled, so the edges of each person are anti-aliased rather than stair-stepped
-    const atlas = new THREE.WebGLRenderTarget(cols * TW, rows * TH, { samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
+    // Every pose is drawn straight into its place in the atlas. (It used to be drawn into a small
+    // multisampled tile and copied over: hundreds of switches to a huge multisampled atlas, which
+    // phone graphics chips handle very slowly, and ~256 MB of graphics memory. Mipmaps smooth the
+    // edges once a far person is drawn small.)
+    const atlas = new THREE.WebGLRenderTarget(cols * TW, rows * TH);
     atlas.texture.generateMipmaps = true;
     atlas.texture.minFilter = THREE.LinearMipmapLinearFilter;
     atlas.texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
@@ -509,25 +518,23 @@ export class RealCrowd {
       prevAlpha = renderer.getClearAlpha();
       renderer.setClearColor(0x000000, 0);
     };
-    // each pose is drawn into a small multisampled tile, then copied into its place in the atlas;
-    // mipmaps are built once at the end rather than after every tile
+    // mipmaps are built once, after the last pose, rather than after every one
     atlas.texture.generateMipmaps = false;
-    const tileRT = new THREE.WebGLRenderTarget(TW, TH, { samples: atlas.samples });
-    const copyMat = new THREE.ShaderMaterial({
-      uniforms: { tSrc: { value: tileRT.texture } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: 'uniform sampler2D tSrc; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tSrc, vUv); }',
-      blending: THREE.NoBlending,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const copyQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copyMat);
-    copyQuad.frustumCulled = false;
-    const copyScene = new THREE.Scene();
-    copyScene.add(copyQuad);
+    atlas.scissorTest = false;
     renderer.setRenderTarget(atlas);
     renderer.clear();
+    // build the crowd's shaders for this lighting off the main thread first (else the first pose
+    // builds them on the spot, freezing the show on a phone for a second or more)
+    {
+      const pre: THREE.Mesh[] = [];
+      for (const tier of this.tiers.slice(0, nv)) for (const m of tier.meshes) pre.push(new THREE.Mesh(m.geometry, m.material));
+      scene.add(...pre);
+      const ready = renderer.compileAsync(scene, cam).catch(() => undefined);
+      scene.remove(...pre);
+      pause();
+      yield ready;
+      resume();
+    }
     const totalTiles = nv * tilesPerVariant;
     let drawn = 0;
 
@@ -562,15 +569,13 @@ export class RealCrowd {
               a.setZ(0, view === 0 ? Math.PI : 0);
               a.needsUpdate = true;
             }
-            renderer.setRenderTarget(tileRT);
-            renderer.clear();
-            renderer.render(scene, cam);
-            if (++drawn === totalTiles) atlas.texture.generateMipmaps = true; // built after the last copy
+            if (++drawn === totalTiles) atlas.texture.generateMipmaps = true; // built after the last pose
             atlas.viewport.set(tx, ty, TW, TH);
             atlas.scissor.set(tx, ty, TW, TH);
             atlas.scissorTest = true;
             renderer.setRenderTarget(atlas);
-            renderer.render(copyScene, cam);
+            renderer.clear();
+            renderer.render(scene, cam);
             if (drawn < totalTiles) {
               pause();
               yield;
@@ -590,9 +595,6 @@ export class RealCrowd {
     atlas.viewport.set(0, 0, atlas.width, atlas.height);
     renderer.setRenderTarget(prevTarget);
     renderer.setClearColor(prevClear, prevAlpha);
-    tileRT.dispose();
-    copyMat.dispose();
-    copyQuad.geometry.dispose();
 
     // cards
     const n = this.slotX.length;

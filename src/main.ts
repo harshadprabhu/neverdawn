@@ -89,10 +89,16 @@ async function enterShow(performerId?: string) {
     const shown = new Promise<void>((r) => (firstFrame = r));
     let musicOn!: () => void;
     const music = new Promise<void>((r) => (musicOn = r));
-    disposeView = mountExperience(root, performer, exit, { entrance, onFirstFrame: firstFrame, onMusic: musicOn });
+    let showReady!: () => void;
+    const ready = new Promise<void>((r) => (showReady = r));
+    disposeView = mountExperience(root, performer, exit, { entrance, onFirstFrame: firstFrame, onMusic: musicOn, onShowReady: showReady });
     // open onto a real picture: wait for the stage's first frame (its shaders compile in the
     // background meanwhile, and the doors show a buffering animation), capped for slow phones
     await Promise.race([shown.then(() => nextFrames(2)), wait(10000)]);
+    // and with nothing heavy left to do: the crowd, the DJ and the booth get ready behind the doors
+    // (on a phone, building their shaders in view froze the show for seconds), capped so a slow
+    // connection still gets in, with the simple crowd until the real one arrives
+    await Promise.race([ready.then(() => nextFrames(2)), wait(12000)]);
     // and open with the music: give SoundCloud a moment to start, but never hold the doors for long
     await Promise.race([music, wait(3000)]);
     doors.classList.add('is-open');
