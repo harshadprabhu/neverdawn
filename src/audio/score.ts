@@ -10,6 +10,9 @@
  * `scripts/songs/build-scores.ts` works these out ahead for the songs each act plays (public/scores).
  */
 
+/** timed lyrics are written to be read, this long before the line is sung, seconds: the usual, where a song's own isn't measured */
+export const WRITTEN_EARLY = 0.35;
+
 /** who carries a sung line: the lead voice, a rapped line, or backing vocals */
 export const LEAD = 0, RAP = 1, BACKING = 2;
 

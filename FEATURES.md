@@ -175,3 +175,4 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Queen as in Montreal, 1981 | "We Will Rock You" plays that concert's video, running on into "We Are the Champions" |
 | Sing along | on/off switch in the player: the words light up as they are sung |
 | The name at the top | opens the lineup, to change the artist, the song, or from DJs to bands |
+| Support us | on the front page: UPI QR code to scan or download, the UPI ID to copy, and on phones a button that opens a UPI app |

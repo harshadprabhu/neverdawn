@@ -6,6 +6,7 @@ import { CATEGORIES, SPOTIFY_ARTISTS, type Category } from '../config/spotify';
 import { chooseAct, chooseCategory, indexesIn, loadCategory } from './category';
 import { mountSeason } from './seasonal';
 import { onCounts, startCounters } from './counters';
+import { mountSupport } from './support';
 
 export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void }) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -17,7 +18,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     <section class="nd-hero">
       <header class="nd-top">
         <span class="nd-mark">Neverdawn</span>
-        <nav><a href="#lineup">Lineup</a></nav>
+        <nav><a href="#lineup">Lineup</a><button type="button" class="nd-support" aria-haspopup="dialog">Support us</button></nav>
       </header>
       <div class="nd-copy">
         <h1 class="nd-word" aria-label="Neverdawn">NEVER<span>DAWN</span></h1>
@@ -111,6 +112,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
       showKind(c);
     }));
   showKind(loadCategory());
+  mountSupport(root.querySelector<HTMLElement>('.home')!, root.querySelector<HTMLElement>('.nd-support')!);
   root.querySelectorAll<HTMLButtonElement>('[data-dj]').forEach((b) => {
     b.addEventListener('click', () => {
       chooseAct(+b.dataset.dj!);

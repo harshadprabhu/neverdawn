@@ -405,8 +405,26 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .nd-top { display: flex; justify-content: space-between; align-items: center; padding: max(18px, env(safe-area-inset-top)) clamp(18px, 5vw, 64px) 0; }
 .nd-mark { font: 900 24px/1 var(--poster); text-transform: uppercase; color: var(--mist); }
 .nd-top nav { display: flex; gap: 22px; }
-.nd-top nav a { color: var(--mist); text-decoration: none; font-size: 15px; opacity: 0.75; }
-.nd-top nav a:hover, .nd-top nav a:focus-visible { opacity: 1; color: var(--amber); }
+.nd-top nav a, .nd-support { padding: 0; border: 0; background: none; color: var(--mist); text-decoration: none; font: inherit; font-size: 15px; opacity: 0.75; cursor: pointer; }
+.nd-top nav a:hover, .nd-top nav a:focus-visible, .nd-support:hover, .nd-support:focus-visible { opacity: 1; color: var(--amber); }
+.support { width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); margin: auto; padding: 22px 22px 14px; border: 1px solid rgba(236,233,255,0.16); border-radius: 14px; background: #14101c; color: var(--mist); text-align: center; }
+.support::backdrop { background: rgba(6,4,12,0.72); }
+.support h2 { margin: 0; font: 900 28px/1 var(--poster); text-transform: uppercase; }
+.support p { margin: 8px 0 0; font-size: 15px; color: var(--haze); }
+.support img { display: block; width: min(232px, 46dvh); height: auto; aspect-ratio: 1; margin: 16px auto 0; border-radius: 8px; image-rendering: pixelated; }
+.support .support-id { margin-top: 12px; font-size: 17px; color: var(--mist); user-select: all; }
+.support-pay { display: none; margin-top: 14px; padding: 14px; border-radius: 4px; background: var(--amber); color: #17101c; font-weight: 700; text-decoration: none; }
+/* (only phones have UPI apps to open) */
+@media (hover: none) and (pointer: coarse) { .support-pay { display: block; } }
+.support-more { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.support-more a, .support-more button { min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; border: 0; background: none; color: var(--mist); font: inherit; font-size: 14px; text-decoration: underline; text-decoration-color: rgba(236,233,255,0.35); text-underline-offset: 3px; cursor: pointer; }
+.support-more a:hover, .support-more button:hover { color: var(--amber); }
+/* a phone on its side: the code beside the rest */
+@media (max-height: 460px) {
+  .support { width: min(600px, calc(100vw - 32px)); }
+  .support[open] { display: grid; grid-template-columns: auto 1fr; column-gap: 24px; align-items: center; }
+  .support img { grid-row: 1 / span 5; grid-column: 1; width: min(232px, 62dvh); margin: 0; }
+}
 .nd-copy { position: absolute; inset: 0; pointer-events: none; }
 .nd-copy > * { pointer-events: auto; }
 /* the wordmark stands on the horizon in front of the gate; DAWN is lit from below by a sunrise that never arrives */

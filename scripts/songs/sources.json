@@ -282,9 +282,9 @@
   "NRmSf9VqrUA": {"d": 155}
  },
  "Linkin Park": {
-  "eVTXPUF4Oz4": {"d": 219, "wave": "https://wave.sndcdn.com/s6N7dAkM6BYT_m.json"},
-  "kXYiU_JCYtU": {"d": 188, "wave": "https://wave.sndcdn.com/bkKH2iep4m6z_m.json"},
-  "8sgycukafqQ": {"d": 208, "wave": "https://wave.sndcdn.com/zb1gZSEyqnpM_m.json"},
+  "eVTXPUF4Oz4": {"d": 219, "late": 0.37, "wave": "https://wave.sndcdn.com/s6N7dAkM6BYT_m.json"},
+  "kXYiU_JCYtU": {"d": 188, "late": 0.45, "wave": "https://wave.sndcdn.com/bkKH2iep4m6z_m.json"},
+  "8sgycukafqQ": {"d": 208, "late": 2.12, "wave": "https://wave.sndcdn.com/zb1gZSEyqnpM_m.json"},
   "LYU-8IFcDPw": {"d": 169, "other": ["https://wave.sndcdn.com/RtiA26jyifxH_m.json", 162.1]},
   "Gd9OhYroLN0": {"d": 217, "other": ["https://wave.sndcdn.com/dyRBA6ubZ2UL_m.json", 209.0]},
   "zsCD5XCu6CM": {"d": 226, "other": ["https://wave.sndcdn.com/jFxIqFTR2Dy2_m.json", 214.0]},

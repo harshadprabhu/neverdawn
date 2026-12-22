@@ -6,7 +6,7 @@
  * the 16- and 32-bar phrases dance music is built on, with a big burst at every drop phrase.
  */
 import type { AudioFeatures, MusicState, SongNow } from './Analyzer';
-import { beatAt, loudLines, partsOf, unpackLevels, RAP, type Part, type Score } from './score';
+import { beatAt, loudLines, partsOf, unpackLevels, RAP, WRITTEN_EARLY, type Part, type Score } from './score';
 
 const PLAN: [MusicState, number][] = [
   ['groove', 32],
@@ -22,11 +22,10 @@ const TOTAL = PLAN.reduce((n, p) => n + p[1], 0);
 const coming = (v: number[], t: number) => { for (let i = 0; i < v.length; i += 3) if (v[i] > t) return v[i] / 10; return undefined; };
 
 /**
- * Lyrics are timed to be read, a little ahead of the voice. Measured against the records themselves (where they
- * get louder after 2,777 written line starts, 136 songs) the singing comes in 0.17 s later; the rest is the
- * phone's own sound delay.
+ * Lyrics are timed to be read, a little ahead of the voice: how much was measured against the videos' own captions
+ * and against where 136 records get louder. The rest is the phone's own sound delay.
  */
-export const VOICE_LATE = 0.2;
+export const VOICE_LATE = WRITTEN_EARLY + 0.05;
 
 export class AutoPilot {
   readonly features: AudioFeatures = {

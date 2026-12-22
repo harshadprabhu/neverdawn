@@ -2,15 +2,16 @@
 //   node --experimental-strip-types scripts/songs/build-scores.ts [act ...]
 // Songs: src/config/setlist.json. sources.json has the length of each video and the waveform picture of the
 // same recording on the act's own SoundCloud; `parts` the songs of a video that has several (LRCLIB entry, start); `other` is one of another length (a video with an intro), used
-// if the sung lines show how much later the video starts it.
+// if the sung lines show how much later the video starts it. `late`: how long after the written times this video sings
+// its lines, where its captions show it (seconds).
 // Also uses LRCLIB (times of sung lines; of the words only the mouth's movements are kept) and Deezer (tempo).
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { accentsOf, barStart, beatGrid, followBeat, laterBy, levelsFromLines, packBeats, levelsOf, movedTo, packLevels, pickLines, searchTitle, type Score } from '../../src/audio/score.ts';
+import { accentsOf, barStart, beatGrid, followBeat, laterBy, levelsFromLines, packBeats, levelsOf, movedTo, packLevels, pickLines, searchTitle, WRITTEN_EARLY, type Score } from '../../src/audio/score.ts';
 
 const read = (p: string) => JSON.parse(fs.readFileSync(new URL(p, import.meta.url), 'utf8'));
 const songs: Record<string, [string, string][]> = read('../../src/config/setlist.json');
-const known: Record<string, Record<string, { d: number; wave?: string; other?: [string, number]; parts?: [id: number, start: number][] }>> = read('./sources.json');
+const known: Record<string, Record<string, { d: number; wave?: string; other?: [string, number]; parts?: [id: number, start: number][]; late?: number }>> = read('./sources.json');
 const usual: Record<string, number> = {}, bands = new Set<string>();
 for (const m of fs.readFileSync(new URL('../../src/config/spotify.ts', import.meta.url), 'utf8').matchAll(/\{ name: (?:'([^']+)'|"([^"]+)")[\s\S]*?bpm: (\d+)/g)) {
   usual[m[1] ?? m[2]] = +m[3];
@@ -73,6 +74,10 @@ async function work() {
         return { v: l.v.map((x, i) => (i % 3 ? x : x + Math.round(from * 10))), c: l.c.map((x) => x + Math.round(from * 10)), m: l.m };
       }));
       sung = { v: all.flatMap((x) => x.v), c: all.flatMap((x) => x.c), m: all.map((x) => x.m).join(' '), l: src.parts };
+    }
+    if (src.late !== undefined && sung?.v.length) {
+      const by = Math.round((src.late - WRITTEN_EARLY) * 10);
+      sung = { ...sung, v: sung.v.map((x, i) => (i % 3 ? x : Math.max(0, x + by))), c: sung.c.map((x) => Math.max(0, x + by)) };
     }
     let samples: number[] | undefined = wave?.samples;
     if (samples && !src.wave) {
