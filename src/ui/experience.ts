@@ -117,11 +117,11 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     </div>
     <div class="tv-third" aria-live="polite"><span class="tv-live">Live</span><b class="tv-dj"></b><span class="tv-track"></span><span class="tv-brand">Neverdawn</span></div>
     <button class="tv-exit" hidden>Exit TV mode</button>
-    <div class="panel glass" role="dialog" aria-label="Settings" hidden>
+    <div class="panel glass settings-panel" role="dialog" aria-label="Settings" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
-      <h4 class="shout-title">Crowd shout-out</h4>
+      <div class="panel-head"><h4 class="shout-title">Crowd shout-out</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       <div class="shout-row">${SHOUTS.map(([k, l]) => `<button class="shout-btn" data-shout="${k}">${l}</button>`).join('')}</div>
-      <div class="panel-head"><h4>Sound</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
+      <h4>Sound</h4>
       <div class="presets">${PRESETS.map((p) => `<button data-preset="${p.id}"><b>${p.label}</b><span>${p.blurb}</span></button>`).join('')}</div>
       <p class="fine">Stereo processing in your browser. Not Dolby Atmos or certified surround.</p>
       <h4>Graphics</h4>
@@ -173,7 +173,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const exp = $<HTMLDivElement>('.experience');
   const holder = $<HTMLDivElement>('.stage-holder');
   const toast = $<HTMLDivElement>('.toast');
-  const panel = $<HTMLDivElement>('.panel');
+  const panel = $<HTMLDivElement>('.settings-panel');
   const hint = $<HTMLDivElement>('.hint');
   const playBtn = $<HTMLButtonElement>('.play');
   const trackBtn = $<HTMLButtonElement>('.track-btn');
@@ -281,7 +281,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   };
   const togglePanel = (open: boolean = panel.hidden === true) => {
     panel.hidden = !open;
-    if (open) root.querySelector<HTMLElement>('.music-panel')?.setAttribute('hidden', '');
+    if (open) { toggleMusic(false); toggleCast(false); }
     $<HTMLButtonElement>('[data-act="settings"]').classList.toggle('on', open);
   };
   $<HTMLButtonElement>('[data-act="full"]').addEventListener('click', () => void toggleFull());
@@ -347,7 +347,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   let spotifyOn = false;
   const toggleMusic = (open = musicPanel.hidden === true) => {
     musicPanel.hidden = !open;
-    if (open) togglePanel(false);
+    if (open) { togglePanel(false); toggleCast(false); }
     $<HTMLButtonElement>('[data-act="music"]').classList.toggle('on', open);
   };
   const leaveSpotify = () => {
@@ -698,7 +698,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   window.addEventListener('resize', layout);
   const openSheet = (open: boolean = sheet.hidden === true) => {
     sheet.hidden = !open;
-    if (open) { togglePanel(false); toggleMusic(false); }
+    if (open) { togglePanel(false); toggleMusic(false); toggleCast(false); }
     $<HTMLButtonElement>('[data-act="menu"]').classList.toggle('on', open);
   };
   $<HTMLButtonElement>('[data-act="menu"]').addEventListener('click', () => openSheet());
@@ -748,7 +748,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     exp.classList.remove('idle');
     window.clearTimeout(idleTimer);
     idleTimer = window.setTimeout(() => {
-      if (panel.hidden && sheet.hidden && musicPanel.hidden) exp.classList.add('idle');
+      if (!anyOpen()) exp.classList.add('idle');
     }, 4500);
   };
   exp.addEventListener('pointermove', wake);

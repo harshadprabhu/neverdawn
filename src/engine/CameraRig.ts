@@ -25,21 +25,21 @@ interface Shot {
 
 const DJ = new THREE.Vector3(0, STAGE.floorY + 1.55, STAGE.djZ);
 
-const SHOTS: Shot[] = [
+export const SHOTS: Shot[] = [
   // the whole mainstage from far back, high, sweeping across (also the drop shot)
   { beats: 16, fov: 50, pos: (t, o) => o.set(-45 + 90 * t, 32 - 8 * t, 120 - 25 * t), look: (t, o) => o.set(-6 + 12 * t, 20, -28) },
   // wide crane rising over the crowd
   { beats: 16, fov: 55, pos: (t, o) => o.set(-6 + 12 * t, 7 + 6 * t, 34 - 4 * t), look: (_t, o) => o.set(0, 7, -16) },
-  // low dolly along the front row
-  { beats: 8, fov: 50, pos: (t, o) => o.set(-14 + 28 * t, 1.5, -6.5), look: (t, o) => o.set(-4 + 8 * t, 4.5, -16) },
+  // jib along the front rows, just above their heads (raised hands come up into the frame)
+  { beats: 8, fov: 50, pos: (t, o) => o.set(-14 + 28 * t, 2.7, -6.5), look: (t, o) => o.set(-4 + 8 * t, 4.5, -16) },
   // over the DJ's shoulder to the crowd
   { beats: 8, fov: 48, pos: (t, o) => o.set(0.9 - 0.6 * t, STAGE.floorY + 2.1, STAGE.djZ - 1.6), look: (t, o) => o.set(-2 + 4 * t, 2, 12) },
   // close on the decks and hands
   { beats: 8, fov: 38, pos: (t, o) => o.set(1.4 - 2.8 * t, STAGE.floorY + 1.65, STAGE.boothZ + 1.2), look: (_t, o) => o.set(0, STAGE.floorY + 1.2, STAGE.boothZ - 0.3) },
   // high side angle through the lasers
   { beats: 16, fov: 60, pos: (t, o) => o.set(26 - 4 * t, 10 - 3 * t, 4 + 6 * t), look: (_t, o) => o.set(-2, 5, -10) },
-  // in the crowd, looking up at the arches
-  { beats: 8, fov: 62, pos: (t, o) => o.set(2.5 - 5 * t, 1.65, 3.5), look: (t, o) => o.set(0, 8 + 2 * t, -18) },
+  // in the crowd, looking up at the arches (from a gap kept clear for the camera)
+  { beats: 8, fov: 62, pos: (t, o) => o.set(STAGE.crowdCam.x + 0.3 - 0.6 * t, 1.65, STAGE.crowdCam.z), look: (t, o) => o.set(0, 8 + 2 * t, -18) },
   // drone flyover: low over the crowd, rising toward the stage
   { beats: 16, fov: 62, pos: (t, o) => o.set(4 * Math.sin(t * 3), 5 + 9 * t, 90 - 70 * t), look: (t, o) => o.set(0, 10 + 6 * t, -30) },
   // zoom out: starts tight on the DJ from just in front of the sound desk tower (FOH, z 36.5 to 43.5),

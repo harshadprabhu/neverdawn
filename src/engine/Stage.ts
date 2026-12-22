@@ -17,6 +17,8 @@ export const STAGE = {
   boothZ: -15,
   djZ: -15.62,
   userSpot: new THREE.Vector3(0, 0, 9),
+  /** where the camera operator stands for the shot from inside the crowd: nobody else stands here */
+  crowdCam: new THREE.Vector3(0, 0, 3.5),
 };
 
 /** 1×1 black texture: a screen's video input when no live feed is connected (and while the feed itself renders). */
