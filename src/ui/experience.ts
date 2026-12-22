@@ -11,6 +11,7 @@ import { mountSeason } from './seasonal';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { holdParsing } from '../engine/characters';
 import { dropWarm, loadScApi } from './scWarm';
+import { mountPerfHud, wantsPerfHud } from './perfHud';
 import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
 import { lineupCards } from './lineup';
@@ -223,6 +224,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   engine.onError = (msg) => showToast(msg, 0);
   engine.start();
   void engine.firstFrame.then(() => opts.onFirstFrame?.());
+  const disposeHud = wantsPerfHud() ? mountPerfHud(document.body, engine, () => isPlaying) : null;
   const hintTimer = window.setTimeout(() => hint.remove(), 9000);
 
   // ---- now playing / state ------------------------------------------------------
@@ -791,6 +793,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   window.addEventListener('keydown', onKey);
 
   return () => {
+    disposeHud?.();
     window.removeEventListener("resize", layout);
     window.removeEventListener('popstate', onPop);
     watcher.disconnect();

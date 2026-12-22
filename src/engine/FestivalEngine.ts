@@ -408,10 +408,17 @@ export class FestivalEngine {
    * and froze the show for seconds right after the doors opened).
    */
   private judgeFrom = Infinity;
+  /** what the realistic characters' loading is doing now (shown by the ?perf overlay) */
+  loadPhase = 'starting';
 
   async loadCharacters(onProgress?: (done: number, total: number) => void) {
     try {
+      this.loadPhase = 'loading crowd models';
       await this.loadCharactersNow(onProgress);
+      this.loadPhase = 'ready';
+    } catch (e) {
+      this.loadPhase = 'crowd failed';
+      throw e;
     } finally {
       this.judgeFrom = this.time + 4;
       this.frameTimes = [];
@@ -431,6 +438,7 @@ export class FestivalEngine {
     // Getting the realistic crowd ready is a few seconds of work in all. Done in one go it froze
     // the show just as the doors opened, so it runs in small pieces with a frame between each:
     // each body's dances are baked one per frame...
+    this.loadPhase = 'baking dances';
     for (const g of crowd) {
       bakedVariant(g);
       await nextFrame();
@@ -439,7 +447,9 @@ export class FestivalEngine {
     this.assets = { dj, crowd };
     const next = this.makeCharacters(true);
     // ...the far crowd's sprites are drawn a few poses per frame...
+    this.loadPhase = 'drawing crowd sprites';
     if (next.crowd instanceof RealCrowd) await next.crowd.finish(nextFrame);
+    this.loadPhase = 'uploading + compiling';
     // ...then their pictures go to the graphics card a few per frame and their shaders compile
     await this.prepare(next.performer.group, next.crowd.group);
     if (gone()) {
@@ -447,6 +457,7 @@ export class FestivalEngine {
       next.crowd.dispose();
       return;
     }
+    this.loadPhase = 'swapping in crowd';
     this.swapCharacters(next);
     if (this.band) this.performer.group.visible = false;
     if (this.pendingBand && this.act?.band) {
