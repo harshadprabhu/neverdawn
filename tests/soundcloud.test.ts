@@ -11,10 +11,9 @@ const { soundcloudDemo, soundcloudLink, soundcloudActs } = await import('../src/
 
 check('tracks, playlists and profiles', ['a/b', 'a/sets/b', 'a'].every((p) => soundcloudLink(`https://soundcloud.com/${p}?si=1`) === `https://soundcloud.com/${p}`));
 check('other links are refused', ['http://soundcloud.com/a/b', 'https://soundcloud.com.evil.example/a', 'https://evil.example/soundcloud.com/a', 'javascript:alert(1)', 'https://api.soundcloud.com/tracks/1/stream', 'https://soundcloud.com/', '', null].every((u) => soundcloudLink(u) === null));
-const on = (hostname: string, search = '?soundcloud') => soundcloudDemo({ hostname, search });
-check('never on the public site', ['neverdawn.live', 'www.neverdawn.live', 'neverdawn.pages.dev'].every((h) => on(h) === null));
-check('on a preview, only when asked', !!on('some-branch.neverdawn.pages.dev') && !!on('localhost') && on('localhost', '') === null && soundcloudDemo(undefined) === null);
-check('your own link goes first', soundcloudActs(on('localhost', '?soundcloud=https://soundcloud.com/a/b')!.link).every((a) => a.songs[0][0] === 'https://soundcloud.com/a/b'));
+check('only when asked for in the address', !!soundcloudDemo('?soundcloud') && ['', '?perf', '?q=soundcloud'].every((s) => soundcloudDemo(s) === null) && soundcloudDemo() === null);
+check('a link from elsewhere is not played', soundcloudDemo('?soundcloud=https://evil.example/a')!.link === null);
+check('your own link goes first', soundcloudActs(soundcloudDemo('?soundcloud=https://soundcloud.com/a/b')!.link).every((a) => a.songs[0][0] === 'https://soundcloud.com/a/b'));
 check('one DJ act and one band, with valid links', soundcloudActs(null).map((a) => !!a.band).join() === 'false,true' && soundcloudActs(null).every((a) => a.songs.every(([u]) => soundcloudLink(u) === u)));
 
 // a stand-in widget: the events and their order as SoundCloud's own sends them

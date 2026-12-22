@@ -1,10 +1,10 @@
 /**
  * Proof of concept: the show running on SoundCloud's official embedded player (ui/soundcloudPlayer.ts).
  *
- * It opens only with ?soundcloud in the address, and only on a developer's machine or a branch preview,
- * never on the public site: SoundCloud's terms need its written consent before an app may use the widget
- * as its music service (docs/SOUNDCLOUD.md). While it's on, SoundCloud is the only source, because its
- * API terms don't allow mixing it with another service.
+ * It opens only with ?soundcloud in the address. SoundCloud's terms ask for its consent before an app may
+ * use the widget as its music service; the site's owner has confirmed having it (docs/SOUNDCLOUD.md).
+ * While it's on, SoundCloud is the only source, because its API terms don't allow mixing it with another
+ * service.
  */
 import { BANDS } from './bands';
 import type { SpotifyArtist } from './spotify';
@@ -21,12 +21,11 @@ export function soundcloudLink(text: string | null): string | null {
 }
 
 /** Off, on with the demo music, or on with the visitor's own link (?soundcloud=https://soundcloud.com/…). */
-export function soundcloudDemo(where?: { hostname: string; search: string }): { link: string | null } | null {
-  if (!where || !/^(localhost|127\.0\.0\.1|[\w-]+\.neverdawn\.pages\.dev)$/.test(where.hostname)) return null;
-  const q = new URLSearchParams(where.search).get('soundcloud');
+export function soundcloudDemo(search = ''): { link: string | null } | null {
+  const q = new URLSearchParams(search).get('soundcloud');
   return q === null ? null : { link: soundcloudLink(q) };
 }
-export const SOUNDCLOUD = soundcloudDemo(typeof location === 'undefined' ? undefined : location);
+export const SOUNDCLOUD = soundcloudDemo(typeof location === 'undefined' ? '' : location.search);
 
 /** Tempos the uploader gives in the playlist's own description. Other tracks use the act's tempo. */
 export const SOUNDCLOUD_BPM: Record<number, number> = { 339496784: 101, 339673195: 91, 339751794: 129 };

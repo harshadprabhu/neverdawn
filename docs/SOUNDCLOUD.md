@@ -1,7 +1,7 @@
 # SoundCloud player: proof of concept
 
-Open a branch preview or localhost with `?soundcloud` (demo music) or `?soundcloud=<track, playlist or profile link>`.
-Without that word in the address nothing changes, and it is refused on neverdawn.live.
+Open the site with `?soundcloud` (demo music) or `?soundcloud=<track, playlist or profile link>`.
+Without that word in the address nothing changes. It opens on neverdawn.live since 22 December 2026, when the site's owner confirmed having permission. The rest of the list at the end still applies.
 
 ## How it works
 - `src/ui/soundcloudPlayer.ts` holds SoundCloud's own iframe and drives it through `https://w.soundcloud.com/player/api.js`.
