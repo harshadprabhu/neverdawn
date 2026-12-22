@@ -102,12 +102,11 @@ export const SPOTIFY_ARTISTS: SpotifyArtist[] = [
 
 /** The show categories picked at the start: only the chosen kind of act downloads. */
 export type Category = 'dj' | 'rock';
-export const CATEGORIES: { id: Category; label: string; blurb: string }[] = [
-  { id: 'dj', label: 'DJ sets', blurb: 'Electronic headliners at the decks' },
-  { id: 'rock', label: 'Rock bands', blurb: 'Full bands live: drums, guitars, singer' },
+export const CATEGORIES: { id: Category; label: string }[] = [
+  { id: 'dj', label: 'DJs' },
+  { id: 'rock', label: 'Bands' },
 ];
 export const categoryOf = (a: SpotifyArtist): Category => (a.band ? 'rock' : 'dj');
-export const actsIn = (c: Category) => SPOTIFY_ARTISTS.filter((a) => categoryOf(a) === c);
 
 export const spotifyArtistUrl = (a: SpotifyArtist) => `https://open.spotify.com/artist/${a.id}`;
 export const spotifyEmbedUrl = (a: SpotifyArtist) => `https://open.spotify.com/embed/artist/${a.id}?utm_source=generator&theme=0`;

@@ -15,7 +15,8 @@ import { mountPerfHud, wantsPerfHud } from './perfHud';
 import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
 import { lineupCards } from './lineup';
-import { SPOTIFY_ARTISTS, soundcloudEmbedUrl, type SpotifyArtist } from '../config/spotify';
+import { CATEGORIES, SPOTIFY_ARTISTS, categoryOf, soundcloudEmbedUrl, type Category, type SpotifyArtist } from '../config/spotify';
+import { indexesIn, pickAct, saveCategory, stepAct } from './category';
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
 const SHOUTS: [string, string][] = [['cheer', 'Cheer'], ['scream', 'Scream'], ['clap', 'Clap along'], ['countdown', 'Countdown']];
@@ -133,10 +134,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     <div class="panel glass music-panel" role="dialog" aria-label="Tonight's lineup" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
       <div class="lineup-head">
-        <div><h4>Lineup</h4></div>
+        <div class="nd-kinds" role="group" aria-label="Show in the lineup">${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>
         <div class="lineup-btns"><button class="lineup-shuffle" data-lineup="shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg><span>Shuffle</span></button><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
       </div>
-      <div class="lineup" role="listbox" aria-label="DJs">${lineupCards()}
+      <div class="lineup" role="listbox" aria-label="Acts">${lineupCards()}
       </div>
     </div>
     <div class="spotify-dock" hidden>
@@ -345,6 +346,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const dock = $<HTMLDivElement>('.spotify-dock');
   const dockFrame = $<HTMLDivElement>('.dock-frame');
   let spotifyOn = false;
+  /** the act on stage is loaded and in place */
+  let actReady: Promise<unknown> = Promise.resolve();
+  let showOpen = false;
+  const showKind = (c: Category) => {
+    musicPanel.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === c)));
+    musicPanel.querySelectorAll<HTMLElement>('[data-of]').forEach((b) => (b.hidden = b.dataset.of !== c));
+  };
+  musicPanel.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((b) => b.addEventListener('click', () => showKind(b.dataset.kind as Category)));
   const toggleMusic = (open = musicPanel.hidden === true) => {
     musicPanel.hidden = !open;
     if (open) { togglePanel(false); toggleCast(false); }
@@ -372,7 +381,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     audio.stopAll();
     spotifyOn = true;
     engine.featureSource = 'autopilot';
-    void engine.setAct({ name: a.name, look: a.look, band: a.band });
+    saveCategory(categoryOf(a));
+    showKind(categoryOf(a));
+    // a band's members download the first time they're picked; say so once the show is running
+    const settingUp = !!a.band && showOpen;
+    if (settingUp) showToast(`${a.name} are setting up…`, 0);
+    const ready = engine.setAct({ name: a.name, look: a.look, band: a.band });
+    actReady = ready;
+    void ready.finally(() => { if (settingUp && actReady === ready && toast.textContent === `${a.name} are setting up…`) showToast(null); });
     $<HTMLElement>('.now-dj b').textContent = a.name;
     $<HTMLElement>('.dj-genre-hud').textContent = a.genre;
     // the SoundCloud strip at the bottom already shows the track
@@ -521,10 +537,11 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       })
       .catch(() => musicReady());
   };
-  const nextDj = (step: number) => openSpotify(SPOTIFY_ARTISTS[(current + step + SPOTIFY_ARTISTS.length) % SPOTIFY_ARTISTS.length]);
+  // next, previous and shuffle stay with the kind of act that's on
+  const nextDj = (step: number) => openSpotify(SPOTIFY_ARTISTS[stepAct(current, step)]);
   const randomDj = () => {
-    let i = current;
-    while (SPOTIFY_ARTISTS.length > 1 && i === current) i = Math.floor(Math.random() * SPOTIFY_ARTISTS.length);
+    const others = indexesIn(categoryOf(SPOTIFY_ARTISTS[current])).filter((k) => k !== current);
+    const i = others[Math.floor(Math.random() * others.length)];
     openSpotify(SPOTIFY_ARTISTS[i]);
   };
   root.querySelectorAll<HTMLButtonElement>('[data-mc]').forEach((b) =>
@@ -583,10 +600,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   // the show opens with a random DJ from the list; the Enter tap lets their video start with sound
   engine.featureSource = 'autopilot';
   $<HTMLButtonElement>('[data-lineup="shuffle"]').addEventListener('click', () => randomDj());
-  // a DJ picked on the homepage plays first; otherwise a random one
-  const picked = Number(sessionStorage.getItem('neverdawn-dj') ?? NaN);
-  sessionStorage.removeItem('neverdawn-dj');
-  openSpotify(SPOTIFY_ARTISTS[Number.isInteger(picked) && SPOTIFY_ARTISTS[picked] ? picked : Math.floor(Math.random() * SPOTIFY_ARTISTS.length)]);
+  // the act picked on the homepage plays first; otherwise a random one of the chosen kind
+  const first = pickAct();
+  sessionStorage.removeItem('neverdawn-dj'); // used up: the next Enter picks afresh
+  openSpotify(SPOTIFY_ARTISTS[first]);
 
   // ---- realistic characters: load after the stage is up and the first act is known -----
   // (an act with its own model stands in for the default DJ, which then never downloads)
@@ -602,7 +619,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       loader.hidden = true;
       showToast(`Couldn't load the full crowd (${(e as Error)?.message ?? e}). Showing the simple one.`, 7000);
     });
-  void Promise.all([characters, engine.studioReady]).then(() => opts.onShowReady?.());
+  void Promise.all([characters, engine.studioReady, actReady]).then(() => { showOpen = true; opts.onShowReady?.(); });
 
 
   // ---- spectrum strip ---------------------------------------------------------------

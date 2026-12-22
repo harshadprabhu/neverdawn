@@ -16,16 +16,17 @@
   "weight": 0.35,
   "hair": "short01",
   "hairTint": "#7d7873",
-  "top": "tunic",
+  "top": "oversized_tee",
   "bottom": "trousers",
   "shoes": "combat_boots",
   "garmentStyles": {
-   "tunic": {
-    "color": "#0b0b0d"
-   },
    "trousers": {
     "color": "#0e0e11",
     "pattern": "solid"
+   },
+   "oversized_tee": {
+    "color": "#0b0b0d",
+    "pattern": "jersey"
    }
   },
   "name": "bs-vox",

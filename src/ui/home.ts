@@ -1,7 +1,8 @@
 import { startHeroCanvas } from './heroCanvas';
 import { startHeroScene, type HeroScene } from './heroScene';
 
-import { SPOTIFY_ARTISTS } from '../config/spotify';
+import { CATEGORIES, SPOTIFY_ARTISTS, type Category } from '../config/spotify';
+import { chooseAct, chooseCategory, indexesIn, loadCategory } from './category';
 import { mountSeason } from './seasonal';
 import { onCounts, startCounters } from './counters';
 
@@ -9,6 +10,8 @@ const CREATOR_URL = 'https://www.linkedin.com/in/harshadprabhu';
 
 export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void }) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  // DJs or bands: the same choice sits by Enter and over the lineup
+  const kinds = (where: string) => `<div class="nd-kinds" role="group" aria-label="${where}">${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>`;
   root.innerHTML = `
   <div class="home nd">
     <div class="nd-sky" aria-hidden="true"><canvas class="nd-gl"></canvas></div>
@@ -21,6 +24,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
         <h1 class="nd-word" aria-label="Neverdawn">NEVER<span>DAWN</span></h1>
         <div class="nd-below">
           <p class="nd-lede">An open-air festival in your browser, and the night doesn't end. Pick who's on and walk in.</p>
+          ${kinds("Who's on")}
           <div class="nd-actions">
             <button class="nd-enter" data-enter>Enter the festival</button>
             <a class="nd-pick" href="#lineup">See the lineup</a>
@@ -31,10 +35,10 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     </section>
 
     <section id="lineup" class="nd-lineup" aria-label="Tonight's lineup">
-      <header class="nd-head"><h2>Tonight</h2><p class="nd-caption" aria-live="polite">${today}</p></header>
-      <ul class="nd-poster">${SPOTIFY_ARTISTS.map((a, i) => `
-        <li><button class="nd-act${a.tribute ? ' is-tribute' : ''}" data-dj="${i}">${a.name}</button></li>`).join('')}
-      </ul>
+      <header class="nd-head"><h2>Tonight</h2><p class="nd-caption" aria-live="polite">${today}</p>${kinds("Show in the lineup")}</header>
+      ${CATEGORIES.map((c) => `<ul class="nd-poster" data-bill="${c.id}">${indexesIn(c.id).map((i) => `
+        <li><button class="nd-act${SPOTIFY_ARTISTS[i].tribute ? ' is-tribute' : ''}" data-dj="${i}">${SPOTIFY_ARTISTS[i].name}</button></li>`).join('')}
+      </ul>`).join('')}
     </section>
 
     <footer class="foot nd-foot">
@@ -76,13 +80,13 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
   const onScroll = () => sky.style.setProperty('--scrim', String(Math.min(1, scrollY / innerHeight) * 0.5));
   addEventListener('scroll', onScroll, { passive: true });
   // hovering a DJ re-lights the gate in their stage colours
-  const rows = root.querySelector<HTMLUListElement>('.nd-poster')!;
+  const rows = root.querySelector<HTMLElement>('.nd-lineup')!;
   const caption = root.querySelector<HTMLElement>('.nd-caption')!;
   const lightFor = (b: HTMLElement | null) => {
     const a = b?.dataset.dj !== undefined ? SPOTIFY_ARTISTS[+b.dataset.dj!] : null;
     scene?.setPalette(a ? (a.tribute ? ['#fff1d6', '#f5c26b', '#3fd0c9'] : a.look.palette) : null);
     // what you'd hear, under the poster
-    caption.innerHTML = a ? `<b>${a.name}</b>: ${a.genre}, ${a.bpm} BPM. ${a.tribute ? `In memory of ${(a as { tributeTo?: string }).tributeTo ?? 'Tim Bergling, 1989–2018'}.` : `${a.set}.`}` : today;
+    caption.innerHTML = a ? `<b>${a.name}</b>: ${a.genre}, ${a.bpm} BPM. ${a.tribute ? `In memory of ${a.tributeTo}.` : `${a.set}.`}` : today;
   };
   rows.addEventListener('pointerover', (e) => lightFor((e.target as HTMLElement).closest<HTMLElement>('[data-dj]')));
   rows.addEventListener('pointerleave', () => lightFor(null));
@@ -97,9 +101,20 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
   root.querySelectorAll<HTMLButtonElement>('[data-enter]').forEach((b) => {
     b.addEventListener('click', () => opts.onEnter(b.dataset.enter || undefined), { once: true });
   });
+  const showKind = (c: Category) => {
+    root.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === c)));
+    root.querySelectorAll<HTMLElement>('[data-bill]').forEach((u) => (u.hidden = u.dataset.bill !== c));
+  };
+  root.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const c = b.dataset.kind as Category;
+      chooseCategory(c);
+      showKind(c);
+    }));
+  showKind(loadCategory());
   root.querySelectorAll<HTMLButtonElement>('[data-dj]').forEach((b) => {
     b.addEventListener('click', () => {
-      sessionStorage.setItem('neverdawn-dj', b.dataset.dj!);
+      chooseAct(+b.dataset.dj!);
       opts.onEnter();
     }, { once: true });
     b.addEventListener('pointerenter', opts.onPreload, { once: true });

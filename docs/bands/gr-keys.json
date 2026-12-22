@@ -21,7 +21,8 @@
   "shoes": "shoes03",
   "garmentStyles": {
    "camp_shirt": {
-    "color": "#3b2a4a"
+    "color": "#3b2a4a",
+    "pattern": "solid"
    },
    "trousers": {
     "color": "#18181c",

@@ -460,7 +460,8 @@ export class FestivalEngine {
   private async loadCharactersNow(onProgress?: (done: number, total: number) => void) {
     // an act with a model of its own stands in for the default DJ, whose 2.6 MB model is then
     // never downloaded (it's only needed for an act without one)
-    const actBody = typeof this.act?.look.body === 'string' ? this.act.look.body : null;
+    // (a band's look names no file: its members are loaded by setAct)
+    const actBody = !this.act?.band && typeof this.act?.look.body === 'string' ? this.act.look.body : null;
     const files = [actBody ?? DJ_FILE, ...CROWD_FILES.slice(0, QUALITY[this.qualityLevel].crowdModels)];
     let done = 0;
     const tick = () => onProgress?.(++done, files.length);

@@ -54,6 +54,11 @@ interface Arm {
   /** a smoothed copy of the target, so hands glide between positions */
   smooth: THREE.Vector3;
   fresh: boolean;
+  /** the hand's own axes (in the hand bone's frame): which way its fingers point and its palm faces */
+  fingers: THREE.Vector3;
+  palm: THREE.Vector3;
+  /** every finger joint: open (as posed at rest), closed round a neck, stick or mic, or lightly bent */
+  joints: { bone: THREE.Object3D; open: THREE.Quaternion; fist: THREE.Quaternion; pick: THREE.Quaternion }[];
 }
 
 const _s = new THREE.Vector3(), _d = new THREE.Vector3(), _pp = new THREE.Vector3(), _e = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -92,6 +97,54 @@ function aimY(obj: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3) {
   const dir = _v3.subVectors(to, from);
   if (dir.lengthSq() < 1e-8) return;
   obj.quaternion.setFromUnitVectors(_up, dir.normalize());
+}
+
+const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4();
+/** rotation taking the axis pair (f, n) to world directions (F, N) */
+function frame(f: THREE.Vector3, n: THREE.Vector3, out: THREE.Matrix4) {
+  _y.copy(f).normalize();
+  _z.copy(n).addScaledVector(_y, -n.dot(_y)).normalize();
+  return out.makeBasis(_x.crossVectors(_y, _z), _y, _z);
+}
+
+/** Turn a hand so its fingers point along `fingers` with the palm facing `palm` (world directions). */
+function turnHand(arm: Arm, fingers: THREE.Vector3, palm: THREE.Vector3) {
+  frame(arm.fingers, arm.palm, _m1).transpose();
+  frame(fingers, palm, _m2).multiply(_m1);
+  arm.hand.parent!.getWorldQuaternion(_q1).invert();
+  arm.hand.quaternion.copy(_q1.multiply(_q2.setFromRotationMatrix(_m2)));
+}
+
+function setFingers(arm: Arm, pose: 'open' | 'fist' | 'pick') {
+  for (const j of arm.joints) j.bone.quaternion.copy(j[pose]);
+}
+
+/** A hand's axes and finger poses, measured from the resting character. */
+function measureHand(hand: THREE.Bone, pre: string, side: number): Pick<Arm, 'fingers' | 'palm' | 'joints'> {
+  const find = (n: string) => hand.getObjectByName(`${pre}Hand${n}`);
+  const inHand = (o: THREE.Object3D) => hand.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
+  const mid = find('Middle1'), idx = find('Index1'), pinky = find('Pinky1');
+  if (!mid || !idx || !pinky) return { fingers: new THREE.Vector3(0, 1, 0), palm: new THREE.Vector3(0, 0, 1), joints: [] };
+  const fingers = inHand(mid).normalize();
+  const across = inHand(idx).sub(inHand(pinky)).normalize();
+  const palm = new THREE.Vector3().crossVectors(fingers, across).multiplyScalar(side).normalize();
+  const bend = new THREE.Vector3().crossVectors(fingers, palm).normalize();
+  const handQ = hand.getWorldQuaternion(new THREE.Quaternion());
+  const joints: Arm['joints'] = [];
+  // knuckle, middle and end joint (radians)
+  const FIST = [1.0, 1.25, 0.6], PICK = [0.45, 0.7, 0.4];
+  for (const name of ['Index', 'Middle', 'Ring', 'Pinky'])
+    for (let k = 0; k < 3; k++) {
+      const bone = find(name + (k + 1));
+      if (!bone) continue;
+      // the bend axis as seen by this joint's parent (it stays put as the finger curls)
+      const parentQ = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
+      const axis = bend.clone().applyQuaternion(handQ).applyQuaternion(parentQ.invert());
+      const open = bone.quaternion.clone();
+      const at = (a: number) => new THREE.Quaternion().setFromAxisAngle(axis, a).multiply(open);
+      joints.push({ bone, open, fist: at(FIST[k]), pick: at(PICK[k]) });
+    }
+  return { fingers, palm, joints };
 }
 
 class Member {
@@ -143,7 +196,7 @@ class Member {
     for (const [k, n] of Object.entries(CLIP_NAMES) as [Clip, string][]) {
       const clip = gltf.animations.find((a) => a.name === n);
       if (clip) {
-        const a = this.mixer.clipAction(clip);
+        const a = this.mixer.clipAction(k === 'crouch' && spec.role !== 'vocals' ? this.halfCrouch(clip, gltf) : clip);
         a.setLoop(THREE.LoopRepeat, Infinity);
         this.actions[k] = a;
       }
@@ -168,7 +221,7 @@ class Member {
       const upper = b(`${pre}Arm`), fore = b(`${pre}ForeArm`), hand = b(`${pre}Hand`);
       const a = upper.getWorldPosition(new THREE.Vector3()).distanceTo(fore.getWorldPosition(new THREE.Vector3()));
       const bb = fore.getWorldPosition(new THREE.Vector3()).distanceTo(hand.getWorldPosition(new THREE.Vector3()));
-      return { upper, fore, hand, a, b: bb, side, w: 0, target: new THREE.Vector3(), smooth: new THREE.Vector3(), fresh: true };
+      return { upper, fore, hand, a, b: bb, side, w: 0, target: new THREE.Vector3(), smooth: new THREE.Vector3(), fresh: true, ...measureHand(hand, pre, side) };
     };
     this.arms = { L: arm('Left', 1), R: arm('Right', -1) };
     this.home = new THREE.Vector3(spec.at[0], 0, spec.at[1]);
@@ -176,6 +229,48 @@ class Member {
     this.goal = this.home.clone();
     this.play('idle', 0);
   }
+
+  /** A player's low stance: halfway into the crouch with the back upright, so the guitar stays in their hands. */
+  private halfCrouch(crouch: THREE.AnimationClip, gltf: GLTF) {
+    const idle = gltf.animations.find((a) => a.name === CLIP_NAMES.idle);
+    if (!idle) return crouch;
+    const out = crouch.clone();
+    const q = new THREE.Quaternion(), qi = new THREE.Quaternion();
+    for (const t of out.tracks) {
+      // (a joint that never moves in the idle has no track there: it keeps its resting pose)
+      const dot = t.name.lastIndexOf('.');
+      const node = this.model.getObjectByName(t.name.slice(0, dot));
+      const still = node && (node as unknown as Record<string, { toArray(): number[] }>)[t.name.slice(dot + 1)]?.toArray();
+      const from = idle.tracks.find((i) => i.name === t.name)?.values ?? still;
+      if (!from) continue;
+      const k = /Leg|Foot|Toe|UpLeg|Hips/.test(t.name) ? 0.5 : 0.05;
+      const n = t.getValueSize(), v = t.values;
+      for (let i = 0; i < v.length; i += n) {
+        if (n === 4) q.fromArray(v, i).slerp(qi.fromArray(from as number[], 0), 1 - k).toArray(v, i);
+        else for (let c = 0; c < n; c++) v[i + c] = from[c] + (v[i + c] - from[c]) * k;
+      }
+    }
+    // the crouch tips the hips forward: turn the back so the player still stands upright
+    const track = (c: THREE.AnimationClip, n: string) => c.tracks.find((t) => t.name === `${n}.quaternion`);
+    const hips = track(out, 'Hips'), hipsUp = track(idle, 'Hips'), back = track(out, 'Spine'), backUp = track(idle, 'Spine');
+    if (hips && hipsUp && back && backUp) {
+      q.fromArray(hips.values, 0).invert().multiply(qi.fromArray(hipsUp.values, 0)).multiply(new THREE.Quaternion().fromArray(backUp.values, 0));
+      for (let i = 0; i < back.values.length; i += 4) q.toArray(back.values, i);
+    }
+    // blending joints doesn't keep the feet where they were: find how far to drop so they stand
+    const foot = this.model.getObjectByName('LeftFoot'), foot2 = this.model.getObjectByName('RightFoot');
+    if (foot && foot2) {
+      const low = () => Math.min(foot.getWorldPosition(_v).y, foot2.getWorldPosition(_v2).y);
+      const rest = this.snapshot();
+      this.applyFrame(idle);
+      const stand = low();
+      this.applyFrame(out);
+      this.crouchDrop = stand - low();
+      this.restore(rest);
+    }
+    return out;
+  }
+  private crouchDrop = 0;
 
   /** Set the bones to a clip's first frame by hand (the mixer is not involved), for measuring. */
   applyFrame(clip: THREE.AnimationClip) {
@@ -255,6 +350,8 @@ class Member {
     this.group.rotation.y = this.yaw;
     const shift = this.clip === 'sit' ? this.sitBack : 0;
     this.model.position.z += (shift - this.model.position.z) * (dt > 0 ? damp(5, dt) : 1);
+    const drop = this.clip === 'crouch' ? this.crouchDrop : 0;
+    this.model.position.y += (drop - this.model.position.y) * (dt > 0 ? damp(8, dt) : 1);
   }
 
   /** a direction in the member's own frame (x = their left, z = forward) turned into world space */
@@ -271,6 +368,18 @@ class Member {
       arm.fresh = false;
     } else arm.smooth.lerp(target, damp(rate, dt));
     solveArm(arm, arm.smooth, this.local(pole[0] * arm.side, pole[1], pole[2], _v2), arm.w);
+  }
+
+  private posed: [THREE.Bone, THREE.Quaternion][] | null = null;
+  /**
+   * Advance the clip. three.js doesn't rewrite a joint whose animated value hasn't changed, so what
+   * nod() added last frame is taken off first; otherwise the nods pile up until they fold over.
+   */
+  animate(dt: number) {
+    this.posed ??= [this.bone.spine2, this.bone.neck].map((b) => [b, b.quaternion.clone()]);
+    for (const [b, q] of this.posed) b.quaternion.copy(q);
+    this.mixer.update(dt);
+    for (const [b, q] of this.posed) q.copy(b.quaternion);
   }
 
   /** nod the head (and a little of the chest) forward by `a` radians */
@@ -499,6 +608,7 @@ export class Band {
 
     for (const m of this.members) {
       if (changed) this.decide(m, f, block);
+      if (m.walking) this.stepAround(m, dt);
       switch (m.spec.role) {
         case 'drums': this.drums(m, f, dt, beatT); break;
         case 'guitar': case 'bass': this.strings(m, f, dt, beatT); break;
@@ -519,6 +629,23 @@ export class Band {
       this.vocalist.bone.head.getWorldPosition(FOCUS.head);
       this.vocalist.arms.R.hand.getWorldPosition(FOCUS.hands);
     }
+  }
+
+  /** walking players go round each other, not through */
+  private stepAround(m: Member, dt: number) {
+    for (const o of this.members) {
+      if (o === m || Math.abs(o.baseY - m.baseY) > 0.1) continue;
+      const dx = m.pos.x - o.pos.x, dz = m.pos.z - o.pos.z, d = Math.hypot(dx, dz);
+      if (d > 1.1 || d < 1e-3) continue;
+      // pass on the crowd's side, where there's room
+      m.pos.x += (dx / d) * (1.1 - d) * damp(6, dt);
+      m.pos.z += ((dz / d) * 0.5 + 0.9) * (1.1 - d) * damp(6, dt);
+      // and never closer than this, however fast they run
+      const close = Math.max(0, 0.85 - d);
+      m.pos.x += (dx / d) * close;
+      m.pos.z += (dz / d) * close;
+    }
+    m.pos.z = Math.min(m.pos.z, -11.2);
   }
 
   /** what each member does for the next four beats */
@@ -741,7 +868,7 @@ export class Band {
     if (clip === 'cheer' || clip === 'clap') micToMouth = false;
     m.play(clip);
     m.sync(f, dt);
-    m.mixer.update(dt);
+    m.animate(dt);
     m.group.updateMatrixWorld(true);
     if (playing && clip !== 'walk' && clip !== 'sit') m.nod((this.spec.headbang ?? 0.3) * 0.25 * pulse * (st === 'drop' ? 1 : 0.4));
 
@@ -756,12 +883,16 @@ export class Band {
       rightPole = [0.8, -0.7, -0.6];
     }
     if (micToMouth && m.handMic && !rightIK) rightIK = mouth.clone().addScaledVector(fwd, 0.05).addScaledVector(up, -0.13);
-    m.reach(m.arms.R, rightIK ?? m.arms.R.smooth, rightPole, rightIK ? 1 : 0, dt, 14);
-    m.reach(m.arms.L, leftIK ?? m.arms.L.smooth, [0.6, -1, 0.1], leftIK ? 1 : 0, dt, 14);
+    // (a singer with a guitar has both hands on it already)
+    if (!m.guitar) {
+      m.reach(m.arms.R, rightIK ?? m.arms.R.smooth, rightPole, rightIK ? 1 : 0, dt, 14);
+      m.reach(m.arms.L, leftIK ?? m.arms.L.smooth, [0.6, -1, 0.1], leftIK ? 1 : 0, dt, 14);
+    }
 
     // hand mic follows the right hand, pointing at the mouth (or out at the crowd)
     if (m.handMic) {
       m.handMic.visible = !mallets && m.mode !== 'piano' && !(m.mode === 'keys' && arrived);
+      setFingers(m.arms.R, m.handMic.visible ? 'fist' : 'open');
       const hand = m.arms.R.hand.getWorldPosition(new THREE.Vector3());
       const fore = m.arms.R.fore.getWorldPosition(new THREE.Vector3());
       const along = hand.clone().sub(fore).normalize();
@@ -773,6 +904,8 @@ export class Band {
       for (const [i, arm] of [m.arms.R, m.arms.L].entries()) {
         const st2 = this.mallets[i];
         st2.visible = mallets;
+        if (mallets) setFingers(arm, 'fist');
+        else if (!m.handMic || arm !== m.arms.R) setFingers(arm, 'open');
         if (!mallets || !this.bigDrum) continue;
         const hand = arm.hand.getWorldPosition(new THREE.Vector3());
         aimY(st2, hand, this.bigDrum.hits[i].getWorldPosition(new THREE.Vector3()).addScaledVector(_up, 0.05));
@@ -807,7 +940,7 @@ export class Band {
     if (!playing) clip = m.walking ? 'walk' : 'idle';
     m.play(clip);
     m.sync(f, dt);
-    m.mixer.update(dt);
+    m.animate(dt);
     m.group.updateMatrixWorld(true);
     if (playing) {
       const hb = this.spec.headbang ?? 0.3;
@@ -822,26 +955,45 @@ export class Band {
     if (!g) return;
     const st = f.state;
     const bass = g.kind === 'bass';
-    const q = g.root.getWorldQuaternion(new THREE.Quaternion());
-    const gy = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
-    const gz = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    // the guitar's own directions, read off its matrix (a left-handed one is mirrored): along the
+    // neck towards the headstock, up across the strings, and out of the face
+    const gx = new THREE.Vector3(), gy = new THREE.Vector3(), gz = new THREE.Vector3();
+    g.root.updateWorldMatrix(true, false);
+    g.root.matrixWorld.extractBasis(gx, gy, gz);
+    gx.normalize(); gy.normalize(); gz.normalize();
     // the fretting hand moves to a new chord each bar; lead players solo up the neck on a drop
     const solo = (m.spec.style === 'runner' || m.spec.style === 'roam') && st === 'drop';
     const step = solo ? Math.floor(beatT) : Math.floor(beatT / 4);
-    const want = solo ? 0.7 + 0.3 * hash(step * 1.3) : 0.35 + 0.4 * hash(step * 0.7 + m.home.x);
+    // a bass neck is long: stay in the half nearer the body, so the arm is bent and not stretched
+    const spot = solo ? 0.7 + 0.3 * hash(step * 1.3) : 0.35 + 0.4 * hash(step * 0.7 + m.home.x);
+    const want = bass ? 0.6 + 0.4 * spot : spot;
     if (playing) m.fret += (want - m.fret) * damp(10, dt);
     const nut = g.nut.getWorldPosition(new THREE.Vector3());
     const tw = g.twelfth.getWorldPosition(new THREE.Vector3());
-    const fretP = nut.lerp(tw, m.fret).addScaledVector(gy, -0.045).addScaledVector(gz, -0.03);
+    // the wrist sits below and behind the neck; the hand comes forward under it
+    const fretArm = g.lefty ? m.arms.R : m.arms.L;
+    const shoulder = fretArm.upper.getWorldPosition(new THREE.Vector3());
+    const reachable = (fretArm.a + fretArm.b) * 0.96;
+    const fretP = new THREE.Vector3();
+    // a shorter arm on a long neck plays nearer the body, instead of stopping short of the strings
+    for (let at = m.fret; at < 1.7; at += 0.04) {
+      fretP.lerpVectors(nut, tw, at).addScaledVector(gy, -0.075).addScaledVector(gz, -0.085);
+      if (fretP.distanceTo(shoulder) <= reachable) break;
+    }
     // strumming: eighths (sixteenths when it's heavy), bass plucks quarters or eighths
     const rate = !playing ? 0 : bass ? (st === 'drop' ? 2 : 1) : st === 'drop' ? ((this.spec.headbang ?? 0) > 0.7 ? 4 : 2) : st === 'breakdown' || st === 'calm' ? 1 : 2;
     const amp = bass ? 0.025 : 0.055;
     const osc = rate ? Math.sin(beatT * rate * Math.PI) * amp : 0;
-    const strumP = g.strum.getWorldPosition(new THREE.Vector3()).addScaledVector(gz, 0.07).addScaledVector(gy, -0.02 + osc);
-    const fretArm = g.lefty ? m.arms.R : m.arms.L;
+    const strumP = g.strum.getWorldPosition(new THREE.Vector3()).addScaledVector(gz, 0.055).addScaledVector(gy, 0.05 + osc).addScaledVector(gx, -0.06);
     const strumArm = g.lefty ? m.arms.L : m.arms.R;
-    m.reach(fretArm, fretP, [0.5, -1, -0.15], 1, dt, 22);
-    m.reach(strumArm, strumP, [0.9, -0.5, -0.55], 1, dt, 40);
+    // (both stay locked to the guitar, however the player jumps: only the chord changes are eased)
+    m.reach(fretArm, fretP, [0.5, -1, -0.15], 1, dt, 1e4);
+    m.reach(strumArm, strumP, [0.9, -0.5, -0.55], 1, dt, 1e4);
+    // fingers curl up round the neck onto the strings; the other hand hangs over them, palm in
+    turnHand(fretArm, _v.copy(gz).multiplyScalar(0.85).addScaledVector(gy, 0.4).addScaledVector(gx, 0.15), _v2.copy(gy).addScaledVector(gz, -0.3));
+    setFingers(fretArm, 'fist');
+    turnHand(strumArm, _v.copy(gx).multiplyScalar(0.75).addScaledVector(gy, -0.6), _v2.copy(gz).negate());
+    setFingers(strumArm, 'pick');
   }
 
   // ---- drums ------------------------------------------------------------------------------------
@@ -854,7 +1006,7 @@ export class Band {
     m.move(dt);
     m.play('sit');
     m.sync(f, dt);
-    m.mixer.update(dt);
+    m.animate(dt);
     m.group.updateMatrixWorld(true);
     const beat = f.beatCount;
     const bar = Math.floor(beat / 4);
@@ -900,6 +1052,7 @@ export class Band {
       [m.arms.R, rPiece, rRate, 0, m.sticks[0]],
       [m.arms.L, lPiece, lRate, lOff, m.sticks[1]],
     ] as [Arm, Piece, number, number, THREE.Group][]) {
+      setFingers(arm, 'fist');
       const p = kit.pieces[piece];
       const hit = p.hit.getWorldPosition(new THREE.Vector3());
       let lift = 0.12;
@@ -927,7 +1080,7 @@ export class Band {
     m.move(dt);
     m.play('idle');
     m.sync(f, dt);
-    m.mixer.update(dt);
+    m.animate(dt);
     m.group.updateMatrixWorld(true);
     const press = f.playing ? 0.01 * Math.max(0, Math.cos(f.beatPhase * Math.PI * 2)) : 0;
     const chord = Math.floor(beatT / 4);
@@ -946,7 +1099,7 @@ export class Band {
     const cheer = f.playing && f.state === 'drop' && sinceDrop < 4;
     m.play(cheer ? 'cheer' : f.playing && f.state !== 'calm' ? 'groove' : 'idle');
     m.sync(f, dt);
-    m.mixer.update(dt);
+    m.animate(dt);
     m.group.updateMatrixWorld(true);
     for (const [i, arm] of [m.arms.R, m.arms.L].entries()) {
       const p = desk.decks[i].getWorldPosition(new THREE.Vector3());

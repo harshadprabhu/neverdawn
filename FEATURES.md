@@ -138,3 +138,9 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - If the stage still is not ready when the doors open, a buffering scene shows instead of a still frame: a sweeping light arc over a pulsing horizon, and short lines that cycle (Soundcheck, Aiming the lasers, Warming up the crowd, Almost showtime). It runs on the graphics card's compositor, so it keeps moving even while the page is busy.
 - Everyone dances only while music plays. Pause and the DJ, the performers and the whole crowd stop and stand easy, breathing; press play and they all start again on the beat. A late progress message from SoundCloud after a pause no longer restarts the show.
 - Space plays and pauses the SoundCloud player too, not only the built-in sound.
+
+## Rock bands (22 Dec 2026)
+
+- Ten bands with their real live line-ups, played by original characters: Linkin Park, Imagine Dragons, Queen, Coldplay, Black Sabbath, AC/DC, Metallica, Guns N' Roses, Foo Fighters, Red Hot Chili Peppers. Sources: `docs/bands/README.md`.
+- Pick DJs or Bands on the homepage or during the show. Only the chosen act downloads, and the browser keeps it.
+- Measured over 3 minutes of music per band: hands stay on the guitar and bass necks, players stay upright and keep clear of each other.

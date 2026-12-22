@@ -18,15 +18,16 @@
   "hairTint": "#1a1414",
   "facialHair": "stubble",
   "beardColor": "#1a1414",
-  "top": "tunic",
+  "top": "camp_shirt",
   "bottom": "trousers",
   "shoes": "combat_boots",
   "garmentStyles": {
-   "tunic": {
-    "color": "#121214"
-   },
    "trousers": {
     "color": "#111114",
+    "pattern": "solid"
+   },
+   "camp_shirt": {
+    "color": "#121214",
     "pattern": "solid"
    }
   },

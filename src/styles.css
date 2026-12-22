@@ -264,6 +264,12 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .lc-now { display: none; flex: none; font-size: 12px; font-weight: 600; color: var(--c1); }
 .lineup-card.on .lc-now { display: block; }
 .lineup-card.on { background: rgba(255,255,255,0.06); }
+/* DJs or bands */
+.nd-kinds { display: inline-flex; gap: 18px; }
+.nd-kinds button { min-height: 44px; padding: 0 2px; border: 0; background: none; color: #b3afd2; font: 900 24px/1 var(--poster); text-transform: uppercase; border-bottom: 3px solid transparent; }
+.nd-kinds button:hover { color: #fff; }
+.nd-kinds button[aria-pressed='true'] { color: #fff; border-bottom-color: #ffb35c; }
+.nd-below .nd-kinds { margin: 0 0 16px; }
 .lineup-btns { display: flex; gap: 8px; flex: none; }
 .close-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px 0 11px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.1); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
 .close-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }

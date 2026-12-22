@@ -1,3 +1,4 @@
+import { pickAct } from './ui/category';
 import './styles.css';
 import { getAudioEngine } from './audio/AudioEngine';
 import { PERFORMERS } from './config/performers';
@@ -19,12 +20,7 @@ function showHome() {
 
 /** Who plays first: the DJ picked on the homepage, else a random one (the show reads the same pick). */
 function firstPick() {
-  let pick = Number(sessionStorage.getItem('neverdawn-dj') ?? NaN);
-  if (!Number.isInteger(pick) || !SPOTIFY_ARTISTS[pick]) {
-    pick = Math.floor(Math.random() * SPOTIFY_ARTISTS.length);
-    sessionStorage.setItem('neverdawn-dj', String(pick));
-  }
-  return SPOTIFY_ARTISTS[pick];
+  return SPOTIFY_ARTISTS[pickAct()];
 }
 
 /** A pointer reached Enter: fetch the show's code and start SoundCloud's player for the first act. */
