@@ -63,6 +63,9 @@ export interface MountOptions {
   onMusic?: () => void;
 }
 
+/** "Queen are setting up", but "Eminem is" */
+const settingText = (a: SpotifyArtist) => `${a.name} ${a.band && !a.band.rap ? 'are' : 'is'} setting up…`;
+
 export function mountExperience(root: HTMLElement, performer: PerformerConfig, onExit: () => void, opts: MountOptions = {}) {
   let musicTold = false;
   let gone = false;
@@ -399,11 +402,11 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     showKind(categoryOf(a));
     // a band's members download the first time they're picked; say so once the show is running
     const settingUp = !!a.band && showOpen;
-    if (settingUp) showToast(`${a.name} are setting up…`, 0);
+    if (settingUp) showToast(settingText(a), 0);
     const ready = engine.setAct({ name: a.name, look: a.look, band: a.band, message: a.message });
     void loadScores(a.name);
     actReady = ready;
-    void ready.finally(() => { if (settingUp && actReady === ready && toast.textContent === `${a.name} are setting up…`) showToast(null); });
+    void ready.finally(() => { if (settingUp && actReady === ready && toast.textContent === settingText(a)) showToast(null); });
     $<HTMLElement>('.now-dj b').textContent = a.name;
     $<HTMLElement>('.dj-genre-hud').textContent = a.genre;
     // the player's bar already shows the song

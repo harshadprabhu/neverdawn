@@ -1,8 +1,8 @@
 /** The scores (see score.ts) of the songs an act plays, worked out ahead by scripts/songs/build-scores.ts. */
 import type { Score } from './score';
+import { slug } from '../config/slug';
 
 const books = new Map<string, Promise<Record<string, Score>>>();
-const slug = (n: string) => n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /** the scores of one act's songs (a small file, fetched once) */
 export function loadScores(act: string) {

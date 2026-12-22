@@ -1234,7 +1234,8 @@ export class Band {
       // the hand rises after a beat and drops fast onto the next one
       const lift = (p: number) => Math.pow(Math.sin(Math.PI * Math.pow(p, 1.5)), 0.9), side = Math.sin((beatT * Math.PI) / 2);
       const hand = shoulder(m.arms.L);
-      const hard = 0.7 + 0.5 * song!.hit(Math.ceil(beatT));
+      // (the hand is still on its way down when the song is changed: there is no song for a moment)
+      const hard = 0.7 + 0.5 * (song ? song.hit(Math.ceil(beatT)) : 0.5);
       if (move === 0) { // chopping: edge of the hand down, out in front
         hand.addScaledVector(fwd, 0.4).addScaledVector(up, -0.16 + 0.24 * lift(ph) * hard).addScaledVector(left, -0.04);
         palm = [m.local(-0.1, 0.25 + 0.5 * lift(ph), 1), m.local(-1, 0, 0)];

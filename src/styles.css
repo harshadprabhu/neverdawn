@@ -446,7 +446,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .nd-poster li:nth-child(-n+3) { font-size: 1.45em; }
 .nd-poster li { display: inline-flex; align-items: baseline; }
 .nd-poster li:not(:last-child)::after { content: ''; width: 0.14em; height: 0.14em; margin: 0 0.34em; border-radius: 50%; background: var(--amber); align-self: center; flex: none; }
-.nd-act { padding: 0; border: 0; background: none; color: var(--mist); font: inherit; text-transform: inherit; text-align: left; cursor: pointer; transition: color 0.15s; }
+.nd-act { padding: 0; border: 0; background: none; color: var(--mist); text-decoration: none; font: inherit; text-transform: inherit; text-align: left; cursor: pointer; transition: color 0.15s; }
 .nd-act:hover, .nd-act:focus-visible { color: var(--amber); }
 .nd-act:focus-visible { outline: 2px solid var(--mist); outline-offset: 4px; }
 .nd-act.is-tribute { color: transparent; -webkit-text-stroke: 1.5px #fff1d6; }
@@ -454,6 +454,11 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 /* hovering a name floods the row with that DJ's own stage colours */
 /* the tribute row stays quieter: candle-warm, no colour flood */
 
+/* an act's own page: what they play */
+h1.nd-lede { font-weight: 500; }
+.nd-set .nd-head p { max-width: 62ch; color: #d3cfee; }
+.nd-songs { list-style: none; margin: 0; padding: 22px 0 0; border-top: 1px solid rgba(236,233,255,0.14); columns: 3 220px; column-gap: 32px; color: var(--mist); font-size: 16px; line-height: 2; }
+.nd-songs li { break-inside: avoid; }
 .nd-foot { color: var(--haze); max-width: 1200px; margin: 0 auto; padding: clamp(56px, 8vw, 100px) clamp(18px, 5vw, 64px) 40px; font-size: 14px; }
 .nd-foot p { margin: 0 0 6px; max-width: 75ch; }
 .nd-foot a { color: var(--mist); }

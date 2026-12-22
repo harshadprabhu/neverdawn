@@ -2,3 +2,8 @@
 # change under the same address and browsers may keep them for a year.
 /models/*
   Cache-Control: public, max-age=31536000, immutable
+# the copy at the Pages address stays out of search results: only neverdawn.live is listed
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+/og/*
+  Cache-Control: public, max-age=604800

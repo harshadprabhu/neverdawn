@@ -1,4 +1,5 @@
-import { pickAct } from './ui/category';
+import { chooseAct, pickAct } from './ui/category';
+import { actAt } from './ui/homeMarkup';
 import './styles.css';
 import { getAudioEngine } from './audio/AudioEngine';
 import { PERFORMERS } from './config/performers';
@@ -7,15 +8,20 @@ import { SPOTIFY_ARTISTS } from './config/spotify';
 import { loadPrefs } from './ui/prefs';
 import { isPhone } from './ui/device';
 import { warmMusic } from './ui/player';
+import { TITLE } from './config/site';
 
 const root = document.getElementById('root')!;
 let disposeView: (() => void) | null = null;
 const loadExperience = () => import('./ui/experience');
 
+// an act's own page (like /eminem) is the same homepage with that act on
+let pageAct = actAt(location.pathname);
+if (pageAct !== null) chooseAct(pageAct);
+
 function showHome() {
   disposeView?.();
   window.scrollTo(0, 0);
-  disposeView = renderHome(root, { onEnter: enter, onPreload: preload });
+  disposeView = renderHome(root, { onEnter: enter, onPreload: preload, act: pageAct });
 }
 
 /** Who plays first: the DJ picked on the homepage, else a random one (the show reads the same pick). */
@@ -148,12 +154,24 @@ function doorsMarkup(dj: (typeof SPOTIFY_ARTISTS)[number]) {
 
 function exit() {
   getAudioEngine().stopAll();
+  if (pageAct !== null) {
+    // back out of the show: the main page
+    pageAct = null;
+    history.replaceState(null, '', './');
+    document.title = TITLE;
+  }
   showHome();
 }
 
 // a TV that the show was cast to opens straight into the festival in TV mode
 if (location.hash === '#tv') void enter();
-else showHome();
+else {
+  showHome();
+  // Enter was tapped before this code had arrived (index.html notes it)
+  const w = window as unknown as { ndReady?: boolean; ndEarly?: boolean };
+  w.ndReady = true;
+  if (w.ndEarly) void enter();
+}
 
 // ---- stale-copy check -------------------------------------------------------------------
 // If the live site has a newer build than the one this page loaded (a phone holding an old

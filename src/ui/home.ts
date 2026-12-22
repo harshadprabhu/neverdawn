@@ -1,51 +1,16 @@
 import { startHeroCanvas } from './heroCanvas';
 import { startHeroScene, type HeroScene } from './heroScene';
 
-import { SOUNDCLOUD } from '../config/soundcloud';
-import { CATEGORIES, SPOTIFY_ARTISTS, type Category } from '../config/spotify';
-import { chooseAct, chooseCategory, indexesIn, loadCategory } from './category';
+import { SPOTIFY_ARTISTS, type Category } from '../config/spotify';
+import { chooseAct, chooseCategory, loadCategory } from './category';
+import { homeMarkup } from './homeMarkup';
 import { mountSeason } from './seasonal';
 import { onCounts, startCounters } from './counters';
 import { mountSupport } from './support';
 
-export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void }) {
+export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void; act?: number | null }) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  // DJs, bands or rap: the same choice sits by Enter and over the lineup
-  const kinds = (where: string) => `<div class="nd-kinds" role="group" aria-label="${where}">${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>`;
-  root.innerHTML = `
-  <div class="home nd">
-    <div class="nd-sky" aria-hidden="true"><canvas class="nd-gl"></canvas></div>
-    <section class="nd-hero">
-      <header class="nd-top">
-        <span class="nd-mark">Neverdawn</span>
-        <nav><a href="#lineup">Lineup</a><button type="button" class="nd-support" aria-haspopup="dialog">Support us</button></nav>
-      </header>
-      <div class="nd-copy">
-        <h1 class="nd-word" aria-label="Neverdawn">NEVER<span>DAWN</span></h1>
-        <div class="nd-below">
-          <p class="nd-lede">An open-air festival in your browser, and the night doesn't end. Pick who's on and walk in.</p>
-          ${kinds("Who's on")}
-          <div class="nd-actions">
-            <button class="nd-enter" data-enter>Enter the festival</button>
-            <a class="nd-pick" href="#lineup">See the lineup</a>
-          </div>
-          <p class="nd-count" aria-live="polite" hidden><span class="nc-visits" hidden><b></b> visits</span><span class="nc-online" hidden><b></b> here now</span></p>
-        </div>
-      </div>
-    </section>
-
-    <section id="lineup" class="nd-lineup" aria-label="Tonight's lineup">
-      <header class="nd-head"><h2>Tonight</h2><p class="nd-caption" aria-live="polite">${today}</p>${kinds("Show in the lineup")}</header>
-      ${CATEGORIES.map((c) => `<ul class="nd-poster" data-bill="${c.id}">${indexesIn(c.id).map((i) => `
-        <li><button class="nd-act${SPOTIFY_ARTISTS[i].tribute ? ' is-tribute' : ''}" data-dj="${i}">${SPOTIFY_ARTISTS[i].name}</button></li>`).join('')}
-      </ul>`).join('')}
-    </section>
-
-    <footer class="foot nd-foot">
-      <p>${SOUNDCLOUD ? "The music plays in SoundCloud's own player, from the artists' pages there. SoundCloud and the artists don't endorse this site." : "The songs play from YouTube, almost all from official uploads, which can carry YouTube's adverts."} The people on stage are digital performers dressed in each artist's style; their faces are made up.</p>
-      <p class="credits">Crowd, bands and DJs: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>). Song timing: <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>. Built with three.js.</p>
-    </footer>
-  </div>`;
+  root.innerHTML = homeMarkup(opts.act ?? null, today);
 
   // the 3D gate; the 2D night sky stands in where WebGL isn't available
   const sky = root.querySelector<HTMLDivElement>('.nd-sky')!;
@@ -80,7 +45,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
   const onScroll = () => sky.style.setProperty('--scrim', String(Math.min(1, scrollY / innerHeight) * 0.5));
   addEventListener('scroll', onScroll, { passive: true });
   // hovering a DJ re-lights the gate in their stage colours
-  const rows = root.querySelector<HTMLElement>('.nd-lineup')!;
+  const rows = root.querySelector<HTMLElement>('#lineup')!;
   const caption = root.querySelector<HTMLElement>('.nd-caption')!;
   const lightFor = (b: HTMLElement | null) => {
     const a = b?.dataset.dj !== undefined ? SPOTIFY_ARTISTS[+b.dataset.dj!] : null;
@@ -113,11 +78,14 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     }));
   showKind(loadCategory());
   mountSupport(root.querySelector<HTMLElement>('.home')!, root.querySelector<HTMLElement>('.nd-support')!);
-  root.querySelectorAll<HTMLButtonElement>('[data-dj]').forEach((b) => {
-    b.addEventListener('click', () => {
+  // each name is a link to the act's own page; a plain click walks straight in
+  root.querySelectorAll<HTMLAnchorElement>('[data-dj]').forEach((b) => {
+    b.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
       chooseAct(+b.dataset.dj!);
       opts.onEnter();
-    }, { once: true });
+    });
     b.addEventListener('pointerenter', opts.onPreload, { once: true });
     b.addEventListener('focus', opts.onPreload, { once: true });
   });

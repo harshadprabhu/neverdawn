@@ -183,3 +183,14 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Sing along | on/off switch in the player: the words light up as they are sung |
 | The name at the top | opens the lineup, to change the artist, the song, or between DJs, bands and rap |
 | Support us | on the front page: UPI QR code to scan or download, the UPI ID to copy |
+
+## Search engines and answer engines (22 Dec 2026)
+
+`npm run build` ends with `scripts/seo/pages.ts`, which writes, from the lineup itself:
+
+- the homepage's markup into `index.html`, so it can be read without JavaScript;
+- a page per act (`/eminem`, `/queen`): the same homepage with that act on, their songs and line-up below;
+- `/about`, questions and answers, linked from the footer;
+- titles, descriptions, link previews (`public/og`), schema.org data, `sitemap.xml`, `robots.txt`, `llms.txt`.
+
+The icon is the N and D of the wordmark. The published code is minified, without source maps.

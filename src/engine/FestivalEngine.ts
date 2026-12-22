@@ -689,6 +689,7 @@ export class FestivalEngine {
   readonly firstFrame = new Promise<void>((r) => (this.firstFrameDone = r));
   private compiled: Promise<unknown> | null = null;
   private wanted = false;
+  private badFrames = 0;
 
   start() {
     this.wanted = true;
@@ -711,7 +712,11 @@ export class FestivalEngine {
       try {
         this.frame(dt, Math.min(2, raw));
         this.firstFrameDone();
+        this.badFrames = 0;
       } catch (e) {
+        // one bad frame is skipped; only a scene that keeps failing stops
+        if (!this.badFrames++) console.error(e);
+        if (this.badFrames < 90) return;
         this.stop();
         this.onError?.(`The 3D scene stopped: ${(e as Error).message}`);
       }
