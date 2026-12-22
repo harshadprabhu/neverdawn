@@ -1,12 +1,12 @@
 /**
- * The acts and what they play: ten internationally known DJs and nine rock bands.
- * Each entry opens that artist's official Spotify page (and the official embed player where
- * the page is hosted so that embeds are allowed). Artist IDs were taken from open.spotify.com.
+ * The acts: internationally known DJs and rock bands, whose music plays from their official YouTube
+ * uploads, and two house acts that play free-licence music with no adverts.
  *
  * Their names appear only as a music choice. The on-stage performer stays an original
  * character; nothing here implies these artists are performing or endorse the festival.
  */
 import { BANDS, type BandSpec } from './bands';
+import SETLIST from './setlist.json';
 
 export type Accessory = 'none' | 'visor' | 'cap' | 'halo' | 'shades' | 'band';
 
@@ -35,17 +35,12 @@ export interface SpotifyArtist {
   /** Spotify artist id (DJs only) */
   id?: string;
   look: ActLook;
-  /** official YouTube uploads (the artist's own channel, or the festival/venue that filmed the set) */
-  videos: string[];
-  /** the artist's own SoundCloud profile */
-  soundcloud: string;
-  /** usual tempo for this DJ's style; the light show uses it when SoundCloud lists no tempo */
+  /** usual tempo for this act's style; the light show uses it for songs whose tempo isn't known */
   bpm: number;
-  /**
-   * What they play: their best-known songs, as [SoundCloud track id, title], from their own profile.
-   * Only songs SoundCloud plays in full here; most acts have others that are 30-second previews.
-   */
-  songs: [number, string][];
+  /** what they play, best known first: [YouTube video id, or the file name of an ad-free track; title] */
+  songs: [string, string][];
+  /** plays the site's own ad-free tracks (public/music) instead of YouTube */
+  free?: boolean;
   /** shown as a tribute on the lineup card */
   tribute?: boolean;
   /** who the tribute remembers, as shown on the card */
@@ -54,78 +49,71 @@ export interface SpotifyArtist {
   message?: string;
   /** a live band (rock): its line-up and stage, in place of the DJ booth */
   band?: BandSpec;
-  /** known drop times (seconds) for particular SoundCloud tracks, by track id */
-  drops?: Record<string, number[]>;
 }
 
-/**
- * The set: 25 of the best-known songs across 19 acts. AC/DC and Charlotte de Witte sit out: nothing
- * famous of theirs plays in full on SoundCloud (AC/DC's band is still in bands.ts).
- */
-export const SPOTIFY_ARTISTS: SpotifyArtist[] = [
+/** What each act plays is in setlist.json: up to 25 of their best-known songs, from official YouTube uploads. */
+const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
   { name: 'Martin Garrix', genre: 'Big room / progressive house', id: '60d24wfXkVzDSfLS6hyCjZ',
-    look: { body: 'models/acts/garrix.json', accessory: 'none', accent: '#38e8ff', palette: ['#1f6bff', '#38e8ff', '#ffffff'], hype: 0.7, scratch: 0.3 }, videos: ['sqxFW3RXGdo', '67auoS0oMzU', 'G00dmXhboaw', 'Sf9NZF5qBak', 'ZBB5gESCsZI'], soundcloud: 'https://soundcloud.com/martingarrix', bpm: 128, songs: [[93095969, 'Animals']] },
+    look: { body: 'models/acts/garrix.json', accessory: 'none', accent: '#38e8ff', palette: ['#1f6bff', '#38e8ff', '#ffffff'], hype: 0.7, scratch: 0.3 }, bpm: 128 },
   { name: 'David Guetta', genre: 'EDM / dance pop', id: '1Cs0zKBU1kc0i8ypK3B9ai',
-    look: { body: 'models/acts/guetta.json', accessory: 'none', accent: '#ffb02e', palette: ['#ff7a00', '#ffcf33', '#ff2fb3'], hype: 0.9, scratch: 0.2 }, videos: ['P-Z5iJ2WW1o', 'SJSsfWgtFAk', 'R2ZeYn8x2fg', 'TPN7jk0YBDQ', 'EHDeGSTNCcI'], soundcloud: 'https://soundcloud.com/davidguetta', bpm: 126, songs: [[216540875, 'Titanium']] },
+    look: { body: 'models/acts/guetta.json', accessory: 'none', accent: '#ffb02e', palette: ['#ff7a00', '#ffcf33', '#ff2fb3'], hype: 0.9, scratch: 0.2 }, bpm: 126 },
   { name: 'Tiësto', genre: 'House / trance', id: '2o5jDhtHVPhrJdv3cEQ99Z',
-    look: { body: 'models/acts/tiesto.json', accessory: 'none', accent: '#ffffff', palette: ['#c42bff', '#ff2fb3', '#38e8ff'], hype: 0.6, scratch: 0.3 }, videos: ['NV8dSDnnTYA', 'w3Rfg7boBLM', 'dh8fKVhBiEk'], soundcloud: 'https://soundcloud.com/tiesto', bpm: 128, songs: [[893127532, 'The Business']] },
+    look: { body: 'models/acts/tiesto.json', accessory: 'none', accent: '#ffffff', palette: ['#c42bff', '#ff2fb3', '#38e8ff'], hype: 0.6, scratch: 0.3 }, bpm: 128 },
   { name: 'Armin van Buuren', genre: 'Trance', id: '0SfsnGyD8FpIN4U4WCkBZ5',
-    look: { body: 'models/acts/armin.json', accessory: 'none', accent: '#7fd4ff', palette: ['#1a3cff', '#18d4c8', '#d8f4ff'], hype: 0.5, scratch: 0.1 }, videos: ['_MbTDC_2-Yo', 'mdn4vKFq3DE', 'pmf3I-ZBCVQ', '4h8-9X_JTJI', 'FkbkVbL6a6Y'], soundcloud: 'https://soundcloud.com/arminvanbuuren', bpm: 138, songs: [[444317886, 'Blah Blah Blah']] },
+    look: { body: 'models/acts/armin.json', accessory: 'none', accent: '#7fd4ff', palette: ['#1a3cff', '#18d4c8', '#d8f4ff'], hype: 0.5, scratch: 0.1 }, bpm: 138 },
+  { name: 'Charlotte de Witte', genre: 'Techno', id: '1lJhME1ZpzsEa5M0wW6Mso',
+    look: { body: 'models/acts/witte.json', accessory: 'none', accent: '#ff1a2e', palette: ['#ff1a2e', '#3a0008', '#ffffff'], hype: 0.25, scratch: 0.2 }, bpm: 135 },
   // tribute to Tim Bergling (1989-2018); the performer is an original character, not a likeness
   { name: 'Avicii', genre: 'Progressive house', id: '1vCWHaC5f2uS3yhpwWbIA6', tribute: true, tributeTo: 'Tim Bergling, 1989–2018',
-    look: { body: 'models/acts/avicii.json', accessory: 'none', accent: '#f5c26b', palette: ['#f5a623', '#3fd0c9', '#fff1d6'], hype: 0.7, scratch: 0.2 }, videos: [], soundcloud: 'https://soundcloud.com/aviciiofficial', bpm: 128, songs: [[602800461, 'SOS']] },
+    look: { body: 'models/acts/avicii.json', accessory: 'none', accent: '#f5c26b', palette: ['#f5a623', '#3fd0c9', '#fff1d6'], hype: 0.7, scratch: 0.2 }, bpm: 128 },
   { name: 'Calvin Harris', genre: 'Dance pop / house', id: '7CajNmpbOovFoOoasH2HaY',
-    look: { body: 'models/acts/harris.json', accessory: 'none', accent: '#ff7b54', palette: ['#ff6b4a', '#ffb36b', '#39b7ff'], hype: 0.6, scratch: 0.2 }, videos: ['GEqcQnf05cw', 'Tz8ullZfVvo', '8NCvtqKmKHI', '0ylnK2stNKs'], soundcloud: 'https://soundcloud.com/calvinharris', bpm: 126, songs: [[328309037, 'Feels']] },
+    look: { body: 'models/acts/harris.json', accessory: 'none', accent: '#ff7b54', palette: ['#ff6b4a', '#ffb36b', '#39b7ff'], hype: 0.6, scratch: 0.2 }, bpm: 126 },
   { name: 'Peggy Gou', genre: 'House', id: '2mLA48B366zkELXYx7hcDN',
-    look: { body: 'models/acts/gou.json', accessory: 'none', accent: '#ff7ad9', palette: ['#ff5fc8', '#ffb38a', '#b48cff'], hype: 0.5, scratch: 0.3 }, videos: ['2XF_xFujFjo', '63AIpRUren0', 'sCz5y84dwuA', 'kD0en6bbJPI', 'XKJgVg7Eux0'], soundcloud: 'https://soundcloud.com/peggygou', bpm: 122, songs: [[1534062952, '(It Goes Like) Nanana']] },
+    look: { body: 'models/acts/gou.json', accessory: 'none', accent: '#ff7ad9', palette: ['#ff5fc8', '#ffb38a', '#b48cff'], hype: 0.5, scratch: 0.3 }, bpm: 122 },
   { name: 'Fred again..', genre: 'UK electronic', id: '4oLeXFyACqeem2VImYeBFe',
-    look: { body: 'models/acts/fred.json', accessory: 'none', accent: '#ffcc66', palette: ['#ffaa33', '#f2f2f2', '#6b7cff'], hype: 0.6, scratch: 0.4 }, videos: ['c0-hvjV2A5Y', 'i8Vgo5S-_NM'], soundcloud: 'https://soundcloud.com/fredagain', bpm: 130, songs: [[1343788699, 'Delilah']] },
+    look: { body: 'models/acts/fred.json', accessory: 'none', accent: '#ffcc66', palette: ['#ffaa33', '#f2f2f2', '#6b7cff'], hype: 0.6, scratch: 0.4 }, bpm: 130 },
   { name: 'Skrillex', genre: 'Dubstep / bass', id: '5he5w2lnU9x7JFhnwcekXX',
-    look: { body: 'models/acts/skrillex.json', accessory: 'none', accent: '#9dff00', palette: ['#9dff00', '#ff00b8', '#00e5ff'], hype: 1, scratch: 0.7 }, videos: ['ni2pGkTPLDo', '0GzAJrz9T4s', 'T7SvN0dkQps', 'i8Vgo5S-_NM'], soundcloud: 'https://soundcloud.com/skrillex', bpm: 140, songs: [[21792166, 'Scary Monsters and Nice Sprites']] },
+    look: { body: 'models/acts/skrillex.json', accessory: 'none', accent: '#9dff00', palette: ['#9dff00', '#ff00b8', '#00e5ff'], hype: 1, scratch: 0.7 }, bpm: 140 },
   { name: 'Marshmello', genre: 'Future bass / EDM', id: '64KEffDW9EtZ1y2vBYgq8T',
-    look: { body: 'models/acts/mello.json', accessory: 'none', accent: '#ffb8ea', palette: ['#ff8ad8', '#7fe8ff', '#ffffff'], hype: 0.9, scratch: 0.2 }, videos: ['5YpSezDdpyE', '5M5UiAxHGaQ', 'Mkk9-CVu1qg', 'CbGuNX8Z1XQ'], soundcloud: 'https://soundcloud.com/marshmellomusic', bpm: 128, songs: [[515849589, 'Happier']] },
+    look: { body: 'models/acts/mello.json', accessory: 'none', accent: '#ffb8ea', palette: ['#ff8ad8', '#7fe8ff', '#ffffff'], hype: 0.9, scratch: 0.2 }, bpm: 128 },
   // ---- live rock bands: real line-ups and stage habits, original performers (see src/config/bands.ts)
   // Linkin Park: only songs sung by Chester Bennington
   { name: 'Linkin Park', genre: 'Nu metal / alternative rock', band: BANDS['Linkin Park'], tribute: true, tributeTo: 'Chester Bennington, 1976–2017', message: 'Love you Chester',
-    look: { body: 'dj', accessory: 'none', accent: '#ff3b30', palette: ['#ff3b30', '#f2f2f2', '#3a7bff'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/linkinpark', bpm: 105, songs: [[219074813, 'In the End'], [255824765, 'Numb'], [255824453, "What I've Done"]] },
+    look: { body: 'dj', accessory: 'none', accent: '#ff3b30', palette: ['#ff3b30', '#f2f2f2', '#3a7bff'], hype: 0.8, scratch: 0 }, bpm: 105 },
   { name: 'Imagine Dragons', genre: 'Pop rock', band: BANDS['Imagine Dragons'],
-    look: { body: 'dj', accessory: 'none', accent: '#ff8a00', palette: ['#ff8a00', '#1fd1ff', '#ffffff'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/imaginedragons', bpm: 120, songs: [[256184652, 'Radioactive'], [271224938, 'Demons']] },
+    look: { body: 'dj', accessory: 'none', accent: '#ff8a00', palette: ['#ff8a00', '#1fd1ff', '#ffffff'], hype: 0.8, scratch: 0 }, bpm: 120 },
   { name: 'Queen', genre: 'Rock', band: BANDS['Queen'], tribute: true, tributeTo: 'Freddie Mercury, 1946–1991',
-    look: { body: 'dj', accessory: 'none', accent: '#ffd23f', palette: ['#ffd23f', '#ff2f4f', '#ffffff'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/queen-69312', bpm: 110, songs: [[252514314, 'We Are the Champions'], [257358582, "Don't Stop Me Now"]] },
+    look: { body: 'dj', accessory: 'none', accent: '#ffd23f', palette: ['#ffd23f', '#ff2f4f', '#ffffff'], hype: 0.8, scratch: 0 }, bpm: 110 },
   { name: 'Coldplay', genre: 'Pop rock', band: BANDS['Coldplay'],
-    look: { body: 'dj', accessory: 'none', accent: '#ff4fd8', palette: ['#ff4fd8', '#4dd2ff', '#ffd23f'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/coldplay', bpm: 125, songs: [[255770309, 'Viva La Vida'], [255770358, 'Yellow']] },
+    look: { body: 'dj', accessory: 'none', accent: '#ff4fd8', palette: ['#ff4fd8', '#4dd2ff', '#ffd23f'], hype: 0.8, scratch: 0 }, bpm: 125 },
   { name: 'Black Sabbath', genre: 'Heavy metal', band: BANDS['Black Sabbath'], tribute: true, tributeTo: 'Ozzy Osbourne, 1948–2025',
-    look: { body: 'dj', accessory: 'none', accent: '#ff5a1f', palette: ['#8a0a14', '#ff5a1f', '#5a2a8a'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/blacksabbath', bpm: 100, songs: [[196148785, 'Paranoid']] },
+    look: { body: 'dj', accessory: 'none', accent: '#ff5a1f', palette: ['#8a0a14', '#ff5a1f', '#5a2a8a'], hype: 0.8, scratch: 0 }, bpm: 100 },
+  { name: 'AC/DC', genre: 'Hard rock', band: BANDS['AC/DC'],
+    look: { body: 'dj', accessory: 'none', accent: '#ffcc33', palette: ['#ff2a1a', '#ffcc33', '#ffffff'], hype: 0.8, scratch: 0 }, bpm: 125 },
   { name: 'Metallica', genre: 'Heavy metal', band: BANDS['Metallica'],
-    look: { body: 'dj', accessory: 'none', accent: '#3aa8ff', palette: ['#3aa8ff', '#ffffff', '#ff3030'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/officialmetallica', bpm: 125, songs: [[788079790, 'Enter Sandman'], [788080990, 'Nothing Else Matters']] },
+    look: { body: 'dj', accessory: 'none', accent: '#3aa8ff', palette: ['#3aa8ff', '#ffffff', '#ff3030'], hype: 0.8, scratch: 0 }, bpm: 125 },
   { name: "Guns N' Roses", genre: 'Hard rock', band: BANDS["Guns N' Roses"],
-    look: { body: 'dj', accessory: 'none', accent: '#ff2a2a', palette: ['#ff2a2a', '#ffd23f', '#ff7a2f'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/guns-n-roses-official', bpm: 122, songs: [[253592525, 'Welcome to the Jungle']] },
+    look: { body: 'dj', accessory: 'none', accent: '#ff2a2a', palette: ['#ff2a2a', '#ffd23f', '#ff7a2f'], hype: 0.8, scratch: 0 }, bpm: 122 },
   { name: 'Foo Fighters', genre: 'Alternative rock', band: BANDS['Foo Fighters'],
-    look: { body: 'dj', accessory: 'none', accent: '#ff3b30', palette: ['#ff3b30', '#ffffff', '#ffd23f'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/foofighters', bpm: 130, songs: [[150438358, 'Everlong']] },
+    look: { body: 'dj', accessory: 'none', accent: '#ff3b30', palette: ['#ff3b30', '#ffffff', '#ffd23f'], hype: 0.8, scratch: 0 }, bpm: 130 },
   { name: 'Red Hot Chili Peppers', genre: 'Funk rock', band: BANDS['Red Hot Chili Peppers'],
-    look: { body: 'dj', accessory: 'none', accent: '#ff6a1f', palette: ['#ff6a1f', '#ffd23f', '#3aff8a'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/red-hot-chili-peppers-official', bpm: 110, songs: [[273203104, 'Californication']] },
+    look: { body: 'dj', accessory: 'none', accent: '#ff6a1f', palette: ['#ff6a1f', '#ffd23f', '#3aff8a'], hype: 0.8, scratch: 0 }, bpm: 110 },
+  // ---- ad-free: the site's own files, instrumentals by Kevin MacLeod (CC BY 4.0, credited on the homepage)
+  { name: 'House DJ', genre: 'Dance, no vocals', free: true,
+    look: { body: 'models/acts/harris.json', accessory: 'none', accent: '#ffb35c', palette: ['#ffb35c', '#ff5d8f', '#4f7dff'], hype: 0.7, scratch: 0.3 }, bpm: 128 },
+  { name: 'House Band', genre: 'Rock, no vocals', band: BANDS['House Band'], free: true,
+    look: { body: 'dj', accessory: 'none', accent: '#ff5d8f', palette: ['#ff5d8f', '#ffb35c', '#4f7dff'], hype: 0.8, scratch: 0 }, bpm: 128 },
 ];
+export const SPOTIFY_ARTISTS: SpotifyArtist[] = ACTS.map((a) => ({ ...a, songs: (SETLIST as unknown as Record<string, [string, string][]>)[a.name] ?? [] }));
 
 /** The show categories picked at the start: only the chosen kind of act downloads. */
-export type Category = 'dj' | 'rock';
+export type Category = 'dj' | 'rock' | 'free';
 export const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'dj', label: 'DJs' },
   { id: 'rock', label: 'Bands' },
+  { id: 'free', label: 'Ad-free' },
 ];
-export const categoryOf = (a: SpotifyArtist): Category => (a.band ? 'rock' : 'dj');
+export const categoryOf = (a: SpotifyArtist): Category => (a.free ? 'free' : a.band ? 'rock' : 'dj');
 
-export const spotifyArtistUrl = (a: SpotifyArtist) => `https://open.spotify.com/artist/${a.id}`;
-export const spotifyEmbedUrl = (a: SpotifyArtist) => `https://open.spotify.com/embed/artist/${a.id}?utm_source=generator&theme=0`;
-
-/** YouTube's privacy-enhanced player for an artist: their first video, then the rest as a playlist. */
-export const youtubeEmbedUrl = (a: SpotifyArtist) => {
-  const [first, ...rest] = a.videos;
-  const q = new URLSearchParams({ autoplay: '1', playsinline: '1', rel: '0', modestbranding: '1' });
-  if (rest.length) q.set('playlist', rest.join(','));
-  return `https://www.youtube-nocookie.com/embed/${first}?${q}`;
-};
-export const youtubeWatchUrl = (a: SpotifyArtist) => `https://www.youtube.com/watch?v=${a.videos[0]}`;
-
-/** SoundCloud's slim 20 px audio player with one of the act's songs: play, track name and the SoundCloud logo. */
-export const soundcloudEmbedUrl = (a: SpotifyArtist, song = 0) =>
-  `https://w.soundcloud.com/player/?${new URLSearchParams({ url: `https://api.soundcloud.com/tracks/${a.songs[song][0]}`, auto_play: 'true', color: '#ff2fb3', visual: 'false', show_artwork: 'false', show_comments: 'false', show_user: 'true', show_reposts: 'false', show_teaser: 'false', hide_related: 'true' })}`;
+/** the song's own page, for when the player is blocked */
+export const watchUrl = (id: string) => `https://www.youtube.com/watch?v=${id}`;

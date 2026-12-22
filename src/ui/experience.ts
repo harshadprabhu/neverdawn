@@ -11,12 +11,12 @@ import type { CameraMode } from '../engine/CameraRig';
 import { mountSeason } from './seasonal';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { holdParsing } from '../engine/characters';
-import { dropWarm, loadScApi } from './scWarm';
+import { FilePlayer, YouTubePlayer, type MusicPlayer, type PlayerEvents } from './player';
 import { mountPerfHud, wantsPerfHud } from './perfHud';
 import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
 import { lineupCards } from './lineup';
-import { CATEGORIES, SPOTIFY_ARTISTS, categoryOf, soundcloudEmbedUrl, type Category, type SpotifyArtist } from '../config/spotify';
+import { CATEGORIES, SPOTIFY_ARTISTS, categoryOf, watchUrl, type Category, type SpotifyArtist } from '../config/spotify';
 import { indexesIn, pickAct, saveCategory, stepAct } from './category';
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
@@ -143,25 +143,21 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <div class="lineup" role="listbox" aria-label="Acts">${lineupCards()}
       </div>
     </div>
-    <div class="spotify-dock" hidden>
-      <div class="dock-main">
-      <img class="dock-art" alt="" hidden>
-      <div class="dock-info">
-        <b class="dock-title">Loading…</b>
-        <span class="dock-artist"></span>
-        <div class="dock-seek"><input type="range" min="0" max="1000" value="0" aria-label="Seek"><span class="dock-time">0:00 / 0:00</span></div>
+    <div class="player" hidden>
+      <div class="pl-video" hidden></div>
+      <div class="pl-bar">
+        <input class="pl-seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
+        <div class="pl-info"><b class="pl-title"></b><span class="pl-by"></span></div>
+        <span class="pl-time"></span>
+        <div class="pl-ctl">
+          <button data-mc="prev" aria-label="Previous song" title="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
+          <button data-mc="play" aria-label="Play or pause" title="Play or pause"><svg viewBox="0 0 24 24"><path class="i-play" d="M7 5v14l12-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+          <button data-mc="next" aria-label="Next song" title="Next song"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+          <button data-mc="tap" class="mc-tap" aria-label="Tap along to the beat" title="Tap along to the beat">TAP</button>
+          <button data-mc="hide" aria-label="Hide the player" title="Hide the player"><svg viewBox="0 0 24 24" class="line"><path d="M6 9l6 6 6-6"/></svg></button>
+        </div>
       </div>
-      <div class="dock-ctl">
-        <button data-mc="prev" aria-label="Previous track" title="Previous track"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
-        <button data-mc="play" class="mc-play" aria-label="Play or pause" title="Play or pause"><svg viewBox="0 0 24 24"><path class="i-play" d="M7 5v14l12-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
-        <button data-mc="next" aria-label="Next track" title="Next track"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
-        <button data-mc="tap" class="mc-tap" aria-label="Tap along to the beat" title="Tap along to the beat">TAP</button>
-        <button data-mc="shuffle" aria-label="Shuffle" title="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>
-      </div>
-      <button class="dock-close" data-act="spotify-close" aria-label="Stop the music" title="Stop">✕</button>
-      </div>
-      <span class="dock-label" hidden></span>
-      <div class="dock-frame"></div>
+      <button class="pl-show" data-mc="show" aria-label="Show the player" title="Show the player"><svg viewBox="0 0 24 24"><path class="i-play" d="M7 5v14l12-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
     </div>
     <div class="loader" hidden aria-label="Bringing in the crowd"><div class="bar"><i></i></div></div>
     <div class="hud-bottom glass" hidden>
@@ -346,8 +342,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
 
   // ---- music sources: live set, own file, Spotify ---------------------------------------
   const musicPanel = $<HTMLDivElement>('.music-panel');
-  const dock = $<HTMLDivElement>('.spotify-dock');
-  const dockFrame = $<HTMLDivElement>('.dock-frame');
+  const player = $<HTMLDivElement>('.player');
+  const video = $<HTMLDivElement>('.pl-video');
   let spotifyOn = false;
   /** the act on stage is loaded and in place */
   let actReady: Promise<unknown> = Promise.resolve();
@@ -365,12 +361,13 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const leaveSpotify = () => {
     if (!spotifyOn) return;
     spotifyOn = false;
-    dock.hidden = true;
-    dockFrame.innerHTML = '';
+    player.hidden = true;
+    music?.destroy();
+    music = null;
     $<HTMLElement>('.now-track .title').textContent = 'Nothing playing. Open the lineup to pick an act.';
     $<HTMLElement>('.now-track .artist').textContent = '';
   };
-  // the DJ's music plays in SoundCloud's slim audio player at the bottom; the show runs on its own beat
+  // the act takes the stage and their song goes to the player (player.ts); the show follows the song's score
   const openSpotify = (a: SpotifyArtist, song = 0) => {
     // the act's next song: they're already on stage, only the music changes
     const onStage = spotifyOn && SPOTIFY_ARTISTS[current] === a;
@@ -397,144 +394,154 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     void ready.finally(() => { if (settingUp && actReady === ready && toast.textContent === `${a.name} are setting up…`) showToast(null); });
     $<HTMLElement>('.now-dj b').textContent = a.name;
     $<HTMLElement>('.dj-genre-hud').textContent = a.genre;
-    // the SoundCloud strip at the bottom already shows the track
+    // the player's bar already shows the song
     $<HTMLElement>('.now-track .title').textContent = '';
     $<HTMLElement>('.now-track .artist').textContent = '';
-    $<HTMLElement>('.dock-label').textContent = a.name;
     loadSong(a);
-    dock.hidden = false;
+    player.hidden = false;
     toggleMusic(false);
     syncAudio();
   };
-  const loadSong = (a: SpotifyArtist) => {
-    engine.autopilot.setPlayback(false);
-    dockFrame.innerHTML = '';
-    const frame = document.createElement('iframe');
-    frame.src = soundcloudEmbedUrl(a, songIndex);
-    frame.title = `${a.name} on SoundCloud`;
-    frame.allow = 'autoplay; encrypted-media';
-    frame.scrolling = 'no';
-    frame.height = '20';
-    dockFrame.append(frame);
-    attachWidget(frame);
-  };
-  // ---- player buttons, through SoundCloud's own widget API ----------------------------
-  type SCWidget = {
-    bind(ev: string, fn: () => void): void;
-    toggle(): void; play(): void;
-    getPosition(cb: (ms: number) => void): void;
-    getCurrentSound(cb: (s: { id?: number; bpm?: number | null; policy?: string; waveform_url?: string; full_duration?: number; title?: string; user?: { username?: string }; artwork_url?: string | null; duration?: number } | null) => void): void;
-    seekTo(ms: number): void;
-  };
-  const fmt = (ms: number) => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
-  const seek = $<HTMLInputElement>('.dock-seek input');
-  let duration = 0;
-  let dragging = false;
-  const showSound = (w: SCWidget) =>
-    w.getCurrentSound((snd) => {
-      if (!snd || w !== widget) return; // (a player that has just been replaced can still report)
-      $<HTMLElement>('.dock-title').textContent = snd.title ?? '';
-      $<HTMLElement>('.dock-artist').textContent = snd.user?.username ?? '';
-      duration = snd.duration ?? 0;
-      // every song in the set plays in full where it was checked, but labels set that by country:
-      // where one is cut to a 30-second preview, go straight to the next (a few times: if they all
-      // are there, a preview beats bands flicking past)
-      const preview = snd.policy === 'SNIP' || (!!snd.full_duration && !!snd.duration && snd.full_duration - snd.duration > 5000);
-      if (preview && previewSkips < 5) {
-        previewSkips++;
-        step(1);
-        return;
-      }
-      if (!preview) previewSkips = 0;
-      // the show's beat grid: the track's own tempo if SoundCloud lists one, else the DJ's usual tempo
-      const a = SPOTIFY_ARTISTS[current];
-      if (snd.id !== gridTrack) {
-        gridTrack = snd.id;
-        engine.autopilot.setTrack(snd.bpm || a?.bpm || 126, a?.drops?.[String(snd.id)] ?? []);
-        // then the song's own score: its loud and quiet parts, its beat, and when each line is sung
-        const id = snd.id;
-        if (a) void scoreFor(a.name, a.bpm, snd).then((s) => { if (s && gridTrack === id) engine.autopilot.setScore(s); });
-      }
-      const art = $<HTMLImageElement>('.dock-art');
-      if (snd.artwork_url) { art.src = snd.artwork_url; art.hidden = false; } else art.hidden = true;
-    });
-  seek.addEventListener('input', () => { dragging = true; $<HTMLElement>('.dock-time').textContent = `${fmt((+seek.value / 1000) * duration)} / ${fmt(duration)}`; });
-  seek.addEventListener('change', () => { dragging = false; widget?.seekTo((+seek.value / 1000) * duration); });
-  let widget: SCWidget | null = null;
-  let gridTrack: number | undefined;
-  let previewSkips = 0;
+
+  // ---- the player: our own controls over YouTube or the ad-free files -----------------------
+  const title = $<HTMLElement>('.pl-title'), by = $<HTMLElement>('.pl-by'), time = $<HTMLElement>('.pl-time');
+  const seek = $<HTMLInputElement>('.pl-seek');
+  const fmt = (s: number) => { const t = Math.max(0, Math.floor(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  let music: MusicPlayer | null = null;
   let current = -1;
   /** which of the act's songs is on */
   let songIndex = 0;
+  let duration = 0, dragging = false, isPlaying = false, userPaused = false;
+  /** songs in a row that wouldn't play here */
+  let blocked = 0;
+  let slow = 0;
   let closeMenusForShow = () => {};
-  let isPlaying = false;
-  let userPaused = false;
   const setPlaying = (on: boolean) => {
     isPlaying = on;
-    dock.classList.toggle('playing', on);
+    player.classList.toggle('playing', on);
     musicPanel.classList.toggle('is-playing', on);
-    if (on) { tapStart.hidden = true; dock.classList.remove('nudge'); }
+    if (on) { tapStart.hidden = true; player.classList.remove('nudge'); }
   };
-  // Browsers only start sound after a tap. If the player hasn't started by itself, ask for
-  // one tap and start it inside that tap; if the phone still holds it back, point to the
-  // play button in SoundCloud's own strip, which always works.
-  const tapStart = $<HTMLButtonElement>('.tap-start');
-  const startFromTap = () => {
-    tapStart.hidden = true;
-    if (!widget || isPlaying) return;
-    widget.play();
-    window.setTimeout(() => {
+  const events: PlayerEvents = {
+    onPlaying(on) {
+      setPlaying(on);
+      if (on) { window.clearTimeout(slow); blocked = 0; by.textContent = SPOTIFY_ARTISTS[current].name; musicReady(); }
+      else engine.autopilot.setPlayback(false);
+    },
+    onTime(at, length) {
+      if (isPlaying) engine.autopilot.setPlayback(true, at);
+      duration = length;
+      if (dragging || !duration) return;
+      seek.value = String(Math.round((at / duration) * 1000));
+      seek.style.setProperty('--at', `${(at / duration) * 100}%`);
+      time.textContent = `${fmt(at)} / ${fmt(duration)}`;
+    },
+    onEnded: () => step(1),
+    onNeedsTap() {
       if (isPlaying || userPaused) return;
-      dock.classList.add('nudge');
-      showToast('Press play in the SoundCloud strip at the bottom.', 7000);
-    }, 2000);
+      tapStart.hidden = false;
+      musicReady(); // don't hold the show for it
+    },
+    // labels block some videos in some countries: go to the next song, and stop trying if none will play
+    onBlocked() {
+      if (++blocked < 6) return step(1);
+      musicReady();
+      blocked = 0;
+      by.textContent = "These songs won't play here";
+      showToast('YouTube is not letting these songs play here. Try another act, or Ad-free in the lineup.', 8000);
+    },
+    onDead() {
+      musicReady();
+      by.textContent = "YouTube didn't load";
+      offerLink();
+      showToast("YouTube didn't load. The Ad-free acts in the lineup play without it.", 8000);
+    },
   };
-  tapStart.addEventListener('click', (e) => { e.stopPropagation(); startFromTap(); });
+  /** where a viewer blocks other sites' players, offer the song on YouTube instead */
+  const offerLink = () => {
+    const link = Object.assign(document.createElement('a'), { className: 'pl-link', target: '_blank', rel: 'noopener', href: watchUrl(SPOTIFY_ARTISTS[current].songs[songIndex][0]), textContent: 'Listen on YouTube' });
+    video.replaceChildren(link);
+  };
+  let playerIsFree: boolean | null = null;
+  const loadSong = (a: SpotifyArtist) => {
+    const [id, name] = a.songs[songIndex], free = !!a.free;
+    engine.autopilot.setPlayback(false);
+    engine.autopilot.setTrack(a.bpm);
+    setPlaying(false);
+    title.textContent = name;
+    by.textContent = a.name;
+    time.textContent = '';
+    seek.value = '0';
+    seek.style.setProperty('--at', '0%');
+    duration = 0;
+    markSong();
+    if (!music || playerIsFree !== free) {
+      music?.destroy();
+      video.hidden = free;
+      if (free) video.replaceChildren();
+      music = free ? new FilePlayer(events, step) : new YouTubePlayer(video, events);
+      playerIsFree = free;
+    }
+    player.classList.toggle('has-video', !free);
+    music.load(id, { title: name, artist: a.name });
+    void scoreFor(a.name, id).then((s) => {
+      if (!s || SPOTIFY_ARTISTS[current] !== a || a.songs[songIndex][0] !== id) return;
+      if (s.w) engine.autopilot.setScore(s);
+      else if (s.b) engine.autopilot.setTrack(s.b[0]);
+    });
+    // still nothing after a while: usually an advert first
+    window.clearTimeout(slow);
+    slow = window.setTimeout(() => {
+      if (isPlaying || userPaused || !spotifyOn) return;
+      musicReady();
+      if (tapStart.hidden) by.textContent = `${a.name}. Starting…`;
+    }, 5000);
+  };
+  seek.addEventListener('input', () => { dragging = true; seek.style.setProperty('--at', `${+seek.value / 10}%`); time.textContent = `${fmt((+seek.value / 1000) * duration)} / ${fmt(duration)}`; });
+  seek.addEventListener('change', () => { dragging = false; music?.seek((+seek.value / 1000) * duration); });
+  // Browsers only start sound after a tap. If the music hasn't started by itself, ask for one tap and
+  // start it inside that tap; if the phone still holds it back, point to the video, which always works.
+  const tapStart = $<HTMLButtonElement>('.tap-start');
+  tapStart.addEventListener('click', (e) => {
+    e.stopPropagation();
+    tapStart.hidden = true;
+    if (!music || isPlaying) return;
+    music.play();
+    window.setTimeout(() => {
+      if (isPlaying || userPaused || playerIsFree) return;
+      player.classList.add('nudge');
+      showToast('Tap the video to start the music.', 7000);
+    }, 3000);
+  });
   let firstTap = true;
   exp.addEventListener('pointerdown', () => {
     if (!firstTap) return;
     firstTap = false;
-    if (widget && !isPlaying && !userPaused) widget.play();
+    if (music && !isPlaying && !userPaused) music.play();
   }, { capture: true });
-  const attachWidget = (frame: HTMLIFrameElement) => {
-    widget = null;
-    setPlaying(false);
-    $<HTMLElement>('.dock-title').textContent = 'Loading…';
-    $<HTMLElement>('.dock-artist').textContent = '';
-    $<HTMLElement>('.dock-time').textContent = '0:00 / 0:00';
-    seek.value = '0';
-    duration = 0;
-    loadScApi()
-      .then(() => {
-        const SC = (window as unknown as { SC?: { Widget: ((f: HTMLIFrameElement) => SCWidget) & { Events: Record<string, string> } } }).SC;
-        if (!SC || !frame.isConnected) return;
-        const w = SC.Widget(frame);
-        widget = w;
-        w.bind(SC.Widget.Events.READY, () => {
-          dropWarm();
-          showSound(w);
-          if (widget !== w) return;
-          // the Enter tap already counts as the go-ahead for sound: start straight away
-          if (!userPaused) w.play();
-          window.setTimeout(() => {
-            if (isPlaying || userPaused || widget !== w) return;
-            tapStart.hidden = false;
-            musicReady(); // the browser wants a tap first: don't hold the show for it
-          }, 1800);
-        });
-        w.bind(SC.Widget.Events.PLAY, () => { if (widget !== w) return; setPlaying(true); musicReady(); showSound(w); w.getPosition((ms) => engine.autopilot.setPlayback(true, ms / 1000)); });
-        w.bind(SC.Widget.Events.PLAY_PROGRESS, ((e: { currentPosition: number }) => {
-          // a last progress report can arrive just after the pause: it must not restart the show
-          if (widget !== w) return;
-          if (isPlaying) engine.autopilot.setPlayback(true, e.currentPosition / 1000);
-          if (dragging || !duration) return;
-          seek.value = String(Math.round((e.currentPosition / duration) * 1000));
-          $<HTMLElement>('.dock-time').textContent = `${fmt(e.currentPosition)} / ${fmt(duration)}`;
-        }) as unknown as () => void);
-        w.bind(SC.Widget.Events.PAUSE, () => { if (widget !== w) return; setPlaying(false); engine.autopilot.setPlayback(false); });
-        w.bind(SC.Widget.Events.FINISH, () => { if (widget === w) step(1); });
-      })
-      .catch(() => musicReady());
+  // the controls fold away to one small button; YouTube's video has to stay in view
+  const HIDE = 'neverdawn.player';
+  const fold = (on: boolean) => {
+    player.classList.toggle('folded', on);
+    try { localStorage.setItem(HIDE, on ? 'folded' : ''); } catch { /* storage unavailable */ }
+  };
+  try { player.classList.toggle('folded', localStorage.getItem(HIDE) === 'folded'); } catch { /* storage unavailable */ }
+  /** the lineup shows the songs of the act that's on, to pick from */
+  const songList = document.createElement('ol');
+  songList.className = 'lineup-songs';
+  songList.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-song]');
+    if (b) { openSpotify(SPOTIFY_ARTISTS[current], +b.dataset.song!); toggleMusic(false); }
+  });
+  const markSong = () => {
+    const a = SPOTIFY_ARTISTS[current];
+    if (songList.dataset.act !== a.name) {
+      songList.dataset.act = a.name;
+      songList.dataset.of = categoryOf(a);
+      songList.innerHTML = a.songs.map(([, t], i) => `<li><button data-song="${i}">${t}</button></li>`).join('');
+      root.querySelector(`.lineup-card[data-artist="${current}"]`)?.after(songList);
+    }
+    songList.querySelectorAll('button').forEach((b, i) => (i === songIndex ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
   };
   // next, previous and shuffle stay with the kind of act that's on
   const nextDj = (by: number, last = false) => {
@@ -555,39 +562,21 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   root.querySelectorAll<HTMLButtonElement>('[data-mc]').forEach((b) =>
     b.addEventListener('click', () => {
       const act = b.dataset.mc;
-      if (act === 'shuffle') return randomDj();
       if (act === 'tap') {
         const bpm = engine.autopilot.tap();
         b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');
         if (bpm) showToast(`${Math.round(bpm)} BPM from your taps`, 1600);
         return;
       }
-      const w = widget;
-      if (act === 'play') { if (!w) return; if (isPlaying) userPaused = true; else userPaused = false; w.toggle(); }
+      if (act === 'hide' || act === 'show') return fold(act === 'hide');
+      if (act === 'play') { userPaused = isPlaying; if (isPlaying) music?.pause(); else music?.play(); }
       else step(act === 'next' ? 1 : -1);
     }),
   );
 
-  // where a viewer blocks other sites' players, offer the music on SoundCloud instead
-  const onCsp = (e: SecurityPolicyViolationEvent) => {
-    if (spotifyOn && /soundcloud/.test(e.blockedURI)) {
-      dockFrame.querySelector('iframe')?.remove();
-      const a = SPOTIFY_ARTISTS.find((x) => x.name === $<HTMLElement>('.now-dj b').textContent);
-      const link = document.createElement('a');
-      link.className = 'dock-link';
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.href = a ? a.soundcloud : 'https://soundcloud.com';
-      link.textContent = `Listen to ${a ? a.name : 'the set'} on SoundCloud`;
-      dockFrame.append(link);
-    }
-  };
+  const onCsp = (e: SecurityPolicyViolationEvent) => { if (spotifyOn && !playerIsFree && /youtube/.test(e.blockedURI)) events.onDead(); };
   document.addEventListener('securitypolicyviolation', onCsp);
   $<HTMLButtonElement>('[data-act="music"]').addEventListener('click', () => toggleMusic());
-  $<HTMLButtonElement>('[data-act="spotify-close"]').addEventListener('click', () => {
-    leaveSpotify();
-    toggleMusic(true);
-  });
   root.querySelectorAll<HTMLButtonElement>('[data-src]').forEach((b) =>
     b.addEventListener('click', () => {
       leaveSpotify();
@@ -667,13 +656,12 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   };
   const updateThird = () => {
     tvDj.textContent = SPOTIFY_ARTISTS[current]?.name ?? '';
-    const t = $<HTMLElement>('.dock-title').textContent ?? '';
-    tvTrack.textContent = t && t !== 'Loading…' ? t : '';
+    tvTrack.textContent = title.textContent;
   };
   window.setInterval(updateThird, 1500);
   let castReq: { start(): Promise<unknown> } | null = null;
   // one tap: open the browser's own device picker where it has one, else the how-to
-  // The TV must get the sound as well as the picture. The music plays inside SoundCloud's own
+  // The TV must get the sound as well as the picture. The music plays inside YouTube's own
   // player, which a page cannot copy into a video stream, so AirPlay or remote playback of the
   // 3D picture would arrive silent. Two routes keep the sound: a Cast device that runs its own
   // copy of the show (Chrome's picker), or mirroring the whole screen or tab.
@@ -794,7 +782,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     const k = e.key.toLowerCase();
     if (e.key === ' ') {
       e.preventDefault();
-      // with a DJ's SoundCloud set playing, Space pauses and plays that, like the dock's button
+      // with an act playing, Space pauses and plays their song, like the player's button
       const dockPlay = root.querySelector<HTMLButtonElement>('[data-mc="play"]');
       if (spotifyOn && dockPlay) dockPlay.click();
       else void togglePlay();
@@ -808,6 +796,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   window.addEventListener('keydown', onKey);
 
   return () => {
+    music?.destroy();
+    window.clearTimeout(slow);
     disposeHud?.();
     window.removeEventListener("resize", layout);
     window.removeEventListener('popstate', onPop);

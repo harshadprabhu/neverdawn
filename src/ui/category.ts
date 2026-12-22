@@ -1,12 +1,13 @@
 /** Which kind of act the visitor picked (DJs or bands): remembered in this browser, so only that kind downloads. */
-import { SPOTIFY_ARTISTS, categoryOf, type Category } from '../config/spotify';
+import { CATEGORIES, SPOTIFY_ARTISTS, categoryOf, type Category } from '../config/spotify';
 
 const KEY = 'neverdawn.kind';
 const PICK = 'neverdawn-dj';
 
 export function loadCategory(): Category {
   try {
-    return localStorage.getItem(KEY) === 'rock' ? 'rock' : 'dj';
+    const k = localStorage.getItem(KEY);
+    return CATEGORIES.find((c) => c.id === k)?.id ?? 'dj';
   } catch {
     return 'dj';
   }

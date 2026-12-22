@@ -1,14 +1,14 @@
 /**
  * A song's "score": what the show needs to know to follow the music that's really playing.
  *
- * The SoundCloud player keeps its audio to itself, so the show can't listen to it. Two public things
+ * The YouTube player keeps its audio to itself, so the show can't listen to it. Two public things
  * say enough about a song to follow it anyway:
- *   - SoundCloud's own loudness picture of the track (the waveform it draws): 1800 levels, first to last
- *     second. From it come the quiet and loud parts, and often the beat.
+ *   - the loudness picture (waveform) of the same recording on the act's own SoundCloud: 1800 levels,
+ *     first to last second. From it come the quiet and loud parts, and often the beat.
  *   - the times of the sung lines, from LRCLIB (an open database of timed lyrics). Only the times are
  *     kept, never the words.
- * `scripts/songs/build-scores.ts` works these out ahead for the tracks each act plays (public/scores);
- * for a track that isn't there yet the browser does the same thing itself (see scores.ts).
+ * `scripts/songs/build-scores.ts` works these out ahead for the songs each act plays (public/scores).
+ * The ad-free tracks are the site's own files, so theirs are measured from the music itself.
  */
 
 /** who carries a sung line: the lead voice, a rapped line, or backing vocals */
@@ -17,7 +17,7 @@ export const LEAD = 0, RAP = 1, BACKING = 2;
 export interface Score {
   /** length of the full track, seconds */
   d: number;
-  /** loudness through the track, evenly spaced, 0..99, two characters each */
+  /** loudness through the track, evenly spaced, 0..99, two characters each (empty: not known, only the tempo is) */
   w: string;
   /** sung lines, flat: start and length in tenths of a second, then who (LEAD, RAP, BACKING). Missing: not known. */
   v?: number[];
@@ -111,6 +111,24 @@ export function levelsOf(samples: number[], seconds: number, step = 0.5): number
     for (let k = a; k < b; k++) s += samples[k];
     return (99 * s) / (b - a) / top;
   });
+}
+
+/**
+ * Loudness guessed from the sung lines alone, for a song with no loudness picture: verses in the middle,
+ * choruses loud, long breaks a little under them, the first and last seconds quiet. 0..99, two a second.
+ */
+export function levelsFromLines(v: number[], c: number[], seconds: number): number[] {
+  const first = v[0] / 10, last = (v[v.length - 3] + v[v.length - 2]) / 10;
+  const raw = Array.from({ length: Math.round(seconds * 2) }, (_, i) => {
+    const t = i / 2;
+    for (let k = 0; k < c.length; k += 2) if (t >= c[k] / 10 && t <= c[k + 1] / 10) return 92;
+    if (t < first) return 45 + 25 * (t / Math.max(1, first));
+    if (t > last) return Math.max(12, 75 * Math.min(1, (seconds - t) / 12));
+    for (let k = 0; k < v.length; k += 3) if (t >= v[k] / 10 && t <= (v[k] + v[k + 1]) / 10 + 3) return 60;
+    return 78;
+  });
+  // no hard steps: a second or two to rise or fall
+  return raw.map((_, i) => { const a = raw.slice(Math.max(0, i - 2), i + 3); return a.reduce((n, x) => n + x, 0) / a.length; });
 }
 
 /**

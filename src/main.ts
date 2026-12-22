@@ -6,7 +6,7 @@ import { leaveHome, renderHome } from './ui/home';
 import { SPOTIFY_ARTISTS } from './config/spotify';
 import { loadPrefs } from './ui/prefs';
 import { isPhone } from './ui/device';
-import { warmSoundCloud } from './ui/scWarm';
+import { unlockMusic, warmMusic } from './ui/player';
 
 const root = document.getElementById('root')!;
 let disposeView: (() => void) | null = null;
@@ -23,10 +23,11 @@ function firstPick() {
   return SPOTIFY_ARTISTS[pickAct()];
 }
 
-/** A pointer reached Enter: fetch the show's code and start SoundCloud's player for the first act. */
+/** A pointer reached Enter: fetch the show's code and get ready to play the first act's music. */
 function preload() {
   void loadExperience();
-  warmSoundCloud(firstPick());
+  const a = firstPick();
+  warmMusic({ id: a.songs[0][0], free: !!a.free });
 }
 
 let entering = false;
@@ -55,8 +56,9 @@ async function enterShow(performerId?: string) {
   const resumed = audio.resume().catch(() => undefined);
   void audio.ctx.resume().catch(() => undefined); // unlock audio inside the Enter tap, for your own tracks later
   const dj = firstPick();
-  // SoundCloud's player loads during the entrance, so the music is ready when the doors open
-  warmSoundCloud(dj);
+  // the music gets ready during the entrance, so it's there when the doors open
+  warmMusic({ id: dj.songs[0][0], free: !!dj.free });
+  if (dj.free) unlockMusic();
   const experience = loadExperience();
   // the homepage flies through the gate while the show's code arrives
   const dived = leaveHome();
@@ -95,7 +97,7 @@ async function enterShow(performerId?: string) {
     // (on a phone, building their shaders in view froze the show for seconds), capped so a slow
     // connection still gets in, with the simple crowd until the real one arrives
     await Promise.race([ready.then(() => nextFrames(2)), wait(12000)]);
-    // and open with the music: give SoundCloud a moment to start, but never hold the doors for long
+    // and open with the music: give the music a moment to start, but never hold the doors for long
     await Promise.race([music, wait(3000)]);
     doors.classList.add('is-open');
     await wait(reduceMotion() ? 300 : 1400);

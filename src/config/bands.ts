@@ -184,6 +184,18 @@ export const BANDS: Record<string, BandSpec> = {
       { role: 'drums', id: 'rh-drums', at: [0, -20.1] },
     ],
   },
+  // plays the ad-free tracks, which have no vocals: the lead guitar fronts it
+  'House Band': {
+    basis: 'our own line-up',
+    headbang: 0.6,
+    members: [
+      { role: 'guitar', id: 'id-gtr', at: [-1.6, -12.8], finish: '#d8cfc0', style: 'roam' },
+      { role: 'guitar', id: 'ff-gtr2', at: [-6.0, -15.2], finish: '#1a1a1e' },
+      { role: 'bass', id: 'id-bass', at: [4.4, -14.0], finish: '#1a2a4a', style: 'low' },
+      { role: 'keys', id: 'gr-keys', at: [7.6, -17.4] },
+      { role: 'drums', id: 'rh-drums', at: [0, -20.1] },
+    ],
+  },
 };
 
 export const bandModel = (id: string) => `models/bands/${id}.json`;

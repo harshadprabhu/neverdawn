@@ -1,6 +1,6 @@
 /**
- * Show "autopilot": the lighting clock used while music plays in the SoundCloud player.
- * The player's audio can't be analysed (it plays inside SoundCloud's own frame), so the show
+ * Show "autopilot": the lighting clock used while an act's music plays.
+ * YouTube's audio can't be analysed (it plays inside YouTube's own frame), so the show
  * follows the track's score instead (score.ts: its loudness, parts, beat and sung lines) at the
  * player's own position. Until a score arrives, or if there is none, it runs on a plain tempo grid:
  * the 16- and 32-bar phrases dance music is built on, with a big burst at every drop phrase.
