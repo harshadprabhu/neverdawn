@@ -318,7 +318,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .nd-copy > * { pointer-events: auto; }
 /* the wordmark stands on the horizon in front of the gate; DAWN is lit from below by a sunrise that never arrives */
 .nd-word { position: absolute; left: 0; right: 0; bottom: calc(100% - var(--hz, 0.58) * 100%); margin: 0; text-align: center; font: 900 clamp(72px, 17vw, 232px)/0.78 var(--poster); letter-spacing: -0.005em; text-transform: uppercase; color: var(--mist); transform: translateY(0.035em); text-shadow: 0 0 60px rgba(7, 6, 26, 0.5); white-space: nowrap; }
-.nd-below { position: absolute; left: 0; right: 0; top: calc(var(--hz, 0.58) * 100% + clamp(18px, 3.2vh, 34px)); display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 20px; }
+.nd-below { position: absolute; z-index: 1; left: 0; right: 0; top: calc(var(--hz, 0.58) * 100% + clamp(18px, 3.2vh, 34px)); display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 20px; }
 .nd-word span { color: var(--amber); }
 .nd-lede { max-width: 40ch; font-size: clamp(17px, 1.7vw, 20px); line-height: 1.45; color: #e2def8; margin: 0 0 20px; text-shadow: 0 1px 16px #07061a, 0 0 2px #07061a; }
 .nd-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px 22px; }
@@ -488,3 +488,10 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 @media (prefers-reduced-motion: reduce) {
   .nd-buf-arc i, .nd-doors.is-ready .nd-horizon { animation: none; }
 }
+/* short screens (a phone held sideways): no tagline, so the switch and Enter fit without scrolling */
+@media (max-height: 520px) {
+  .nd-below { top: calc(var(--hz, 0.58) * 100% + 12px); }
+  .nd-below > p { display: none; }
+  .nd-below .nd-kinds { margin-bottom: 10px; }
+}
+@media (max-height: 700px) { .nd-lede { margin-bottom: 10px; } .nd-below .nd-kinds { margin-bottom: 10px; } }
