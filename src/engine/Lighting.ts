@@ -326,8 +326,8 @@ export class Lighting {
       // (behind a band these are the coloured edge on their shoulders, not a flood)
       l.intensity = (25 + 110 * f.bass * (0.4 + e) + 120 * flash) * (this.bandOn ? 0.4 : 1);
     }
-    this.keyLight.intensity = this.bandOn ? 58 + 16 * f.beatPulse * e : 150 + 120 * f.beatPulse * e;
-    this.hemi.intensity = (this.bandOn ? 1.5 : 0.45) + (this.bandOn ? 0.3 : 0.6) * flash;
+    this.keyLight.intensity = this.bandOn ? 74 + 18 * f.beatPulse * e : 150 + 120 * f.beatPulse * e;
+    this.hemi.intensity = (this.bandOn ? 2 : 0.45) + (this.bandOn ? 0.3 : 0.6) * flash;
   }
 
   /** A band on stage: the key light opens into a wide front wash over the whole band instead of a tight spot on the DJ. */

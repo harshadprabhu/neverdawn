@@ -858,6 +858,8 @@ export class Band {
       FOCUS.band = true;
       star.bone.head.getWorldPosition(FOCUS.head);
       (star.guitar?.lefty ? star.arms.L : star.arms.R).hand.getWorldPosition(FOCUS.hands);
+      // a singer's hand may hang by their side: their close-up is the face and the mic
+      if (!star.guitar && (star.spec.role === 'vocals' || star.spec.role === 'mc')) FOCUS.hands.lerp(FOCUS.head, 0.8);
     }
   }
 

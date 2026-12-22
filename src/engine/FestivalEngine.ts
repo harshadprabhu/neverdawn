@@ -295,7 +295,7 @@ export class FestivalEngine {
     this.scene.remove(this.performer.group);
     this.performer.dispose();
     this.performer = next;
-    this.performer.group.visible = !this.band;
+    this.showDecks();
     this.scene.add(this.performer.group);
   }
 
@@ -361,12 +361,17 @@ export class FestivalEngine {
     this.unmountBand();
     this.band = band;
     this.scene.add(band.group);
-    this.booth.group.visible = false;
-    this.performer.group.visible = false;
+    this.showDecks();
     this.fx.wristbands = spec.wristbands ? 1 : 0;
     this.lighting.setBand(true);
     // screens and lamps glow; people don't
     if (this.bloom) this.bloom.threshold = 1.25;
+  }
+
+  /** the DJ and booth: off stage for a band, from the moment one is picked (it may still be loading) */
+  private showDecks(on = !this.band && !this.act?.band) {
+    this.booth.group.visible = on;
+    if (this.performer) this.performer.group.visible = on;
   }
 
   private unmountBand() {
@@ -374,8 +379,7 @@ export class FestivalEngine {
     this.scene.remove(this.band.group);
     this.band.dispose();
     this.band = null;
-    this.booth.group.visible = true;
-    if (this.performer) this.performer.group.visible = true;
+    this.showDecks();
     this.fx.wristbands = 0;
     this.lighting.setBand(false);
     if (this.bloom) this.bloom.threshold = 0.8;
@@ -391,6 +395,7 @@ export class FestivalEngine {
     this.act = act;
     if (act?.band) {
       const band = act.band;
+      this.showDecks();
       this.show.setColors(...act.look.palette);
       const text = (act.message ?? act.name).toUpperCase();
       this.stage.setText(text, !!act.message);
@@ -404,6 +409,7 @@ export class FestivalEngine {
       } catch (e) {
         console.error(e);
         this.onError?.(`This band could not load: ${(e as Error).message}`);
+        if (req === this.actRequest) this.showDecks(!this.band);
         return;
       }
       if (req !== this.actRequest) return;
@@ -416,6 +422,7 @@ export class FestivalEngine {
       return;
     }
     this.unmountBand();
+    this.showDecks();
     if (act) this.show.setColors(...act.look.palette);
     else this.show.setPerformer(this.performerCfg);
     const text = act ? act.name.toUpperCase() : this.performerCfg.ledText;
@@ -497,7 +504,7 @@ export class FestivalEngine {
     }
     this.loadPhase = 'swapping in crowd';
     this.swapCharacters(next);
-    if (this.band) this.performer.group.visible = false;
+    this.showDecks();
     if (this.pendingBand && this.act?.band) {
       this.pendingBand = false;
       await this.mountBand(this.act.band, this.act.look.accent);
