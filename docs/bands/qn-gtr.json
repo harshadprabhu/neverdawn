@@ -1,36 +1,6 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 522,
-  "gender": 1,
-  "ageYears": 38,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "height": 0.95,
-  "weight": 0.35,
-  "hair": "short03",
-  "hairTint": "#2a1f19",
-  "top": "camp_shirt",
-  "bottom": "trousers",
-  "shoes": "shoes03",
-  "garmentStyles": {
-   "camp_shirt": {
-    "color": "#3a3f4a",
-    "pattern": "solid"
-   },
-   "trousers": {
-    "color": "#1d1d22",
-    "pattern": "solid"
-   }
-  },
-  "name": "qn-gtr",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_02",
+ "top": "#e6e2d8",
+ "bottom": "#2b2b30",
+ "sleeves": "long"
 }

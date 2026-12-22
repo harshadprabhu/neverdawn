@@ -34,6 +34,7 @@ export class LiveFeed {
   private shot = 0;
   private shotStart = 0;
   private shotBeat = 0;
+  private turn = 0;
   private readonly tmp = new THREE.Vector3();
 
   constructor(private readonly every: number, private readonly screens: THREE.ShaderMaterial[]) {
@@ -44,6 +45,13 @@ export class LiveFeed {
     // cut to a new shot every 8 beats (or every 5 s without beats)
     if ((f.beat && f.beatCount - this.shotBeat >= 8) || time - this.shotStart > 5) {
       this.shot = (this.shot + 1 + (f.beatCount % 3 === 0 ? 1 : 0)) % SHOTS.length;
+      this.shotStart = time;
+      this.shotBeat = f.beatCount;
+    }
+    // a new leader: the screens go to them
+    if (FOCUS.turn !== this.turn) {
+      this.turn = FOCUS.turn;
+      this.shot = 0;
       this.shotStart = time;
       this.shotBeat = f.beatCount;
     }

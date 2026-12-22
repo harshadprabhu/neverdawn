@@ -1,37 +1,5 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 422,
-  "gender": 1,
-  "ageYears": 40,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.5,
-  "hair": "short03",
-  "hairTint": "#4a3826",
-  "facialHair": "stubble",
-  "beardColor": "#4a3826",
-  "top": "oversized_tee",
-  "jacket": "biker_vest",
-  "bottom": "trousers",
-  "shoes": "shoes03",
-  "garmentStyles": {
-   "oversized_tee": {
-    "color": "#e9e6df"
-   },
-   "trousers": {
-    "color": "#1a1a1f",
-    "pattern": "solid"
-   }
-  },
-  "name": "id-gtr",
-  "outfit": "none"
- }
+ "base": "Professions/Delivery_Male_01",
+ "top": "#3d3a37",
+ "sleeves": "long"
 }

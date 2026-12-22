@@ -1,33 +1,5 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 1077,
-  "gender": 1,
-  "ageYears": 50,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.5,
-  "hair": "buzz",
-  "hairColor": "#2a2420",
-  "top": "tank_top",
-  "bottom": "cargo_shorts",
-  "shoes": "sneakers",
-  "garmentStyles": {
-   "tank_top": {
-    "color": "#151518"
-   },
-   "cargo_shorts": {
-    "color": "#25252b"
-   }
-  },
-  "name": "gr-drums",
-  "outfit": "none"
- }
+ "base": "Professions/Delivery_Male_01",
+ "top": "#26262b",
+ "sleeves": "long"
 }

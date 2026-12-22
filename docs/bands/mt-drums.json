@@ -1,33 +1,6 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 944,
-  "gender": 1,
-  "ageYears": 61,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.4,
-  "hair": "short01",
-  "hairTint": "#5a4a3a",
-  "top": "oversized_tee",
-  "bottom": "cargo_shorts",
-  "shoes": "sneakers",
-  "garmentStyles": {
-   "oversized_tee": {
-    "color": "#2a2a30"
-   },
-   "cargo_shorts": {
-    "color": "#202026"
-   }
-  },
-  "name": "mt-drums",
-  "outfit": "none"
- }
+ "base": "Professions/Business_Male_04",
+ "top": "#18181c",
+ "bottom": "#1c1c20",
+ "sleeves": "long"
 }

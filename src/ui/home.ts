@@ -43,7 +43,7 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
 
     <footer class="foot nd-foot">
       <p>Made by <a href="${CREATOR_URL}" target="_blank" rel="noopener">Harshad Prabhu</a>. The music streams from each artist's own SoundCloud; the people on stage are made up, not likenesses.</p>
-      <p class="credits">Crowd: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>). Performers: ara3d and MakeHuman (CC0). Built with three.js.</p>
+      <p class="credits">Crowd and bands: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>). DJs: ara3d and MakeHuman (CC0). Song timing: <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>. Built with three.js.</p>
     </footer>
   </div>`;
 

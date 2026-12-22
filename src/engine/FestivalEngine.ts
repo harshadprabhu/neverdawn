@@ -91,7 +91,7 @@ export class FestivalEngine {
   private grade: ShaderPass | null = null;
   private fx!: ShowFx;
   /** the act on stage while an artist's music plays from Spotify; null = the house performer */
-  private act: { name: string; look: ActLook; band?: BandSpec } | null = null;
+  private act: { name: string; look: ActLook; band?: BandSpec; message?: string } | null = null;
   /** a live band on stage in place of the DJ booth (rock acts) */
   private band: Band | null = null;
   /** band members' models, loaded the first time their band is picked */
@@ -209,8 +209,9 @@ export class FestivalEngine {
     void Promise.all([boothIn, paIn]).then(() => this.studioDone());
     this.scene.add(this.stage.group, this.mega.group, this.fx.group, this.booth.group, this.lighting.group, this.particles.group, this.speakers.group, this.pyro.group);
     if (this.act) {
-      this.stage.setText(this.act.name.toUpperCase());
-      this.mega.setScreenText(this.act.name.toUpperCase());
+      const text = (this.act.message ?? this.act.name).toUpperCase();
+      this.stage.setText(text, !!this.act.message);
+      this.mega.setScreenText(text, !!this.act.message);
     } else this.mega.setScreenText(this.performerCfg.ledText);
     if (this.screenMessage) this.setScreenMessage(this.screenMessage);
     if (this.act?.band && this.realistic) void this.mountBand(this.act.band, this.act.look.accent);
@@ -364,6 +365,8 @@ export class FestivalEngine {
     this.performer.group.visible = false;
     this.fx.wristbands = spec.wristbands ? 1 : 0;
     this.lighting.setBand(true);
+    // screens and lamps glow; people don't
+    if (this.bloom) this.bloom.threshold = 1.25;
   }
 
   private unmountBand() {
@@ -375,6 +378,7 @@ export class FestivalEngine {
     if (this.performer) this.performer.group.visible = true;
     this.fx.wristbands = 0;
     this.lighting.setBand(false);
+    if (this.bloom) this.bloom.threshold = 0.8;
     if (this.crowd instanceof RealCrowd) this.crowd.override = null;
   }
 
@@ -382,17 +386,18 @@ export class FestivalEngine {
    * Put the original performer made for this artist's music on stage (loading their model the first
    * time), with the artist's name on the screens and the act's stage colours.
    */
-  async setAct(act: { name: string; look: ActLook; band?: BandSpec } | null) {
+  async setAct(act: { name: string; look: ActLook; band?: BandSpec; message?: string } | null) {
     const req = ++this.actRequest;
     this.act = act;
     if (act?.band) {
       const band = act.band;
       this.show.setColors(...act.look.palette);
-      const text = act.name.toUpperCase();
-      this.stage.setText(text);
-      this.mega.setScreenText(text);
+      const text = (act.message ?? act.name).toUpperCase();
+      this.stage.setText(text, !!act.message);
+      this.mega.setScreenText(text, !!act.message);
       // only this band's members download (once; the browser keeps them)
-      const missing = band.members.map((m) => m.id).filter((id) => !this.bandModels.has(id));
+      // (and the motion file every band shares)
+      const missing = ['moves', ...band.members.map((m) => m.id)].filter((id) => !this.bandModels.has(id));
       try {
         const loaded = await Promise.all(missing.map((id) => loadGLTF(bandModel(id))));
         missing.forEach((id, i) => this.bandModels.set(id, loaded[i]));
@@ -518,7 +523,7 @@ export class FestivalEngine {
       this.lens = new LensPass(this.camera);
       this.composer.addPass(this.lens);
     }
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x * q.bloomResolution, size.y * q.bloomResolution), 0.85, 0.55, 0.8);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x * q.bloomResolution, size.y * q.bloomResolution), 0.85, 0.55, this.band ? 1.25 : 0.8);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     // a camera-like finish after tone mapping: soft vignette and fine film grain, so it reads less like a game
@@ -724,7 +729,8 @@ export class FestivalEngine {
     this.speakers.update(f.bass, f.beatPulse);
     this.grounds.update(dt, f.beatPulse);
     this.rig.update(dt, f, this.time);
-    if (this.bloom) this.bloom.strength = 0.8 + 0.5 * f.bass * f.energy + 0.6 * this.show.u.uFlash.value;
+    // (with a band on, the glow stays low enough that a white flash doesn't fog their faces)
+    if (this.bloom) this.bloom.strength = (0.8 + 0.5 * f.bass * f.energy + 0.6 * this.show.u.uFlash.value) * (this.band ? 0.45 : 1);
     if (this.grade) this.grade.uniforms.uTime.value = this.time;
     if (this.lens) {
       // soft background on close shots of the DJ, sharp everywhere else

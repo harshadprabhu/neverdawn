@@ -1,34 +1,6 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 733,
-  "gender": 1,
-  "ageYears": 75,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.35,
-  "hair": "short02",
-  "hairTint": "#1a1616",
-  "top": "oversized_tee",
-  "bottom": "trousers",
-  "shoes": "combat_boots",
-  "garmentStyles": {
-   "oversized_tee": {
-    "color": "#16161a"
-   },
-   "trousers": {
-    "color": "#101013",
-    "pattern": "solid"
-   }
-  },
-  "name": "bs-bass",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_14",
+ "top": "#1f1f24",
+ "bottom": "#1c1c20",
+ "sleeves": "long"
 }

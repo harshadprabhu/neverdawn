@@ -2,6 +2,7 @@
  * The in-festival interface: a minimal glass HUD over the 3D stage. Controls hide themselves
  * after a few idle seconds (good for TVs and cinematic mode) and come back on any movement.
  */
+import { loadScores, scoreFor } from '../audio/scores';
 import { getAudioEngine } from '../audio/AudioEngine';
 import { PRESETS } from '../audio/presets';
 import type { PerformerConfig } from '../config/performers';
@@ -386,7 +387,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     // a band's members download the first time they're picked; say so once the show is running
     const settingUp = !!a.band && showOpen;
     if (settingUp) showToast(`${a.name} are setting up…`, 0);
-    const ready = engine.setAct({ name: a.name, look: a.look, band: a.band });
+    const ready = engine.setAct({ name: a.name, look: a.look, band: a.band, message: a.message });
+    void loadScores(a.name);
     actReady = ready;
     void ready.finally(() => { if (settingUp && actReady === ready && toast.textContent === `${a.name} are setting up…`) showToast(null); });
     $<HTMLElement>('.now-dj b').textContent = a.name;
@@ -415,7 +417,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     getCurrentSoundIndex(cb: (i: number) => void): void;
     getSounds(cb: (s: unknown[]) => void): void;
     getPosition(cb: (ms: number) => void): void;
-    getCurrentSound(cb: (s: { id?: number; bpm?: number | null; policy?: string; full_duration?: number; title?: string; user?: { username?: string }; artwork_url?: string | null; duration?: number } | null) => void): void;
+    getCurrentSound(cb: (s: { id?: number; bpm?: number | null; policy?: string; waveform_url?: string; full_duration?: number; title?: string; user?: { username?: string }; artwork_url?: string | null; duration?: number } | null) => void): void;
     seekTo(ms: number): void;
   };
   const fmt = (ms: number) => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -455,6 +457,9 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       if (snd.id !== gridTrack) {
         gridTrack = snd.id;
         engine.autopilot.setTrack(snd.bpm || a?.bpm || 126, a?.drops?.[String(snd.id)] ?? []);
+        // then the song's own score: its loud and quiet parts, its beat, and when each line is sung
+        const id = snd.id;
+        if (a) void scoreFor(a.name, a.bpm, snd).then((s) => { if (s && gridTrack === id) engine.autopilot.setScore(s); });
       }
       const art = $<HTMLImageElement>('.dock-art');
       if (snd.artwork_url) { art.src = snd.artwork_url; art.hidden = false; } else art.hidden = true;

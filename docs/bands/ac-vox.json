@@ -1,33 +1,7 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 811,
-  "gender": 1,
-  "ageYears": 77,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.55,
-  "hair": "short01",
-  "hairTint": "#bcb6ad",
-  "top": "tank_top",
-  "bottom": "baggy_jeans",
-  "shoes": "sneakers",
-  "garmentStyles": {
-   "tank_top": {
-    "color": "#151518"
-   },
-   "baggy_jeans": {
-    "color": "#2b3648"
-   }
-  },
-  "name": "ac-vox",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_05",
+ "top": "#202126",
+ "bottom": "#2c3644",
+ "sleeves": "long",
+ "closeup": true
 }

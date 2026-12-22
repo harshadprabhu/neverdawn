@@ -1,35 +1,6 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 822,
-  "gender": 1,
-  "ageYears": 70,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "height": 0.02,
-  "weight": 0.25,
-  "hair": "short03",
-  "hairTint": "#5e5248",
-  "top": "oversized_tee",
-  "bottom": "trousers",
-  "shoes": "combat_boots",
-  "garmentStyles": {
-   "oversized_tee": {
-    "color": "#7a1418"
-   },
-   "trousers": {
-    "color": "#16161a",
-    "pattern": "solid"
-   }
-  },
-  "name": "ac-lead",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_14",
+ "top": "#e4e1d8",
+ "bottom": "#24262e",
+ "sleeves": "long"
 }

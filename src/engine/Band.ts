@@ -14,19 +14,24 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { AudioFeatures } from '../audio/Analyzer';
 import type { BandMember, BandSpec } from '../config/bands';
 import { FOCUS, STAGE } from './Stage';
-import { aimBone, hdMaterial } from './RealPerformer';
+import { LEAD, RAP } from '../audio/score';
+import { aimBone, hdMaterial, skinMaterial } from './RealPerformer';
 import * as K from './bandKit';
 
 const FLOOR = STAGE.floorY;
 const RISER_H = 0.5;
 
-type Clip = 'idle' | 'groove' | 'bounce' | 'cheer' | 'clap' | 'wave' | 'point' | 'walk' | 'crouch' | 'sit';
+type Clip = 'idle' | 'groove' | 'bounce' | 'cheer' | 'wave' | 'walk' | 'run' | 'crouch' | 'sit';
 const CLIP_NAMES: Record<Clip, string> = {
-  idle: 'Idle', groove: 'Dance (groove)', bounce: 'Dance (party bounce)', cheer: 'Cheer', clap: 'Clap', wave: 'Wave',
-  point: 'Point', walk: 'Walk', crouch: 'Crouch idle', sit: 'Sit idle (chair)',
+  idle: 'Idle', groove: 'Dance (groove)|8', bounce: 'Dance (party bounce)|8', cheer: 'Cheer', wave: 'Wave',
+  walk: 'Walk', run: 'Run', crouch: 'Crouch idle', sit: 'Sit idle (chair)',
 };
-/** dance and gesture clips loop on the beat grid; idle, walk, sit and crouch run at their own pace */
-const BEAT_LOCKED = new Set<Clip>(['groove', 'bounce', 'clap', 'cheer', 'wave', 'point']);
+/** how fast the captured walk and run really go (m/s), so feet don't slide */
+const WALK_SPEED = 1.35, RUN_SPEED = 2.9;
+/** hip height of the body the motion file was made on */
+const HIPS = 0.895;
+/** dance and gesture clips loop on the beat grid; idle, walk, run, sit and crouch go at their own pace */
+const BEAT_LOCKED = new Set<Clip>(['groove', 'bounce', 'cheer', 'wave']);
 
 function hash(n: number) {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -40,12 +45,15 @@ const angleTo = (from: number, to: number) => {
   return d;
 };
 
-interface Arm {
+interface Limb {
   upper: THREE.Bone;
   fore: THREE.Bone;
   hand: THREE.Bone;
   a: number;
   b: number;
+}
+
+interface Arm extends Limb {
   /** +1 = the player's left (+X when facing the crowd), -1 = right */
   side: number;
   w: number;
@@ -56,15 +64,22 @@ interface Arm {
   /** the hand's own axes (in the hand bone's frame): which way its fingers point and its palm faces */
   fingers: THREE.Vector3;
   palm: THREE.Vector3;
-  /** every finger joint: open (as posed at rest), closed round a neck, stick or mic, or lightly bent */
-  joints: { bone: THREE.Object3D; open: THREE.Quaternion; fist: THREE.Quaternion; pick: THREE.Quaternion }[];
+  /** across the palm, from the little finger to the index finger */
+  across: THREE.Vector3;
+  /** where the middle of a held mic or stick lies (in the hand bone's frame) */
+  grip: THREE.Vector3;
+  /** every finger and thumb joint: relaxed (as standing), closed round a stick or mic, lightly bent, or on the strings */
+  joints: ({ bone: THREE.Object3D } & Record<HandPose, THREE.Quaternion>)[];
 }
+type HandPose = 'open' | 'fist' | 'pick' | 'fret';
+type HandShape = Pick<Arm, 'fingers' | 'palm' | 'across' | 'grip' | 'joints'>;
 
 const _s = new THREE.Vector3(), _d = new THREE.Vector3(), _pp = new THREE.Vector3(), _e = new THREE.Vector3(), _w = new THREE.Vector3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 
-function solveArm(arm: Arm, target: THREE.Vector3, pole: THREE.Vector3, weight: number) {
+/** (an arm, or a leg: hip, knee, ankle) */
+function solveArm(arm: Limb, target: THREE.Vector3, pole: THREE.Vector3, weight: number) {
   if (weight < 0.01) return;
   const S = arm.upper.getWorldPosition(_s);
   const dir = _d.copy(target).sub(S);
@@ -114,24 +129,31 @@ function turnHand(arm: Arm, fingers: THREE.Vector3, palm: THREE.Vector3) {
   arm.hand.quaternion.copy(_q1.multiply(_q2.setFromRotationMatrix(_m2)));
 }
 
-function setFingers(arm: Arm, pose: 'open' | 'fist' | 'pick') {
+function setFingers(arm: Arm, pose: HandPose) {
   for (const j of arm.joints) j.bone.quaternion.copy(j[pose]);
 }
 
-/** A hand's axes and finger poses, measured from the resting character. */
-function measureHand(hand: THREE.Bone, pre: string, side: number): Pick<Arm, 'fingers' | 'palm' | 'joints'> {
+/** A hand's axes and finger poses, measured from the character's resting pose (hand flat, fingers straight). */
+function measureHand(hand: THREE.Bone, pre: string, side: number): HandShape {
   const find = (n: string) => hand.getObjectByName(`${pre}Hand${n}`);
   const inHand = (o: THREE.Object3D) => hand.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
   const mid = find('Middle1'), idx = find('Index1'), pinky = find('Pinky1');
-  if (!mid || !idx || !pinky) return { fingers: new THREE.Vector3(0, 1, 0), palm: new THREE.Vector3(0, 0, 1), joints: [] };
+  if (!mid || !idx || !pinky) return { fingers: new THREE.Vector3(0, 1, 0), palm: new THREE.Vector3(0, 0, 1), across: new THREE.Vector3(1, 0, 0), grip: new THREE.Vector3(0, 0.08, 0.03), joints: [] };
   const fingers = inHand(mid).normalize();
-  const across = inHand(idx).sub(inHand(pinky)).normalize();
+  const across = inHand(idx).sub(inHand(pinky));
+  across.addScaledVector(fingers, -across.dot(fingers)).normalize();
   const palm = new THREE.Vector3().crossVectors(fingers, across).multiplyScalar(side).normalize();
+  const knuckles = inHand(idx).add(inHand(pinky)).multiplyScalar(0.5);
+  const grip = knuckles.clone().multiplyScalar(GRIP.along).addScaledVector(palm, GRIP.out);
   const bend = new THREE.Vector3().crossVectors(fingers, palm).normalize();
   const handQ = hand.getWorldQuaternion(new THREE.Quaternion());
   const joints: Arm['joints'] = [];
+  const add = (bone: THREE.Object3D) => {
+    const q = bone.quaternion;
+    joints.push({ bone, open: q.clone(), fist: q.clone(), pick: q.clone(), fret: q.clone() });
+    return joints[joints.length - 1];
+  };
   // knuckle, middle and end joint (radians)
-  const FIST = [1.0, 1.25, 0.6], PICK = [0.45, 0.7, 0.4];
   for (const name of ['Index', 'Middle', 'Ring', 'Pinky'])
     for (let k = 0; k < 3; k++) {
       const bone = find(name + (k + 1));
@@ -139,12 +161,51 @@ function measureHand(hand: THREE.Bone, pre: string, side: number): Pick<Arm, 'fi
       // the bend axis as seen by this joint's parent (it stays put as the finger curls)
       const parentQ = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
       const axis = bend.clone().applyQuaternion(handQ).applyQuaternion(parentQ.invert());
-      const open = bone.quaternion.clone();
-      const at = (a: number) => new THREE.Quaternion().setFromAxisAngle(axis, a).multiply(open);
-      joints.push({ bone, open, fist: at(FIST[k]), pick: at(PICK[k]) });
+      const j = add(bone);
+      for (const pose of ['fist', 'pick', 'fret'] as const) j[pose].premultiply(_q1.setFromAxisAngle(axis, GRIP[pose][k]));
     }
-  return { fingers, palm, joints };
+  // the thumb closes over what's held (fist), onto the tip of the index finger (pick), or behind the neck (fret)
+  const thumb = [1, 2, 3].map((k) => find('Thumb' + k)).filter((b): b is THREE.Object3D => !!b);
+  if (thumb.length === 3) {
+    const own = thumb.map(add);
+    const index3 = find('Index3')!, index2 = find('Index2')!;
+    const tipOf = (a: THREE.Object3D, b: THREE.Object3D, len: number) => {
+      const p = inHand(a), q = inHand(b);
+      return q.addScaledVector(q.clone().sub(p).normalize(), len);
+    };
+    for (const pose of ['fist', 'pick', 'fret'] as const) {
+      for (const j of joints) j.bone.quaternion.copy(own.includes(j) ? j.open : j[pose]);
+      hand.updateMatrixWorld(true);
+      const target = pose === 'fist' ? grip.clone().addScaledVector(palm, 0.02).addScaledVector(fingers, -0.004).addScaledVector(across, 0.03)
+        : pose === 'pick' ? tipOf(index2, index3, 0.02).addScaledVector(fingers, -0.012)
+        : knuckles.clone().addScaledVector(palm, 0.058).addScaledVector(fingers, -0.012);
+      // each joint in turn swings the tip towards the target, no further than a thumb bends
+      const limit = [0.95, 0.75, 0.9];
+      for (let round = 0; round < 8; round++)
+        for (let k = 2; k >= 0; k--) {
+          const at = inHand(thumb[k]);
+          const tip = tipOf(thumb[1], thumb[2], 0.027).sub(at).normalize(), goal = target.clone().sub(at).normalize();
+          const parentQ = thumb[k].parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(handQ);
+          const turn = new THREE.Quaternion().setFromUnitVectors(tip.applyQuaternion(parentQ), goal.applyQuaternion(parentQ));
+          thumb[k].quaternion.premultiply(turn);
+          const off = thumb[k].quaternion.angleTo(own[k].open);
+          if (off > limit[k]) thumb[k].quaternion.copy(own[k].open.clone().slerp(thumb[k].quaternion, limit[k] / off));
+          hand.updateMatrixWorld(true);
+        }
+      thumb.forEach((b, k) => own[k][pose].copy(b.quaternion));
+    }
+    for (const j of joints) j.bone.quaternion.copy(j.open);
+    hand.updateMatrixWorld(true);
+  }
+  return { fingers, palm, across, grip, joints };
 }
+/** how a closed hand sits: the held thing's distance along the hand and out from the palm bone, and the finger bends */
+const GRIP = { along: 0.86, out: 0.03, fist: [1.2, 1.5, 0.9], pick: [0.5, 0.75, 0.4], fret: [0.3, 1.0, 0.55] };
+
+/** how a mic lies in the hand (radians off straight across the palm), and how far its ball is from the fist */
+const MIC_LEAN = 0.3, MIC_BALL = 0.1;
+/** a drumstick points on from the forearm more than a mic does; held a hand's width from its end */
+const STICK_LEAN = 0.65, STICK_GRIP = 0.1;
 
 class Member {
   readonly group = new THREE.Group();
@@ -154,6 +215,10 @@ class Member {
   private cur: THREE.AnimationAction | null = null;
   clip: Clip = 'idle';
   readonly bone: Record<'hips' | 'spine' | 'spine2' | 'neck' | 'head', THREE.Bone>;
+  private readonly lips: THREE.Object3D | null;
+  private jaw: { bone: THREE.Object3D; rest: THREE.Quaternion; axis: THREE.Vector3 } | null = null;
+  private readonly lids: { bone: THREE.Object3D; rest: THREE.Vector3; shut: THREE.Vector3 }[] = [];
+  private mouthOpen = 0;
   readonly arms: { L: Arm; R: Arm };
   readonly home: THREE.Vector3;
   readonly pos: THREE.Vector3;
@@ -178,7 +243,7 @@ class Member {
   fret = 0.3;
   disposables: { dispose(): void }[] = [];
 
-  constructor(gltf: GLTF, readonly spec: BandMember) {
+  constructor(gltf: GLTF, moves: THREE.AnimationClip[], readonly spec: BandMember) {
     this.model = cloneSkinned(gltf.scene);
     this.group.add(this.model);
     this.model.traverse((o) => {
@@ -188,20 +253,38 @@ class Member {
       let mat = (m.material as THREE.MeshStandardMaterial).clone();
       mat.envMapIntensity = 0.8;
       mat = hdMaterial(mat);
+      if (mat.name === 'Face') {
+        const bones = (m as THREE.SkinnedMesh).skeleton?.bones.map((x) => x.name) ?? [];
+        skinMaterial(mat, [bones.indexOf('Face_LEye'), bones.indexOf('Face_REye')]);
+      }
       m.material = mat;
       this.disposables.push(mat);
     });
     this.mixer = new THREE.AnimationMixer(this.model);
+    this.model.updateMatrixWorld(true);
+    const b = (n: string) => this.model.getObjectByName(n) as THREE.Bone;
+    // (the arms hang from the neck joint on these bodies: only the head may nod)
+    const neck = b('LeftShoulder')?.parent === b('Neck') ? b('Head') : b('Neck');
+    this.bone = { hips: b('Hips'), spine: b('Spine'), spine2: b('Spine2') ?? b('Spine1') ?? b('Spine'), neck, head: b('Head') };
+    // hands, jaw and eyelids are measured in the resting pose, before any clip plays
+    const shapes = { Left: measureHand(b('LeftHand'), 'Left', 1), Right: measureHand(b('RightHand'), 'Right', -1) };
+    this.measureFace();
+    this.lips = this.model.getObjectByName('Face_MUpperLip') ?? null;
+    // one motion file for everyone: a body with longer or shorter legs scales how high the hips ride
+    const legs = this.bone.hips.position.y / HIPS;
+    const clips = Math.abs(legs - 1) < 0.004 ? moves : moves.map((c) => {
+      const out = c.clone();
+      for (const t of out.tracks) if (t.name === 'Hips.position') t.values = t.values.map((v) => v * legs);
+      return out;
+    });
     for (const [k, n] of Object.entries(CLIP_NAMES) as [Clip, string][]) {
-      const clip = gltf.animations.find((a) => a.name === n);
+      const clip = clips.find((a) => a.name === n);
       if (clip) {
-        const a = this.mixer.clipAction(k === 'crouch' && spec.role !== 'vocals' ? this.halfCrouch(clip, gltf) : clip);
+        const a = this.mixer.clipAction(k === 'crouch' && spec.role !== 'vocals' ? this.halfCrouch(clip, clips) : clip);
         a.setLoop(THREE.LoopRepeat, Infinity);
         this.actions[k] = a;
       }
     }
-    const b = (n: string) => this.model.getObjectByName(n) as THREE.Bone;
-    this.bone = { hips: b('Hips'), spine: b('Spine'), spine2: b('Spine2') ?? b('Spine1') ?? b('Spine'), neck: b('Neck'), head: b('Head') };
     // measure the seated hip height (and how far behind the origin the seated hips are), and the
     // standing head height, from the clips' first frames
     const sit = this.actions.sit?.getClip();
@@ -216,13 +299,19 @@ class Member {
     const idle = this.actions.idle?.getClip();
     if (idle) this.applyFrame(idle);
     this.headH = this.bone.head.getWorldPosition(_v).y;
+    for (const h of [shapes.Left, shapes.Right]) for (const j of h.joints) j.open.copy(j.bone.quaternion);
     const arm = (pre: 'Left' | 'Right', side: number): Arm => {
       const upper = b(`${pre}Arm`), fore = b(`${pre}ForeArm`), hand = b(`${pre}Hand`);
       const a = upper.getWorldPosition(new THREE.Vector3()).distanceTo(fore.getWorldPosition(new THREE.Vector3()));
       const bb = fore.getWorldPosition(new THREE.Vector3()).distanceTo(hand.getWorldPosition(new THREE.Vector3()));
-      return { upper, fore, hand, a, b: bb, side, w: 0, target: new THREE.Vector3(), smooth: new THREE.Vector3(), fresh: true, ...measureHand(hand, pre, side) };
+      return { upper, fore, hand, a, b: bb, side, w: 0, target: new THREE.Vector3(), smooth: new THREE.Vector3(), fresh: true, ...shapes[pre] };
     };
     this.arms = { L: arm('Left', 1), R: arm('Right', -1) };
+    const hip = b('LeftUpLeg'), knee = b('LeftLeg'), ankle = b('LeftFoot');
+    const at = [hip, knee, ankle].map((x) => x.getWorldPosition(new THREE.Vector3()));
+    this.waist = b('Spine1') ?? this.bone.spine2;
+    this.ankle = Math.max(0.05, at[2].y - this.group.getWorldPosition(new THREE.Vector3()).y);
+    this.leg = { upper: hip, fore: knee, hand: ankle, a: at[0].distanceTo(at[1]), b: at[1].distanceTo(at[2]) };
     this.home = new THREE.Vector3(spec.at[0], 0, spec.at[1]);
     this.pos = this.home.clone();
     this.goal = this.home.clone();
@@ -230,8 +319,8 @@ class Member {
   }
 
   /** A player's low stance: halfway into the crouch with the back upright, so the guitar stays in their hands. */
-  private halfCrouch(crouch: THREE.AnimationClip, gltf: GLTF) {
-    const idle = gltf.animations.find((a) => a.name === CLIP_NAMES.idle);
+  private halfCrouch(crouch: THREE.AnimationClip, clips: THREE.AnimationClip[]) {
+    const idle = clips.find((a) => a.name === CLIP_NAMES.idle);
     if (!idle) return crouch;
     const out = crouch.clone();
     const q = new THREE.Quaternion(), qi = new THREE.Quaternion();
@@ -315,8 +404,8 @@ class Member {
   sync(f: AudioFeatures, dt: number) {
     const a = this.cur;
     if (!a) return;
-    if (this.clip === 'walk') {
-      a.timeScale = this.walking ? Math.max(0.6, this.speed / 1.35) : 1;
+    if (this.clip === 'walk' || this.clip === 'run') {
+      a.timeScale = this.walking ? Math.max(0.6, this.speed / (this.clip === 'run' ? RUN_SPEED : WALK_SPEED)) : 1;
       return;
     }
     if (!BEAT_LOCKED.has(this.clip) || !f.playing) {
@@ -369,13 +458,111 @@ class Member {
     solveArm(arm, arm.smooth, this.local(pole[0] * arm.side, pole[1], pole[2], _v2), arm.w);
   }
 
-  private posed: [THREE.Bone, THREE.Quaternion][] | null = null;
+  /** the clip for getting about: a walk, or a run when they're in a hurry */
+  get stride(): Clip {
+    return this.speed > 2 ? 'run' : 'walk';
+  }
+
+  /**
+   * Take hold of something: bring the palm to `at` with the thing lying across it along `axis` (towards
+   * the thumb side). `lean` turns it from straight across the palm towards the fingers, the way a stick
+   * lies. The palm faces `palm`, or whichever way keeps the wrist straight.
+   */
+  hold(arm: Arm, at: THREE.Vector3, axis: THREE.Vector3, lean: number, palm: THREE.Vector3 | null, pole: [number, number, number], weight: number, dt: number) {
+    arm.w += (weight - arm.w) * damp(8, dt);
+    if (arm.w < 0.01) return;
+    const inHand = this.heldAxis(arm, lean, new THREE.Vector3());
+    const A = axis.clone().normalize();
+    const F = new THREE.Vector3(), N = new THREE.Vector3(), wrist = new THREE.Vector3();
+    const want = new THREE.Quaternion(), clip = arm.hand.getWorldQuaternion(new THREE.Quaternion());
+    const elbow = this.local(pole[0] * arm.side, pole[1], pole[2], new THREE.Vector3());
+    const start: [THREE.Bone, THREE.Quaternion][] = [arm.upper, arm.fore].map((x) => [x, x.quaternion.clone()]);
+    F.copy(at).sub(arm.upper.getWorldPosition(_v));
+    for (let pass = 0; pass < (palm ? 1 : 3); pass++) {
+      if (palm) N.copy(palm);
+      else N.crossVectors(F, A).multiplyScalar(arm.side);
+      frame(inHand, arm.palm, _m1).transpose();
+      want.setFromRotationMatrix(frame(A, N, _m2).multiply(_m1));
+      wrist.copy(arm.grip).applyQuaternion(want).negate().add(at);
+      for (const [x, q] of start) x.quaternion.copy(q);
+      arm.upper.updateWorldMatrix(true, true);
+      solveArm(arm, wrist, elbow, arm.w);
+      arm.upper.updateWorldMatrix(true, true);
+      F.copy(arm.hand.getWorldPosition(_v)).sub(arm.fore.getWorldPosition(_v2));
+    }
+    arm.smooth.copy(wrist);
+    arm.fresh = false;
+    want.copy(clip.slerp(want, arm.w));
+    arm.hand.quaternion.copy(arm.hand.parent!.getWorldQuaternion(_q1).invert().multiply(want));
+    arm.hand.updateWorldMatrix(true, true);
+  }
+
+  private heldAxis(arm: Arm, lean: number, out: THREE.Vector3) {
+    return out.copy(arm.across).multiplyScalar(Math.cos(lean)).addScaledVector(arm.fingers, Math.sin(lean));
+  }
+
+  /** Put a thing in the hand, `up` metres along it from where it's held: it goes wherever the hand goes. */
+  carry(arm: Arm, obj: THREE.Object3D, lean: number, up: number) {
+    arm.hand.updateWorldMatrix(true, false);
+    const q = arm.hand.getWorldQuaternion(_q1);
+    const axis = this.heldAxis(arm, lean, _v3).applyQuaternion(q);
+    obj.position.copy(arm.grip).applyMatrix4(arm.hand.matrixWorld).addScaledVector(axis, -up);
+    obj.quaternion.setFromUnitVectors(_up, axis);
+  }
+
+  /** hands flat over keys or decks: palms down, fingers forward */
+  lay(arm: Arm) {
+    turnHand(arm, this.local(-0.12 * arm.side, -0.28, 0.95, _v), this.local(0, -0.95, -0.28, _v2));
+    setFingers(arm, 'pick');
+  }
+
+  private measureFace() {
+    const o = (n: string) => this.model.getObjectByName(n);
+    const jaw = o('Jaw');
+    if (jaw) {
+      const parentQ = jaw.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
+      this.jaw = { bone: jaw, rest: jaw.quaternion.clone(), axis: new THREE.Vector3(1, 0, 0).applyQuaternion(parentQ) };
+    }
+    for (const side of ['L', 'R']) {
+      const lid = o(`Face_${side}EyeBlinkTop`), low = o(`Face_${side}EyeBlinkBottom`);
+      if (lid && low) this.lids.push({ bone: lid, rest: lid.position.clone(), shut: lid.position.clone().lerp(low.position, 0.75) });
+    }
+  }
+
+  /** where the lips are, and which way the face points */
+  mouth(at: THREE.Vector3, facing: THREE.Vector3) {
+    const head = this.bone.head.getWorldPosition(_v);
+    if (this.lips) {
+      this.lips.getWorldPosition(at);
+      facing.copy(at).sub(head);
+      facing.y -= 0.03;
+      facing.normalize();
+    } else {
+      this.local(0, 0, 1, facing);
+      at.copy(head).addScaledVector(facing, 0.1).addScaledVector(_up, 0.02);
+    }
+  }
+
+  /** the singer's mouth moves with the words (syllables, not a real transcription), and everyone blinks */
+  face(singing: number, time: number, dt: number) {
+    const n = this.spec.at[0] * 3.7 + this.spec.at[1];
+    if (this.jaw) {
+      const syllable = Math.abs(Math.sin(time * 9.3 + Math.sin(time * 2.1) * 2)) * (0.55 + 0.45 * Math.sin(time * 1.7 + 1));
+      this.mouthOpen += (singing * (0.06 + 0.3 * Math.max(0, syllable)) - this.mouthOpen) * damp(22, dt);
+      this.jaw.bone.quaternion.setFromAxisAngle(this.jaw.axis, this.mouthOpen).multiply(this.jaw.rest);
+    }
+    const t = (time + hash(n) * 4) % (2.6 + 2 * hash(n + 1));
+    const shut = t < 0.16 ? Math.sin((t / 0.16) * Math.PI) : 0;
+    for (const l of this.lids) l.bone.position.lerpVectors(l.rest, l.shut, shut);
+  }
+
+  private posed: [THREE.Object3D, THREE.Quaternion][] | null = null;
   /**
    * Advance the clip. three.js doesn't rewrite a joint whose animated value hasn't changed, so what
    * nod() added last frame is taken off first; otherwise the nods pile up until they fold over.
    */
   animate(dt: number) {
-    this.posed ??= [this.bone.spine2, this.bone.neck].map((b) => [b, b.quaternion.clone()]);
+    this.posed ??= [this.bone.spine2, this.bone.neck, this.waist, this.leg.upper, this.leg.fore, this.leg.hand].map((b): [THREE.Object3D, THREE.Quaternion] => [b, b.quaternion.clone()]);
     for (const [b, q] of this.posed) b.quaternion.copy(q);
     this.mixer.update(dt);
     for (const [b, q] of this.posed) q.copy(b.quaternion);
@@ -387,6 +574,35 @@ class Member {
     turnBone(this.bone.spine2, axis, a * 0.3);
     turnBone(this.bone.neck, axis, a * 0.7);
   }
+
+  /** one foot up on a wedge, leaning in over the knee; eases in and out. `top` = where the ankle goes */
+  footUp(top: THREE.Vector3 | null, sway: number, dt: number) {
+    this.up += ((top ? 1 : 0) - this.up) * damp(top ? 5 : 8, dt);
+    if (top) this.step.copy(top);
+    if (this.up < 0.01) return;
+    const { upper, fore, hand } = this.leg, k = this.up;
+    const flat = hand.getWorldQuaternion(new THREE.Quaternion());
+    const from = hand.getWorldPosition(new THREE.Vector3());
+    // the foot rises before it goes forward, so it clears the edge
+    const to = from.clone().lerp(this.step, k);
+    to.y = from.y + (this.step.y - from.y) * Math.min(1, k * 1.6);
+    solveArm(this.leg, to, this.local(0.12, 0.25, 1, new THREE.Vector3()), 1);
+    upper.updateWorldMatrix(false, true);
+    hand.quaternion.copy(fore.getWorldQuaternion(_q1).invert().multiply(flat));
+    const axis = this.local(1, 0, 0, new THREE.Vector3());
+    turnBone(this.waist, axis, k * (0.42 + sway));
+    // eyes stay on the crowd
+    this.waist.updateWorldMatrix(true, true);
+    turnBone(this.bone.neck, axis, -k * 0.2);
+    this.group.updateMatrixWorld(true);
+  }
+  private up = 0;
+  private readonly step = new THREE.Vector3();
+  readonly leg: Limb;
+  /** the lowest back joint that doesn't carry the legs (on these bodies the thighs hang from the spine) */
+  private readonly waist: THREE.Object3D;
+  /** how high the ankle sits above the sole */
+  readonly ankle: number;
 
   dispose() {
     this.mixer.stopAllAction();
@@ -404,6 +620,8 @@ export class Band {
   private drummer: Member | null = null;
   private piano: (K.KeysRig & { seat: THREE.Vector3; facing: number }) | null = null;
   private throne: THREE.Vector3 | null = null;
+  /** the top of the singer's monitor wedge, where a foot can go */
+  private wedge: THREE.Vector3 | null = null;
   private bigDrum: (K.BigDrum & { spot: THREE.Vector3 }) | null = null;
   private mallets: THREE.Group[] = [];
   private readonly keys = new Map<Member, K.KeysRig>();
@@ -417,16 +635,19 @@ export class Band {
   private block = -1;
   private wasPlaying = false;
   private readonly vocalist: Member | null;
+  private leader: Member | null = null;
+  private leadFor = 0;
   /** the crowd answers the singer (call and response): a crowd mood to show, or null */
   crowdMood: number | null = null;
 
   constructor(readonly spec: BandSpec, models: Map<string, GLTF>, accent: string) {
     this.keep = new Set(Object.values(this.mats) as THREE.Material[]);
     this.mats.glow.color.set(accent);
+    const moves = models.get('moves')?.animations ?? [];
     for (const s of spec.members) {
       const g = models.get(s.id);
       if (!g) continue;
-      const m = new Member(g, s);
+      const m = new Member(g, moves, s);
       this.members.push(m);
       this.group.add(m.group);
     }
@@ -487,14 +708,16 @@ export class Band {
         this.desk = { ...desk, member: m };
       }
       if (r === 'vocals' || r === 'mc') {
-        if (!(r === 'vocals' && (m.spec.guitar || spec.throne))) {
+        if (!(r === 'vocals' && m.spec.guitar)) {
           m.handMic = K.makeHandMic(mats, spec.stickMic && r === 'vocals');
           this.group.add(m.handMic);
         }
       }
       if (r !== 'drums' && r !== 'dj' && r !== 'keys' && r !== 'mc' && (m.pos.z > -16.5)) {
         // a monitor wedge at the front member's feet, facing them
-        put(K.makeWedge(mats), x + fwd.x * 0.9, FLOOR, z + 0.95, 0);
+        const wx = x + fwd.x * 0.9, wz = z + 0.95;
+        put(K.makeWedge(mats), wx, FLOOR, wz, 0);
+        if (r === 'vocals' && !m.spec.guitar) this.wedge = new THREE.Vector3(wx, FLOOR + 0.34, wz);
       }
       m.move(0);
     }
@@ -545,9 +768,9 @@ export class Band {
     placed.add(g.root);
     // hung from the strap: body in front of the hips, the neck rising towards the player's left
     const right = m.local(-1, 0, 0), fwd = m.local(0, 0, 1);
-    placed.position.copy(hips).addScaledVector(right, kind === 'bass' ? 0.08 : 0.1).addScaledVector(fwd, 0.2);
+    placed.position.copy(hips).addScaledVector(right, kind === 'bass' ? 0.19 : 0.12).addScaledVector(fwd, kind === 'bass' ? 0.185 : 0.19);
     placed.position.y += kind === 'bass' ? 0.02 : 0.07;
-    placed.rotation.set(-0.1, m.yaw - 0.32, kind === 'bass' ? 0.36 : 0.46, 'YXZ');
+    placed.rotation.set(-0.1, m.yaw - (kind === 'bass' ? 0.1 : 0.24), kind === 'bass' ? 0.44 : 0.46, 'YXZ');
     let holder: THREE.Object3D = placed;
     if (m.spec.lefty) {
       // a left-handed player: the same guitar, mirrored (neck to the player's right)
@@ -564,9 +787,22 @@ export class Band {
     }
     this.group.add(holder);
     holder.updateMatrixWorld(true);
+    // the strap: from the upper horn over the shoulder, across the back and round to the end of the body
+    const p = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+    const sg = m.spec.lefty ? -1 : 1;
+    const from = (o: THREE.Object3D, l: number, up2: number, f: number) => p(o).addScaledVector(right, -l * sg).addScaledVector(_up, up2).addScaledVector(fwd, f);
+    const neck = m.bone.neck === m.bone.head ? m.bone.head.parent! : m.bone.neck, chest = m.bone.spine2;
+    const strap = K.makeStrap(
+      [p(g.horn), from(chest, 0.1, 0.02, 0.165), from(neck, 0.105, -0.055, 0.1), from(neck, 0.115, 0.005, -0.015), from(neck, 0.07, -0.07, -0.125), from(chest, -0.02, 0.02, -0.17), from(chest, -0.13, -0.16, -0.14), from(m.bone.hips, -0.2, 0.12, -0.03), p(g.tail)],
+      [fwd, fwd, _up.clone().add(fwd), _up, fwd.clone().negate().add(_up), fwd.clone().negate(), fwd.clone().negate().addScaledVector(right, 0.6 * sg), right.clone().multiplyScalar(sg), right.clone().multiplyScalar(sg)].map((v) => v.clone()),
+      this.mats,
+    );
+    this.group.add(strap);
+    strap.updateMatrixWorld(true);
+    m.bone.spine2.attach(strap);
     m.bone.spine.attach(holder);
     m.guitar = { ...g, holder, lefty: !!m.spec.lefty, kind };
-    m.disposables.push({ dispose: () => K.disposeTree(holder, this.keep) });
+    m.disposables.push({ dispose: () => { K.disposeTree(holder, this.keep); K.disposeTree(strap, this.keep); } });
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -587,6 +823,16 @@ export class Band {
     this.block = block;
     this.crowdMood = null;
 
+    // whoever the music puts out front leads: the others make room, the cameras follow
+    const lead = this.leaderNow(f);
+    this.leadFor += dt;
+    if (lead !== this.leader && (!this.leader || !f.playing || this.leadFor > 3.5 || (this.leader.spec.role !== 'mc' && lead?.spec.role !== 'mc'))) {
+      this.leader = lead;
+      this.leadFor = 0;
+      FOCUS.turn++;
+      for (const m of this.members) this.decide(m, f, block);
+    }
+
     for (const m of this.members) {
       if (changed) this.decide(m, f, block);
       if (m.walking) this.stepAround(m, dt);
@@ -595,8 +841,9 @@ export class Band {
         case 'guitar': case 'bass': this.strings(m, f, dt, beatT); break;
         case 'keys': this.keysPlayer(m, f, dt, beatT); break;
         case 'dj': this.dj(m, f, dt, beatT, time); break;
-        case 'vocals': case 'mc': this.singer(m, f, dt, beatT); break;
+        case 'vocals': case 'mc': this.singer(m, f, dt, beatT, time); break;
       }
+      if (m.spec.role !== 'vocals' && m.spec.role !== 'mc') m.face(0, time, dt);
     }
     // cymbals and the big drum shake after a hit
     if (this.kit) for (const p of Object.values(this.kit.pieces)) {
@@ -605,11 +852,33 @@ export class Band {
     }
     if (this.desk) for (const [i, p] of this.desk.platters.entries()) p.rotation.y -= dt * (f.playing ? 3.5 : 0) * (i ? 1 : 1.02);
     this.confetti?.update(dt, time);
-    // the stage cameras follow the singer
-    if (this.vocalist) {
-      this.vocalist.bone.head.getWorldPosition(FOCUS.head);
-      this.vocalist.arms.R.hand.getWorldPosition(FOCUS.hands);
+    // the stage cameras follow whoever leads
+    const star = this.leader ?? this.vocalist;
+    if (star) {
+      FOCUS.band = true;
+      star.bone.head.getWorldPosition(FOCUS.head);
+      (star.guitar?.lefty ? star.arms.L : star.arms.R).hand.getWorldPosition(FOCUS.hands);
     }
+  }
+
+  /** who the song puts out front: the voice that has the line, or the player with the solo */
+  private leaderNow(f: AudioFeatures): Member | null {
+    const has = (role: string) => this.members.find((m) => m.spec.role === role) ?? null;
+    switch (f.playing ? f.song?.lead : 'voice') {
+      case 'rap': return has('mc') ?? this.vocalist;
+      case 'guitar': return has('guitar') ?? this.vocalist;
+      case 'bass': return has('bass') ?? this.vocalist;
+      case 'drums': return has('drums') ?? this.vocalist;
+      case 'keys': return has('keys') ?? has('guitar') ?? this.vocalist;
+      default: return this.vocalist;
+    }
+  }
+
+  /** does this sung line belong to this singer? (lead voice, rapped, backing) */
+  private sings(m: Member, line: number) {
+    if (line < 0) return false;
+    if (m.spec.role === 'mc') return line !== LEAD;
+    return line === LEAD || (line === RAP && !this.members.some((o) => o.spec.role === 'mc'));
   }
 
   /** walking players go round each other, not through */
@@ -646,6 +915,15 @@ export class Band {
         m.goal.copy(m.pos);
         return;
       }
+      if (m === this.leader) {
+        // their break: out to the front of the stage, facing the crowd
+        m.mode = 'front';
+        m.speed = Math.max(m.speed, 1.9);
+        m.faceYaw = 0;
+        const k = style === 'still' ? 0.55 : 0.2;
+        m.goal.set(home.x * k + (style === 'runner' ? (hash(block * 3.7) - 0.5) * 6 : 0), 0, -11.9);
+        return;
+      }
       if (this.spec.jams && st === 'breakdown') {
         m.goal.copy(home);
         m.faceYaw = Math.atan2(0 - home.x, -20 - home.z);
@@ -675,7 +953,7 @@ export class Band {
       return;
     }
     if (m.spec.role === 'mc') {
-      const atFront = (st === 'groove' || st === 'drop') && (r < 0.75 || sinceDrop < 8);
+      const atFront = f.song?.timed ? m === this.leader || (f.song.turn === RAP && f.song.next < 4) : (st === 'groove' || st === 'drop') && (r < 0.75 || sinceDrop < 8);
       v.mode = atFront ? 'roam' : 'keys';
       if (atFront) v.goal.set(-2.8 + (hash(block + 3) - 0.5) * 2.5, 0, -12.5 + (hash(block + 4) - 0.5) * 0.8);
       else v.goal.copy(home);
@@ -686,7 +964,7 @@ export class Band {
       v.goal.copy(this.throne);
       return;
     }
-    if (this.bigDrum && st === 'drop') {
+    if (this.bigDrum && st === 'drop' && !(f.song?.timed && (f.song.voice >= 0 || f.song.next < 5))) {
       v.mode = 'bigdrum';
       v.goal.copy(this.bigDrum.spot);
       return;
@@ -715,9 +993,24 @@ export class Band {
       }
       return;
     }
+    if (this.leader && this.leader !== v) {
+      // someone else's moment: step aside, on the other side from them, and turn to them
+      const them = this.leader, side = them.home.x > 0 ? -1 : 1;
+      v.mode = 'aside';
+      v.goal.set(side * 2.9, 0, -13);
+      v.faceYaw = Math.atan2(them.goal.x - v.goal.x, them.goal.z - v.goal.z + 2.4);
+      return;
+    }
     if (st === 'breakdown' && r < 0.3) {
       v.mode = 'kneel';
       v.goal.set(v.pos.x, 0, -11.3);
+      return;
+    }
+    const long = Math.floor(block / 3);
+    if (this.wedge && v === this.vocalist && st !== 'calm' && st !== 'build' && hash(long * 4.1 + 2.7) < 0.4) {
+      // up to the edge, one foot on the monitor, leaning in over the front row
+      v.mode = 'footup';
+      v.goal.set(this.wedge.x - 0.1, 0, this.wedge.z - 0.42);
       return;
     }
     const moveChance = st === 'drop' ? 0.85 : st === 'groove' ? 0.55 : st === 'build' ? 0.3 : 0.15;
@@ -732,7 +1025,7 @@ export class Band {
 
   // ---- singers --------------------------------------------------------------------------------
 
-  private singer(m: Member, f: AudioFeatures, dt: number, beatT: number) {
+  private singer(m: Member, f: AudioFeatures, dt: number, beatT: number, time: number) {
     const st = f.state;
     const playing = f.playing;
     const sinceDrop = f.beatCount - this.dropBeat;
@@ -741,28 +1034,36 @@ export class Band {
     const arrived = !m.walking;
     const pulse = 0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2);
     let clip: Clip = 'idle';
-    let micToMouth = playing && st !== 'breakdown';
+    // the mic is up for their own lines, a moment before and after, and through a short breath
+    const song = f.song?.timed ? f.song : null;
+    const mine = !!song && this.sings(m, song.voice);
+    const micUp = !!song && (mine || (this.sings(m, song.turn) && song.voice < 0 && (song.next < 1 || song.since < 0.6 || song.next + song.since < 3)));
+    let micToMouth = playing && (song ? micUp : st !== 'breakdown');
     let leftIK: THREE.Vector3 | null = null;
     let rightIK: THREE.Vector3 | null = null;
     let rightPole: [number, number, number] = [0.6, -1, 0.25];
+    /** both hands on keys */
+    let onKeys = false;
+    let leftFist = false;
+    /** clapping overhead to get the crowd going: the hands meet on the beat */
+    let clapping = false;
     const mallets = m === this.vocalist && m.mode === 'bigdrum' && arrived;
-    const head = m.bone.head.getWorldPosition(new THREE.Vector3());
-    const fwd = m.local(0, 0, 1), up = _up;
-    const mouth = head.clone().addScaledVector(fwd, 0.1).addScaledVector(up, 0.02);
+    const fwd = m.local(0, 0, 1), up = _up, left = m.local(1, 0, 0);
+    const shoulder = (a: Arm) => a.upper.getWorldPosition(new THREE.Vector3());
 
     switch (m.mode) {
       case 'throne': {
         clip = 'sit';
         m.faceYaw = 0;
+        leftFist = true;
         if (playing && (st === 'drop' || st === 'groove')) {
           // seated: fist pumping over the head on the beat
-          const sh = m.arms.L.upper.getWorldPosition(new THREE.Vector3());
+          const sh = shoulder(m.arms.L);
           leftIK = sh.addScaledVector(up, 0.42 + 0.1 * pulse).addScaledVector(fwd, 0.18).addScaledVector(m.local(1, 0, 0), 0.12);
         } else if (playing && st === 'breakdown') {
-          const sh = m.arms.L.upper.getWorldPosition(new THREE.Vector3());
+          const sh = shoulder(m.arms.L);
           leftIK = sh.addScaledVector(up, 0.4).addScaledVector(m.local(1, 0, 0), 0.25 * Math.sin(beatT * Math.PI * 0.5)).addScaledVector(fwd, 0.2);
         }
-        micToMouth = playing && st !== 'breakdown';
         break;
       }
       case 'piano': {
@@ -775,7 +1076,8 @@ export class Band {
           leftIK = this.keyPoint(this.piano, 0.18 + 0.12 * hash(chord), press);
           rightIK = this.keyPoint(this.piano, 0.58 + 0.25 * hash(chord + 0.5) + 0.04 * Math.sin(beatT * Math.PI), press);
           rightPole = [0.8, -0.7, -0.6];
-        } else clip = 'walk';
+          onKeys = true;
+        } else clip = m.stride;
         break;
       }
       case 'bigdrum': {
@@ -797,25 +1099,25 @@ export class Band {
           }
           if (ph < 0.08) this.bigDrum.obj.position.y = 1.0 - 0.01;
           else this.bigDrum.obj.position.y = 1.0;
-        } else clip = 'walk';
+        } else clip = m.stride;
         break;
       }
       case 'call': {
         // call and response: sing a line, then hold the mic out to the crowd for theirs
         const bar = Math.floor(f.beatCount / 4);
-        const crowdTurn = bar % 2 === 1;
+        const crowdTurn = song ? !micUp && song.since < 9 : bar % 2 === 1;
         clip = 'idle';
         m.faceYaw = 0;
         if (crowdTurn) {
-          const sh = m.arms.R.upper.getWorldPosition(new THREE.Vector3());
+          const sh = shoulder(m.arms.R);
           rightIK = sh.addScaledVector(fwd, 0.55).addScaledVector(up, 0.25);
           micToMouth = false;
-          const shl = m.arms.L.upper.getWorldPosition(new THREE.Vector3());
+          const shl = shoulder(m.arms.L);
           leftIK = shl.addScaledVector(up, 0.5).addScaledVector(m.local(1, 0, 0), 0.15);
           this.crowdMood = 3;
         } else {
-          micToMouth = true;
-          const shl = m.arms.L.upper.getWorldPosition(new THREE.Vector3());
+          micToMouth = !song || micUp;
+          const shl = shoulder(m.arms.L);
           leftIK = shl.addScaledVector(fwd, 0.35).addScaledVector(up, 0.18).addScaledVector(m.local(1, 0, 0), 0.25);
         }
         break;
@@ -827,7 +1129,12 @@ export class Band {
         break;
       }
       case 'kneel': {
-        clip = arrived ? 'crouch' : 'walk';
+        clip = arrived ? 'crouch' : m.stride;
+        m.faceYaw = 0;
+        break;
+      }
+      case 'footup': {
+        clip = arrived ? 'idle' : m.stride;
         m.faceYaw = 0;
         break;
       }
@@ -837,21 +1144,33 @@ export class Band {
         break;
       }
       default: {
-        if (!arrived) clip = 'walk';
+        if (!arrived) clip = m.stride;
         else if (!playing || st === 'calm') clip = 'idle';
+        else if (m.mode === 'aside') clip = st === 'drop' ? 'bounce' : 'groove';
         else if (st === 'groove') clip = 'groove';
-        else if (st === 'build') clip = f.buildUp > 0.6 ? 'clap' : 'groove';
-        else if (st === 'drop') clip = sinceDrop < 6 ? 'cheer' : 'bounce';
-        else if (st === 'breakdown') clip = hash(Math.floor(f.beatCount / 8)) < 0.5 ? 'point' : 'wave';
+        else if (st === 'build') {
+          clip = 'groove';
+          clapping = f.buildUp > 0.6 && !micUp;
+        } else if (st === 'drop') clip = sinceDrop < 6 && !micUp ? 'cheer' : 'bounce';
+        else if (st === 'breakdown') {
+          clip = micUp || hash(Math.floor(f.beatCount / 8)) < 0.5 ? 'idle' : 'wave';
+          // an arm out over the crowd, swaying with the song
+          if (clip === 'idle') leftIK = shoulder(m.arms.L).addScaledVector(fwd, 0.42).addScaledVector(up, 0.24).addScaledVector(left, 0.12 + 0.12 * Math.sin(beatT * Math.PI * 0.5));
+        }
       }
     }
-    if (!playing && m.mode !== 'throne' && !(m.mode === 'piano' && arrived)) clip = m.walking ? 'walk' : 'idle';
-    if (clip === 'cheer' || clip === 'clap') micToMouth = false;
+    if (!playing && m.mode !== 'throne' && !(m.mode === 'piano' && arrived)) clip = m.walking ? m.stride : 'idle';
+    if (clip === 'cheer' || clapping) micToMouth = false;
     m.play(clip);
     m.sync(f, dt);
     m.animate(dt);
     m.group.updateMatrixWorld(true);
-    if (playing && clip !== 'walk' && clip !== 'sit') m.nod((this.spec.headbang ?? 0.3) * 0.25 * pulse * (st === 'drop' ? 1 : 0.4));
+    if (playing && clip !== 'walk' && clip !== 'run' && clip !== 'sit') m.nod((this.spec.headbang ?? 0.3) * 0.25 * pulse * (st === 'drop' ? 1 : 0.4));
+
+    const foot = m.mode === 'footup' && arrived && playing && !!this.wedge;
+    m.footUp(foot ? _v3.copy(this.wedge!).add(_v2.set(0, m.ankle, -0.02)) : null, 0.05 * pulse, dt);
+    // the free arm rests on the raised knee
+    if (foot) leftIK = m.leg.fore.getWorldPosition(new THREE.Vector3()).addScaledVector(up, 0.11).addScaledVector(fwd, 0.02);
 
     // the guitar-playing singer
     if (m.guitar) this.playGuitar(m, f, dt, beatT, playing);
@@ -862,36 +1181,57 @@ export class Band {
       leftIK = this.keyPoint(rig, 0.2 + 0.1 * hash(Math.floor(beatT / 4)), press);
       rightIK = this.keyPoint(rig, 0.62 + 0.2 * hash(Math.floor(beatT)), press);
       rightPole = [0.8, -0.7, -0.6];
+      onKeys = true;
     }
-    if (micToMouth && m.handMic && !rightIK) rightIK = mouth.clone().addScaledVector(fwd, 0.05).addScaledVector(up, -0.13);
+    const hasMic = !!m.handMic && !mallets && !onKeys && m.mode !== 'piano';
+    // the mouth moves whenever they're singing: into the hand mic, a stand or the piano's mic
+    const singing = playing && (song ? mine : !clapping && clip !== 'cheer' && st !== 'breakdown' && (m === this.vocalist || micToMouth));
+    m.face(singing ? 1 : 0, time, dt);
+    if (clapping && !m.guitar) {
+      // hands meet over the head on the beat
+      const apart = 0.03 + 0.34 * Math.abs(Math.sin(f.beatPhase * Math.PI));
+      const top = m.bone.head.getWorldPosition(new THREE.Vector3()).addScaledVector(up, 0.36).addScaledVector(fwd, 0.16);
+      rightIK = top.clone().addScaledVector(left, -apart / 2 - 0.05);
+      leftIK = top.clone().addScaledVector(left, apart / 2 + 0.05);
+    }
     // (a singer with a guitar has both hands on it already)
     if (!m.guitar) {
-      m.reach(m.arms.R, rightIK ?? m.arms.R.smooth, rightPole, rightIK ? 1 : 0, dt, 14);
-      m.reach(m.arms.L, leftIK ?? m.arms.L.smooth, [0.6, -1, 0.1], leftIK ? 1 : 0, dt, 14);
-    }
-
-    // hand mic follows the right hand, pointing at the mouth (or out at the crowd)
-    if (m.handMic) {
-      m.handMic.visible = !mallets && m.mode !== 'piano' && !(m.mode === 'keys' && arrived);
-      setFingers(m.arms.R, m.handMic.visible ? 'fist' : 'open');
-      const hand = m.arms.R.hand.getWorldPosition(new THREE.Vector3());
-      const fore = m.arms.R.fore.getWorldPosition(new THREE.Vector3());
-      const along = hand.clone().sub(fore).normalize();
-      const at = hand.clone().addScaledVector(along, 0.06);
-      const aim = micToMouth ? mouth : at.clone().add(along.clone().multiplyScalar(0.5)).addScaledVector(up, 0.25);
-      aimY(m.handMic, at, aim);
-    }
-    if (this.mallets.length && m === this.vocalist) {
-      for (const [i, arm] of [m.arms.R, m.arms.L].entries()) {
-        const st2 = this.mallets[i];
-        st2.visible = mallets;
-        if (mallets) setFingers(arm, 'fist');
-        else if (!m.handMic || arm !== m.arms.R) setFingers(arm, 'open');
-        if (!mallets || !this.bigDrum) continue;
-        const hand = arm.hand.getWorldPosition(new THREE.Vector3());
-        aimY(st2, hand, this.bigDrum.hits[i].getWorldPosition(new THREE.Vector3()).addScaledVector(_up, 0.05));
+      if (mallets && this.bigDrum) {
+        for (const [i, arm] of [m.arms.R, m.arms.L].entries()) {
+          const at = i === 0 ? rightIK! : leftIK!;
+          setFingers(arm, 'fist');
+          const to = this.bigDrum.hits[i].getWorldPosition(new THREE.Vector3()).addScaledVector(up, 0.05).sub(at);
+          m.hold(arm, at, to, 0.55, new THREE.Vector3(0, -1, 0), rightPole, 1, dt);
+          m.carry(arm, this.mallets[i], 0.55, 0.08);
+        }
+      } else {
+        if (hasMic && micToMouth && !rightIK) {
+          // the mic comes up to the lips from below and the right; the ball stays just off the mouth
+          const lips = new THREE.Vector3(), face = new THREE.Vector3();
+          m.mouth(lips, face);
+          const side = new THREE.Vector3().crossVectors(up, face).normalize();
+          const axis = face.clone().multiplyScalar(-0.78).addScaledVector(up, 0.52).addScaledVector(side, 0.3).normalize();
+          const at = lips.addScaledVector(face, 0.045).addScaledVector(up, -0.012).addScaledVector(axis, -MIC_BALL);
+          m.hold(m.arms.R, at, axis, MIC_LEAN, null, [0.55, -1, 0.1], 1, dt);
+        } else if (hasMic && rightIK && !clapping) {
+          // held out to the crowd for their line
+          m.hold(m.arms.R, rightIK, fwd.clone().multiplyScalar(0.75).addScaledVector(up, 0.66), MIC_LEAN, null, rightPole, 1, dt);
+        } else {
+          m.reach(m.arms.R, rightIK ?? m.arms.R.smooth, rightPole, rightIK ? 1 : 0, dt, clapping ? 60 : 14);
+          if (onKeys) m.lay(m.arms.R);
+        }
+        m.reach(m.arms.L, leftIK ?? m.arms.L.smooth, [0.6, -1, 0.1], leftIK ? 1 : 0, dt, clapping ? 60 : 14);
+        if (onKeys) m.lay(m.arms.L);
+        else setFingers(m.arms.L, leftFist ? 'fist' : 'open');
+        if (!onKeys) setFingers(m.arms.R, hasMic ? 'fist' : 'open');
       }
     }
+    if (m.handMic) {
+      m.handMic.visible = hasMic;
+      // it lies in the palm, so it goes wherever the hand goes
+      m.carry(m.arms.R, m.handMic, MIC_LEAN, 0);
+    }
+    if (m === this.vocalist) for (const x of this.mallets) x.visible = mallets;
   }
 
   /** a point on the keys, 0 = lowest .. 1 = highest, pressed down by `press` */
@@ -901,7 +1241,7 @@ export class Band {
     const p = a.lerp(b, THREE.MathUtils.clamp(t, 0, 1));
     // wrist above and behind the fingers
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(rig.root.getWorldQuaternion(new THREE.Quaternion()));
-    return p.addScaledVector(dir, 0.08).add(new THREE.Vector3(0, 0.07 - press, 0));
+    return p.addScaledVector(dir, 0.15).add(new THREE.Vector3(0, 0.055 - press, 0));
   }
 
   // ---- guitar and bass --------------------------------------------------------------------------
@@ -916,9 +1256,11 @@ export class Band {
     else if (playing) m.lift = -0.02 * pulse;
     m.move(dt);
     let clip: Clip = 'idle';
-    if (m.walking && m.mode !== 'duck') clip = 'walk';
+    if (m.walking && m.mode !== 'duck') clip = m.stride;
     else if (m.mode === 'duck' || (style === 'low' && playing && (st === 'drop' || st === 'groove'))) clip = 'crouch';
-    if (!playing) clip = m.walking ? 'walk' : 'idle';
+    // on the groove the legs and hips dance while the hands play
+    else if (playing && style !== 'still' && m.mode !== 'jam' && (st === 'groove' || st === 'drop')) clip = 'groove';
+    if (!playing) clip = m.walking ? m.stride : 'idle';
     m.play(clip);
     m.sync(f, dt);
     m.animate(dt);
@@ -926,7 +1268,7 @@ export class Band {
     if (playing) {
       const hb = this.spec.headbang ?? 0.3;
       const amount = st === 'drop' ? 1 : st === 'groove' ? 0.45 : st === 'build' ? 0.3 : 0.12;
-      m.nod(hb * 0.42 * amount * pulse);
+      m.nod(m.mode === 'front' ? 0.16 + 0.08 * Math.sin(beatT * 0.8) : hb * 0.42 * amount * pulse);
     }
     this.playGuitar(m, f, dt, beatT, playing);
   }
@@ -943,11 +1285,11 @@ export class Band {
     g.root.matrixWorld.extractBasis(gx, gy, gz);
     gx.normalize(); gy.normalize(); gz.normalize();
     // the fretting hand moves to a new chord each bar; lead players solo up the neck on a drop
-    const solo = (m.spec.style === 'runner' || m.spec.style === 'roam') && st === 'drop';
+    const solo = f.song ? m === this.leader && f.song.lead === g.kind : (m.spec.style === 'runner' || m.spec.style === 'roam') && st === 'drop';
     const step = solo ? Math.floor(beatT) : Math.floor(beatT / 4);
     // a bass neck is long: stay in the half nearer the body, so the arm is bent and not stretched
     const spot = solo ? 0.7 + 0.3 * hash(step * 1.3) : 0.35 + 0.4 * hash(step * 0.7 + m.home.x);
-    const want = bass ? 0.6 + 0.4 * spot : spot;
+    const want = bass ? 0.45 + 0.5 * spot : spot;
     if (playing) m.fret += (want - m.fret) * damp(10, dt);
     const nut = g.nut.getWorldPosition(new THREE.Vector3());
     const tw = g.twelfth.getWorldPosition(new THREE.Vector3());
@@ -958,12 +1300,13 @@ export class Band {
     const fretP = new THREE.Vector3();
     // a shorter arm on a long neck plays nearer the body, instead of stopping short of the strings
     for (let at = m.fret; at < 1.7; at += 0.04) {
-      fretP.lerpVectors(nut, tw, at).addScaledVector(gy, -0.075).addScaledVector(gz, -0.085);
+      fretP.lerpVectors(nut, tw, at).addScaledVector(gy, -0.098).addScaledVector(gz, -0.05);
       if (fretP.distanceTo(shoulder) <= reachable) break;
     }
     // strumming: eighths (sixteenths when it's heavy), bass plucks quarters or eighths
-    const rate = !playing ? 0 : bass ? (st === 'drop' ? 2 : 1) : st === 'drop' ? ((this.spec.headbang ?? 0) > 0.7 ? 4 : 2) : st === 'breakdown' || st === 'calm' ? 1 : 2;
-    const amp = bass ? 0.025 : 0.055;
+    const rate = !playing || (f.song && st === 'calm') ? 0 : solo ? 4 : bass ? (st === 'drop' ? 2 : 1) : st === 'drop' ? ((this.spec.headbang ?? 0) > 0.7 ? 4 : 2) : st === 'breakdown' || st === 'calm' ? 1 : 2;
+    // (a lead line is picked fast and small; quiet parts are played softly)
+    const amp = (bass ? 0.025 : solo ? 0.022 : 0.055) * (f.song ? 0.35 + 0.65 * f.song.loud : 1);
     const osc = rate ? Math.sin(beatT * rate * Math.PI) * amp : 0;
     const strumP = g.strum.getWorldPosition(new THREE.Vector3()).addScaledVector(gz, 0.055).addScaledVector(gy, 0.05 + osc).addScaledVector(gx, -0.06);
     const strumArm = g.lefty ? m.arms.L : m.arms.R;
@@ -971,8 +1314,8 @@ export class Band {
     m.reach(fretArm, fretP, [0.5, -1, -0.15], 1, dt, 1e4);
     m.reach(strumArm, strumP, [0.9, -0.5, -0.55], 1, dt, 1e4);
     // fingers curl up round the neck onto the strings; the other hand hangs over them, palm in
-    turnHand(fretArm, _v.copy(gz).multiplyScalar(0.85).addScaledVector(gy, 0.4).addScaledVector(gx, 0.15), _v2.copy(gy).addScaledVector(gz, -0.3));
-    setFingers(fretArm, 'fist');
+    turnHand(fretArm, _v.copy(gz).multiplyScalar(0.79).addScaledVector(gy, 0.61).addScaledVector(gx, 0.1), _v2.copy(gy).multiplyScalar(0.79).addScaledVector(gz, -0.61));
+    setFingers(fretArm, 'fret');
     turnHand(strumArm, _v.copy(gx).multiplyScalar(0.75).addScaledVector(gy, -0.6), _v2.copy(gz).negate());
     setFingers(strumArm, 'pick');
   }
@@ -996,7 +1339,10 @@ export class Band {
     type Piece = keyof K.DrumKit['pieces'];
     let rPiece: Piece = 'ride', lPiece: Piece = 'snare';
     let rRate = 2, lRate = 0.5, lOff = 1;
-    if (!playing) {
+    const drumSolo = f.song?.lead === 'drums';
+    // no drums in the quiet parts of a song: the hands wait over the kit
+    const rest = !!f.song && !drumSolo && (st === 'breakdown' || st === 'calm') && f.song.loud < 0.3;
+    if (!playing || rest) {
       rRate = 0;
       lRate = 0;
       rPiece = 'floor';
@@ -1016,8 +1362,13 @@ export class Band {
       lOff = 0.5 / rRate;
     } else {
       rPiece = st === 'drop' ? 'ride' : 'hihat';
-      if (st === 'drop' && inBar === 0) rPiece = 'crash';
-      if (bar % 4 === 3 && inBar === 3) {
+      if (st === 'drop' && inBar === 0) {
+        // the crash hangs on their left
+        lPiece = 'crash';
+        lRate = 1;
+        lOff = 0;
+      }
+      if (drumSolo || (bar % 4 === 3 && inBar === 3)) {
         // a fill on the last beat of every fourth bar: down the toms
         const k = Math.floor(f.beatPhase * 4);
         const order: Piece[] = ['tom1', 'tom2', 'floor', 'floor'];
@@ -1033,7 +1384,6 @@ export class Band {
       [m.arms.R, rPiece, rRate, 0, m.sticks[0]],
       [m.arms.L, lPiece, lRate, lOff, m.sticks[1]],
     ] as [Arm, Piece, number, number, THREE.Group][]) {
-      setFingers(arm, 'fist');
       const p = kit.pieces[piece];
       const hit = p.hit.getWorldPosition(new THREE.Vector3());
       let lift = 0.12;
@@ -1044,10 +1394,15 @@ export class Band {
         if (ph < 0.08) p.wobble = 1;
       }
       const toward = _v.subVectors(hit, m.group.position).setY(0).normalize();
-      const wrist = hit.clone().addScaledVector(toward, -0.3).addScaledVector(_up, 0.1 + lift);
-      m.reach(arm, wrist, [1, -0.6, -0.35], 1, dt, 30);
-      const hand = arm.hand.getWorldPosition(new THREE.Vector3());
-      aimY(stick, hand, hit.clone().addScaledVector(_up, lift * 0.8 + 0.02));
+      // the fist stays low behind the drum and the stick swings from it: the tip travels further than the hand
+      const at = hit.clone().addScaledVector(toward, -0.3).addScaledVector(_up, 0.06 + lift * 0.5);
+      const tip = hit.addScaledVector(_up, 0.01 + lift * 1.1);
+      if (arm.fresh) arm.smooth.copy(at);
+      arm.fresh = false;
+      arm.target.lerp(at, dt > 0 ? damp(30, dt) : 1);
+      setFingers(arm, 'fist');
+      m.hold(arm, arm.target, tip.sub(arm.target), STICK_LEAN, new THREE.Vector3(0, -1, 0), [1, -0.6, -0.35], 1, dt);
+      m.carry(arm, stick, STICK_LEAN, STICK_GRIP);
     }
     if (playing) m.nod(0.1 * (0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2)));
     void fwd;
@@ -1068,6 +1423,8 @@ export class Band {
     m.reach(m.arms.L, this.keyPoint(rig, 0.15 + 0.15 * hash(chord + m.home.x), press), [0.8, -0.7, -0.6], 1, dt, 10);
     const run = f.playing && f.state !== 'calm' ? 0.04 * Math.sin(beatT * Math.PI) : 0;
     m.reach(m.arms.R, this.keyPoint(rig, 0.6 + 0.25 * hash(chord * 1.9 + m.home.x) + run, press), [0.8, -0.7, -0.6], 1, dt, 12);
+    m.lay(m.arms.L);
+    m.lay(m.arms.R);
     if (f.playing) m.nod(0.08 * (0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2)));
   }
 
@@ -1086,9 +1443,11 @@ export class Band {
       const p = desk.decks[i].getWorldPosition(new THREE.Vector3());
       const scratch = f.playing && (Math.floor(beatT / 8) + i) % 2 === 0 ? Math.sin(beatT * Math.PI * 2) * 0.05 : Math.sin(time + i) * 0.01;
       p.x += scratch;
-      p.y += 0.07;
-      p.z -= 0.06;
+      p.y += 0.05;
+      p.z -= 0.13;
       m.reach(arm, p, [0.8, -0.7, -0.6], cheer ? 0 : 1, dt, 20);
+      if (cheer) setFingers(arm, 'open');
+      else m.lay(arm);
     }
   }
 

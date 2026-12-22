@@ -1,0 +1,66 @@
+// the show follows the song: section, singer, solos and beat from a track's score
+import { readFileSync } from 'node:fs';
+import { AutoPilot } from '../src/audio/AutoPilot';
+import { beatGrid, partsOf, pickLines, sungLines, BACKING, LEAD, RAP } from '../src/audio/score';
+
+let bad = 0;
+const check = (what: string, ok: boolean, note = '') => { console.log(`score: ${what} ${ok ? 'PASS' : 'FAIL'} ${note}`); if (!ok) bad++; };
+
+// sung lines: times, who, and a line's length never runs into the next one
+const lrc = '[00:10.00] la la la la la\n[00:14.00] (la la la)\n[00:16.00] one two three four five six seven eight nine ten eleven\n[00:19.00]\n[01:00.00] la la la la la';
+const l = sungLines(lrc);
+check('lines, rapped and backing', l.length === 4 && l[0][2] === LEAD && l[1][2] === BACKING && l[2][2] === RAP && l.every((x, i) => i === 0 || x[0] >= l[i - 1][1]));
+// only lyrics of this very recording count (length within 2.5 s, same title and artist)
+const hit = { trackName: 'Song', artistName: 'Act', duration: 100, syncedLyrics: lrc };
+check('other recordings are refused', pickLines([{ ...hit, duration: 140 }, { ...hit, artistName: 'Someone' }], 'Song', 'Act', 100) === null && pickLines([hit], 'Song (Official Audio)', 'Act', 100)?.v.length === 12);
+
+// the beat is found from the loudness picture alone, and not claimed when there is none
+const sec = 200, n = 1800, bpm = 128, at = 0.21;
+const clicks = Array.from({ length: n }, (_, i) => { const t = (i * sec) / n, p = ((t - at) / (60 / bpm)) % 1; return 60 + 60 * Math.exp(-(p < 0 ? p + 1 : p) * 4) + 6 * Math.sin(i * 12.9898); });
+const g = beatGrid(clicks, sec, 120, false);
+check('tempo from the waveform', !!g && Math.abs(g[0] - bpm) < 0.1, String(g));
+let seed = 1, fooled = 0;
+for (let k = 0; k < 20; k++) if (beatGrid(Array.from({ length: n }, () => ((seed = (seed * 16807) % 2147483647) % 100)), sec, 120, false)) fooled++;
+check('no beat in noise', fooled === 0, `${fooled} of 20`);
+
+// a real song: In the End. Quiet piano, the band comes in at 0:18, two voices trade lines
+const book = JSON.parse(readFileSync(new URL('../public/scores/linkin-park.json', import.meta.url), 'utf8'));
+const s = Object.values<any>(book).find((x) => Math.abs(x.d - 216.3) < 0.2 && Math.abs(x.b[0] - 105.2) < 0.3)!;
+const parts = partsOf(s), entry = parts.find((p) => p.state === 'drop')!;
+check('the band comes in', Math.abs(entry.from - 18) < 1.5, entry.from.toFixed(1));
+const ap = new AutoPilot();
+ap.setTrack(120);
+ap.setPlayback(true, 0);
+ap.setScore(s);
+ap.update(0.01); // line times are whole tenths: keep the frames off those edges
+let wrong = 0, sung = 0, raps = 0, turns = 0, last = '';
+for (let i = 0; i < 216 * 30; i++) {
+  const f = ap.update(1 / 30), t = ((i + 1) / 30 + 0.01) * 10;
+  let want = -1;
+  for (let k = 0; k < s.v.length; k += 3) if (t >= s.v[k] && t < s.v[k] + s.v[k + 1]) want = s.v[k + 2];
+  if (Math.abs((f.song!.voice >= 0 ? 1 : 0) - (want >= 0 ? 1 : 0)) > 0) wrong++;
+  if (f.song!.voice >= 0) sung++;
+  if (f.song!.voice === RAP) raps++;
+  if (f.song!.lead !== last) { turns++; last = f.song!.lead; }
+}
+check('mouths move only while a line is sung', wrong < 60 && sung > 60 * 30 && raps > 20 * 30, `${(sung / 30).toFixed(0)} s sung, ${(raps / 30).toFixed(0)} s rapped, ${wrong} frames off`);
+check('the lead does not flicker', turns < 40, `${turns} changes`);
+ap.setPlayback(true, 5);
+check('nobody sings in the intro', ap.update(1 / 30).song!.voice === -1 && ap.features.state === 'breakdown');
+
+// every score file is sound: lines in order and inside the song; the words themselves are never stored
+import { readdirSync } from 'node:fs';
+let files = 0, songs = 0, broken = 0;
+for (const f of readdirSync(new URL('../public/scores/', import.meta.url))) {
+  files++;
+  const text = readFileSync(new URL('../public/scores/' + f, import.meta.url), 'utf8');
+  if (/[a-z]{3,}/i.test(text.replace(/"(guitar|drums|bass|keys)"/g, ''))) broken++;
+  for (const x of Object.values<any>(JSON.parse(text))) {
+    songs++;
+    const v: number[] = x.v ?? [];
+    for (let i = 3; i < v.length; i += 3) if (v[i] < v[i - 3]) broken++;
+    if (v.length && v[v.length - 3] / 10 > x.d + 1) broken++;
+  }
+}
+check('score files', files === 21 && broken === 0, `${songs} songs in ${files} files`);
+if (bad) process.exit(1);

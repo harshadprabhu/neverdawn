@@ -1,12 +1,12 @@
 /**
  * Show "autopilot": the lighting clock used while music plays in the SoundCloud player.
  * The player's audio can't be analysed (it plays inside SoundCloud's own frame), so the show
- * runs on a beat grid instead: the track's tempo (from the track info when SoundCloud gives it,
- * otherwise a typical tempo for the DJ's style) and the player's own position, start, pause and
- * end. Sections follow the 16- and 32-bar phrases dance music is built on, with a big burst at
- * every drop phrase. This is a tempo grid, not beat detection.
+ * follows the track's score instead (score.ts: its loudness, parts, beat and sung lines) at the
+ * player's own position. Until a score arrives, or if there is none, it runs on a plain tempo grid:
+ * the 16- and 32-bar phrases dance music is built on, with a big burst at every drop phrase.
  */
-import type { AudioFeatures, MusicState } from './Analyzer';
+import type { AudioFeatures, MusicState, SongNow } from './Analyzer';
+import { partsOf, unpackLevels, RAP, type Part, type Score } from './score';
 
 const PLAN: [MusicState, number][] = [
   ['groove', 32],
@@ -33,6 +33,11 @@ export class AutoPilot {
   /** where beat one falls in the track (seconds), set by tapping along */
   private offset = 0;
   private taps: number[] = [];
+  private score: Score | null = null;
+  private parts: Part[] = [];
+  private levels: number[] = [];
+  /** quietest and loudest of the song's levels, to judge the rest by */
+  private range: [number, number] = [0, 1];
   /** set briefly by a crowd shout-out: a full drop-style burst */
   boost = 0;
 
@@ -44,9 +49,78 @@ export class AutoPilot {
     while (b > 180) b /= 2;
     this.features.bpm = b;
     this.drops = drops;
+    this.score = null;
+    this.features.song = undefined;
     this.offset = 0;
     this.t = 0;
     this.lastBeat = -1;
+  }
+
+  /** The score of the track that's playing: from now on the show follows the song itself. */
+  setScore(s: Score) {
+    this.score = s;
+    this.lastBreak = { from: -1, lead: 'none' };
+    this.parts = partsOf(s);
+    this.levels = unpackLevels(s.w);
+    const sorted = [...this.levels].sort((a, b) => a - b);
+    const hi = sorted[Math.floor(sorted.length * 0.9)];
+    this.range = [Math.min(sorted[Math.floor(sorted.length * 0.1)], hi - 0.12), hi];
+    if (s.b) {
+      let bpm = s.b[0];
+      while (bpm < 80) bpm *= 2;
+      while (bpm > 180) bpm /= 2;
+      this.features.bpm = bpm;
+      this.offset = s.b[1] ?? 0;
+    }
+    const n = Math.floor(Math.max(0, this.t - this.offset) / (60 / this.features.bpm));
+    this.lastBeat = this.features.beatCount = n;
+  }
+
+  /** the song's loudness now, against its own quietest and loudest */
+  private loudness(at = this.t) {
+    const x = Math.max(0, Math.min(this.levels.length - 1.001, (at / this.score!.d) * this.levels.length - 0.5));
+    const i = Math.floor(x), v = this.levels[i] + ((this.levels[i + 1] ?? this.levels[i]) - this.levels[i]) * (x - i);
+    return Math.max(0, Math.min(1, (v - this.range[0]) / (this.range[1] - this.range[0])));
+  }
+
+  private lastBreak: { from: number; lead: SongNow['lead'] } = { from: -1, lead: 'none' };
+  /** who has a break between the sung lines: the guitar if the band plays through it, nobody if it's quiet */
+  private breakLead(from: number, to: number) {
+    if (Math.abs(this.lastBreak.from - from) > 0.2) {
+      let sum = 0;
+      const n = 24;
+      for (let i = 0; i < n; i++) sum += this.loudness(from + ((to - from) * (i + 0.5)) / n);
+      this.lastBreak = { from, lead: sum / n > 0.4 ? 'guitar' : 'none' };
+    }
+    return this.lastBreak.lead;
+  }
+
+  /** who's singing or leading at this moment */
+  private songNow(): SongNow {
+    const s = this.score!, t = this.t * 10, v = s.v;
+    const loud = this.loudness();
+    let voice = -1, turn = 0, next = Infinity, since = Infinity;
+    if (v) {
+      let prev = -1, coming = -1;
+      for (let i = 0; i < v.length; i += 3) {
+        if (v[i] > t) { coming = i; break; }
+        prev = i;
+      }
+      if (prev >= 0) {
+        since = (t - v[prev] - v[prev + 1]) / 10;
+        if (since < 0) voice = v[prev + 2];
+      }
+      if (coming >= 0) next = (v[coming] - t) / 10;
+      turn = voice >= 0 ? voice : coming >= 0 && (next < 2.5 || prev < 0) ? v[coming + 2] : prev >= 0 ? v[prev + 2] : 0;
+    }
+    let lead: SongNow['lead'] = turn === RAP ? 'rap' : 'voice';
+    if (s.s) lead = s.s;
+    else if (v && voice < 0 && next > 2.5) {
+      // between the lines: a short breath stays with the singer, a longer break belongs to the band
+      const gap = Math.min(since, this.t) + next;
+      if (gap > 6.5 && since > 0.8) lead = this.breakLead(Math.max(0, this.t - since), Math.min(s.d, this.t + next));
+    }
+    return { timed: !!v, voice, turn, next, since, lead, loud };
   }
 
   /** A crowd shout-out: a few seconds of full drop energy with a burst at the start. */
@@ -97,8 +171,13 @@ export class AutoPilot {
   }
 
   private sectionAt(beats: number): { state: MusicState; inSec: number; len: number } {
-    // known drop times win over the phrase plan
     const beatLen = 60 / this.features.bpm;
+    if (this.score) {
+      const p = this.parts.find((x) => this.t < x.to) ?? this.parts[this.parts.length - 1];
+      if (p && this.t < this.score.d) return { state: p.state, inSec: Math.max(0, this.t - p.from) / beatLen, len: Math.max(0.1, p.to - p.from) / beatLen };
+      return { state: 'calm', inSec: 0, len: 1 };
+    }
+    // known drop times win over the phrase plan
     for (const d of this.drops) {
       const db = d / beatLen;
       if (beats >= db - 32 && beats < db) return { state: 'build', inSec: beats - (db - 32), len: 32 };
@@ -132,12 +211,14 @@ export class AutoPilot {
     const sec = this.sectionAt(beats);
     const state: MusicState = this.boost > 0 ? 'drop' : paused ? 'calm' : sec.state;
     // a burst as each drop lands, and again every 16 bars inside a drop
-    if (state === 'drop' && (f.state !== 'drop' || (f.beat && n % 32 === 0))) f.dropPulse = 1;
+    if (state === 'drop' && (f.state !== 'drop' || (f.beat && (this.score ? Math.floor(sec.inSec) > 0 && Math.floor(sec.inSec) % 32 === 0 : n % 32 === 0)))) f.dropPulse = 1;
     f.dropPulse *= Math.exp(-dt * 0.55);
     f.state = state;
     // only once the player says it's playing (before the first tap, or paused, nobody dances)
     f.playing = this.playing === true;
-    f.buildUp = state === 'build' ? (sec.inSec + f.beatPhase) / sec.len : 0;
+    f.song = this.score ? this.songNow() : undefined;
+    const loud = f.song?.loud ?? 1;
+    f.buildUp = state === 'build' ? Math.min(1, this.score ? sec.inSec / sec.len : (sec.inSec + f.beatPhase) / sec.len) : 0;
     // a hard kick on every beat; build-ups roll faster (8ths, then 16ths) into the drop
     let kick = !paused && (state === 'drop' || state === 'groove') ? Math.exp(-f.beatPhase * 7) : 0;
     if (!paused && state === 'build') {
@@ -148,12 +229,14 @@ export class AutoPilot {
       this.boost = Math.max(0, this.boost - dt);
       kick = Math.max(kick, Math.exp(-f.beatPhase * 5));
     }
+    // no kick where the song has no weight
+    if (f.song) kick *= 0.35 + 0.65 * loud;
     f.bass = (paused ? 0.05 : 0.12) + (state === 'drop' ? 1 : 0.85) * kick;
     f.lowMid = f.bass * 0.7;
     f.mid = (paused ? 0.15 : 0.4) + 0.2 * Math.sin(this.wall * 0.7);
     f.high = state === 'build' ? 0.3 + 0.6 * f.buildUp : state === 'drop' ? 0.7 : paused ? 0.1 : 0.4;
-    f.level = paused ? 0.1 : state === 'breakdown' ? 0.35 : 0.7;
-    const target = this.boost > 0 ? 1 : paused ? 0.08 : state === 'drop' ? 1 : state === 'build' ? 0.3 + 0.6 * f.buildUp : state === 'breakdown' ? 0.2 : 0.68;
+    f.level = paused ? 0.1 : f.song ? 0.2 + 0.6 * loud : state === 'breakdown' ? 0.35 : 0.7;
+    const target = this.boost > 0 ? 1 : paused ? 0.08 : state === 'drop' ? 1 : state === 'build' ? 0.3 + 0.6 * f.buildUp : state === 'breakdown' ? 0.2 : f.song ? 0.45 + 0.35 * loud : 0.68;
     f.energy += (target - f.energy) * (1 - Math.exp(-dt * (state === 'drop' ? 3 : 0.8)));
     for (let i = 0; i < 64; i++) {
       const fall = 1 - i / 64;

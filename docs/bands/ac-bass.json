@@ -1,34 +1,6 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 844,
-  "gender": 1,
-  "ageYears": 56,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.45,
-  "hair": "short04",
-  "hairTint": "#2a221c",
-  "top": "oversized_tee",
-  "bottom": "trousers",
-  "shoes": "sneakers",
-  "garmentStyles": {
-   "oversized_tee": {
-    "color": "#2b2b31"
-   },
-   "trousers": {
-    "color": "#141418",
-    "pattern": "solid"
-   }
-  },
-  "name": "ac-bass",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_02",
+ "top": "#232429",
+ "bottom": "#2c3644",
+ "sleeves": "long"
 }

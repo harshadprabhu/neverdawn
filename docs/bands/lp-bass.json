@@ -1,36 +1,5 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 344,
-  "gender": 1,
-  "ageYears": 31,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.55,
-  "muscle": 0.6,
-  "hair": "buzz",
-  "hairColor": "#5a4a3c",
-  "facialHair": "stubble",
-  "beardColor": "#5a4a3c",
-  "top": "oversized_tee",
-  "bottom": "baggy_jeans",
-  "shoes": "combat_boots",
-  "garmentStyles": {
-   "oversized_tee": {
-    "color": "#3b3d42"
-   },
-   "baggy_jeans": {
-    "color": "#20242c"
-   }
-  },
-  "name": "lp-bass",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_16",
+ "top": "#23262e",
+ "bottom": "#39424f"
 }

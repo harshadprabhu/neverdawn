@@ -79,6 +79,30 @@ export function textMask(text: string, w = 1024, h = 256, font = '900 170px "Big
   return t;
 }
 
+/** a message for the screens, on two lines so every word reads from the back of the field */
+export function messageMask(text: string) {
+  const words = text.split(' '), cut = Math.max(1, words.length - 1);
+  const lines = [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
+  const [c, g] = canvas(1024, 512);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 1024, 512);
+  g.fillStyle = '#fff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  lines.forEach((l, i) => {
+    g.font = '900 230px "Big Shoulders Display", "Arial Black", sans-serif';
+    const k = Math.min(1, 940 / g.measureText(l).width);
+    g.save();
+    g.translate(512, 138 + i * 240);
+    g.scale(k, 1);
+    g.fillText(l, 0, 0);
+    g.restore();
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 4;
+  return t;
+}
+
 /** Floor: dark tiles with subtle wear. Used as roughness/albedo detail. */
 export function floorTexture() {
   const [c, g] = canvas(512, 512);

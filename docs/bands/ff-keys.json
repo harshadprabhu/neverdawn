@@ -1,35 +1,6 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 1155,
-  "gender": 1,
-  "ageYears": 56,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.55,
-  "hair": "short04",
-  "hairTint": "#2a2420",
-  "top": "camp_shirt",
-  "bottom": "trousers",
-  "shoes": "shoes03",
-  "garmentStyles": {
-   "camp_shirt": {
-    "color": "#4a3a2a",
-    "pattern": "solid"
-   },
-   "trousers": {
-    "color": "#1a1a1e",
-    "pattern": "solid"
-   }
-  },
-  "name": "ff-keys",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_02",
+ "top": "#51433a",
+ "bottom": "#2a2c32",
+ "sleeves": "long"
 }

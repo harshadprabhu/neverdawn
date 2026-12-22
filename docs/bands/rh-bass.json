@@ -1,35 +1,6 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 1222,
-  "gender": 1,
-  "ageYears": 60,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "height": 0.1,
-  "weight": 0.3,
-  "muscle": 0.8,
-  "hair": "short01",
-  "top": "oversized_tee",
-  "bottom": "cargo_shorts",
-  "shoes": "sneakers",
-  "garmentStyles": {
-   "oversized_tee": {
-    "color": "#3a4a3a"
-   },
-   "cargo_shorts": {
-    "color": "#2a2a30"
-   }
-  },
-  "name": "rh-bass",
-  "hairTint": "#2a221c",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_16",
+ "top": "#e2b13a",
+ "bottom": "#2a3f78",
+ "shoes": "#c23b2e"
 }

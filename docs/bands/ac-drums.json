@@ -1,34 +1,5 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 855,
-  "gender": 1,
-  "ageYears": 58,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.5,
-  "hair": "buzz",
-  "hairColor": "#4a4038",
-  "top": "tank_top",
-  "bottom": "trousers",
-  "shoes": "sneakers",
-  "garmentStyles": {
-   "tank_top": {
-    "color": "#101013"
-   },
-   "trousers": {
-    "color": "#1a1a1f",
-    "pattern": "solid"
-   }
-  },
-  "name": "ac-drums",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_08",
+ "top": "#1d1e23",
+ "bottom": "#262d38"
 }

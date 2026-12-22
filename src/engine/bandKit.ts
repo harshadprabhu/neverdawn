@@ -19,6 +19,7 @@ export interface KitMaterials {
   velvet: THREE.MeshStandardMaterial;
   gold: THREE.MeshStandardMaterial;
   carpet: THREE.MeshStandardMaterial;
+  strap: THREE.MeshStandardMaterial;
   glow: THREE.MeshBasicMaterial;
   glow2: THREE.MeshBasicMaterial;
   keys: THREE.MeshStandardMaterial;
@@ -39,6 +40,7 @@ export function makeKitMaterials(): KitMaterials {
     velvet: std('#4a0d16', 0.9),
     gold: std('#b8923a', 0.35, 1),
     carpet: std('#141418', 0.95),
+    strap: new THREE.MeshStandardMaterial({ color: '#201a17', roughness: 0.75, side: THREE.DoubleSide }),
     glow: new THREE.MeshBasicMaterial({ color: '#ff2fb3', toneMapped: false }),
     glow2: new THREE.MeshBasicMaterial({ color: '#38e8ff', toneMapped: false }),
     keys: new THREE.MeshStandardMaterial({ map: keyboardTexture(), roughness: 0.4 }),
@@ -98,6 +100,9 @@ export interface Guitar {
   twelfth: THREE.Object3D;
   /** where the strumming or plucking hand works */
   strum: THREE.Object3D;
+  /** strap buttons */
+  horn: THREE.Object3D;
+  tail: THREE.Object3D;
   /** local axes: x along the neck, y across the strings, z out of the face */
 }
 
@@ -127,9 +132,34 @@ export function makeGuitar(kind: 'guitar' | 'bass', finish: string, mats: KitMat
   const x0 = 0.11 * k;
   root.add(mesh(new THREE.BoxGeometry(L, W, 0.024), mats.black, x0 + L / 2, 0, 0.03));
   root.add(mesh(new THREE.BoxGeometry(L, W * 0.98, 0.006), mats.gloss, x0 + L / 2, 0, 0.045));
-  const head = mesh(new THREE.BoxGeometry(0.19, W * 1.6, 0.018), paint, x0 + L + 0.09, 0.008, 0.028);
-  head.rotation.z = 0.08;
-  root.add(head);
+  // frets, closer together towards the body, with dots between some of them; the pale nut at the end
+  const fretGeo = new THREE.BoxGeometry(0.0018, W * 0.97, 0.0016);
+  const scaleLen = (L - 0) / (1 - Math.pow(2, -20 / 12));
+  const fretX = (i: number) => x0 + L - scaleLen * (1 - Math.pow(2, -i / 12));
+  const frets = new THREE.InstancedMesh(fretGeo, mats.chrome, 20);
+  const dots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.0038, 10), mats.head, 6);
+  const at = new THREE.Matrix4();
+  for (let i = 1; i <= 20; i++) frets.setMatrixAt(i - 1, at.makeTranslation(fretX(i), 0, 0.0485));
+  [3, 5, 7, 9, 12, 15].forEach((i, k2) => dots.setMatrixAt(k2, at.makeTranslation((fretX(i) + fretX(i - 1)) / 2, 0, 0.0484)));
+  frets.frustumCulled = dots.frustumCulled = false;
+  root.add(frets, dots, mesh(new THREE.BoxGeometry(0.004, W, 0.007), mats.head, x0 + L, 0, 0.0465));
+  // headstock: one long curved edge, with a row of tuning pegs
+  const h = new THREE.Shape();
+  const hl = bass ? 0.2 : 0.17;
+  h.moveTo(-0.005, -W * 0.48);
+  h.bezierCurveTo(0.03, -W * 0.5, 0.04, -W * 0.75, 0.07, -W * 0.6);
+  h.lineTo(hl * 0.92, -W * 0.15);
+  h.bezierCurveTo(hl * 1.05, 0, hl * 1.03, W * 0.75, hl * 0.86, W * 0.86);
+  h.bezierCurveTo(hl * 0.6, W * 0.8, 0.05, W * 0.75, -0.005, W * 0.48);
+  const headGeo = new THREE.ExtrudeGeometry(h, { depth: 0.014, bevelEnabled: false, curveSegments: 8 });
+  root.add(mesh(headGeo, paint, x0 + L, 0, 0.022));
+  const pegs = bass ? 4 : 6;
+  const peg = new THREE.CylinderGeometry(0.0045, 0.0045, 0.016, 8).rotateX(Math.PI / 2), key = new THREE.BoxGeometry(0.012, 0.018, 0.007);
+  for (let i = 0; i < pegs; i++) {
+    const t = (i + 0.7) / pegs;
+    root.add(mesh(peg, mats.chrome, x0 + L + 0.02 + t * (hl - 0.045), W * (0.42 + 0.1 * t), 0.04));
+    root.add(mesh(key, mats.chrome, x0 + L + 0.02 + t * (hl - 0.045), W * 0.86 + 0.008, 0.028));
+  }
   // pickups, bridge, knobs
   for (const px of bass ? [-0.02] : [-0.07, 0.02]) root.add(mesh(new THREE.BoxGeometry(0.03, W * 1.25, 0.012), mats.black, px * k, 0, 0.032));
   root.add(mesh(new THREE.BoxGeometry(0.035, W * 1.2, 0.012), mats.chrome, -0.13 * k, 0, 0.032));
@@ -142,11 +172,13 @@ export function makeGuitar(kind: 'guitar' | 'bass', finish: string, mats: KitMat
     const y = (i / (n - 1) - 0.5) * W * 0.72;
     root.add(mesh(strGeo, mats.chrome, -0.13 * k + len / 2, y, 0.05));
   }
+  // where the strap buttons are: the upper horn and the end of the body
+  const horn = marker(root, 0.12 * k, 0.15 * k, -0.02), tail = marker(root, -0.235 * k, 0, 0);
   const nut = marker(root, x0 + L, 0, 0.05);
   const twelfth = marker(root, x0 + L * 0.42, 0, 0.05);
   const strum = marker(root, bass ? -0.01 : -0.03 * k, 0, 0.05);
   root.traverse((o) => ((o as THREE.Mesh).castShadow = false));
-  return { root, nut, twelfth, strum };
+  return { root, nut, twelfth, strum, horn, tail };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -272,6 +304,24 @@ export function makeHandMic(mats: KitMaterials, stick = false) {
   return g;
 }
 
+/** A guitar strap: a flat band through `path`, facing out from the body (`out` at each point). */
+export function makeStrap(path: THREE.Vector3[], out: THREE.Vector3[], mats: KitMaterials) {
+  const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
+  const n = 40, half = 0.024;
+  const pos: number[] = [], idx: number[] = [];
+  const outAt = new THREE.CatmullRomCurve3(out, false, 'centripetal');
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, p = curve.getPoint(t), side = curve.getTangent(t).cross(outAt.getPoint(t)).normalize().multiplyScalar(half);
+    pos.push(p.x - side.x, p.y - side.y, p.z - side.z, p.x + side.x, p.y + side.y, p.z + side.z);
+    if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return mesh(g, mats.strap);
+}
+
 /** Straight mic stand with a mic angled back towards the singer (who stands at -Z). Mic tip at (0, h, 0). */
 export function makeMicStand(h: number, mats: KitMaterials) {
   const g = new THREE.Group();
@@ -313,7 +363,7 @@ export function makeKeyboard(h: number, mats: KitMaterials): KeysRig {
     b.rotation.z = -0.55;
     root.add(a, b);
   }
-  return { root, low: marker(root, -0.45, h + 0.01, z - 0.06), high: marker(root, 0.45, h + 0.01, z - 0.06) };
+  return { root, low: marker(root, 0.45, h + 0.01, z - 0.06), high: marker(root, -0.45, h + 0.01, z - 0.06) };
 }
 
 /** A grand piano with an open lid and a bench at the origin (seat at `seat`), keys at `h`. */
@@ -345,7 +395,7 @@ export function makePiano(seat: number, h: number, mats: KitMaterials): KeysRig 
   // bench
   root.add(mesh(new THREE.BoxGeometry(0.85, 0.07, 0.36), mats.gloss, 0, seat - 0.035, 0));
   for (const [x, z] of [[-0.36, -0.14], [0.36, -0.14], [-0.36, 0.14], [0.36, 0.14]]) root.add(mesh(new THREE.BoxGeometry(0.04, seat - 0.07, 0.04), mats.gloss, x, (seat - 0.07) / 2, z));
-  return { root, low: marker(root, -0.5, h + 0.01, kz - 0.03), high: marker(root, 0.5, h + 0.01, kz - 0.03) };
+  return { root, low: marker(root, 0.5, h + 0.01, kz - 0.03), high: marker(root, -0.5, h + 0.01, kz - 0.03) };
 }
 
 export interface DjDesk {

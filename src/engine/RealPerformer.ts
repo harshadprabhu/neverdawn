@@ -339,6 +339,49 @@ export class RealPerformer {
 }
 
 /**
+ * A face up close: light goes a little way into skin and comes out redder, so shadows on it have soft,
+ * warm edges; it's shinier on the nose and forehead than the cheeks and has pores; and the eyes, which
+ * share its picture, are wet. `eyes` are the two eye bones' numbers: what they move is an eye.
+ */
+export function skinMaterial(m: THREE.MeshStandardMaterial, eyes: [number, number]) {
+  m.roughness = 0.5;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uEyes = { value: new THREE.Vector2(...eyes) };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec2 uEyes; varying float vEye;')
+      .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+        vEye = 0.0;
+        #ifdef USE_SKINNING
+          vec4 isEye = step(abs(skinIndex - uEyes.x), vec4(0.5)) + step(abs(skinIndex - uEyes.y), vec4(0.5));
+          vEye = dot(isEye, skinWeight);
+        #endif`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying float vEye;
+        float skinHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float skinNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(skinHash(i), skinHash(i+vec2(1,0)), f.x), mix(skinHash(i+vec2(0,1)), skinHash(i+vec2(1,1)), f.x), f.y); }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        float eye = smoothstep(0.75, 0.95, vEye);
+        #ifdef USE_MAP
+          // pores: only where they are wider than a pixel
+          float seen = 1.0 - smoothstep(0.25, 0.9, fwidth(vMapUv.x) * 900.0);
+          float pore = seen > 0.0 ? skinNoise(vMapUv * 900.0) * 0.6 + skinNoise(vMapUv * 430.0) * 0.4 : 0.5;
+          roughnessFactor += (pore - 0.5) * 0.3 * seen;
+          diffuseColor.rgb *= 1.0 + (pore - 0.5) * 0.1 * seen * (1.0 - eye);
+        #endif
+        roughnessFactor = mix(roughnessFactor, 0.06, eye);`)
+      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+        'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
+        `vec3 into = vec3(0.34, 0.11, 0.06) * (1.0 - smoothstep(0.75, 0.95, vEye));
+        vec3 soft = clamp((dot(geometryNormal, directLight.direction) + into) / (1.0 + into), 0.0, 1.0);
+        reflectedLight.directDiffuse += soft * soft * (3.0 - 2.0 * soft) * directLight.color * diffuseBRDF * (1.0 - F) * 0.92;`));
+  };
+  m.customProgramCacheKey = () => 'skin';
+  return m;
+}
+
+/**
  * Lift the exported materials toward a filmed look: soft-sheen skin instead of matte plastic,
  * glossy eyes, anti-aliased hair cards and sharper textures.
  */

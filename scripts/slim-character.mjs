@@ -45,12 +45,14 @@ for (const tex of root.listTextures()) {
   if (!img) continue;
   const name = (tex.getName() || tex.getURI() || '').toLowerCase();
   const isNormal = name.includes('normal') || name.endsWith('_n.png') || name.includes('_n.');
-  const max = name.startsWith('skin_') && !name.includes('roughness') ? 1024 : 512;
+  const max = (name.startsWith('skin_') && !name.includes('roughness')) || /^(body|head|opacity)_/.test(name) ? 1024 : 512;
+  // the people the cameras go close to keep the full face picture (CLOSEUP=1)
+  const face = /^head_/.test(name), close = face && process.env.CLOSEUP === '1';
   const ext = tex.getMimeType() === 'image/png' ? 'png' : 'jpg';
   const a = join(dir, `${i}.${ext}`), b = join(dir, `${i}.webp`);
   i++;
   writeFileSync(a, img);
-  execFileSync('convert', [a, '-resize', `${max}x${max}>`, '-quality', isNormal ? '88' : '82', '-define', 'webp:alpha-quality=90', b]);
+  execFileSync('convert', [a, '-resize', `${close ? 2048 : max}x${close ? 2048 : max}>`, '-quality', face ? '90' : isNormal ? '88' : '82', '-define', 'webp:alpha-quality=90', b]);
   tex.setImage(readFileSync(b)).setMimeType('image/webp');
 }
 rmSync(dir, { recursive: true, force: true });

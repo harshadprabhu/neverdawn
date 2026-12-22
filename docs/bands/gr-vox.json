@@ -1,34 +1,7 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 1011,
-  "gender": 1,
-  "ageYears": 63,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.55,
-  "hair": "short02",
-  "hairTint": "#4a3828",
-  "top": "oversized_tee",
-  "bottom": "trousers",
-  "shoes": "combat_boots",
-  "garmentStyles": {
-   "oversized_tee": {
-    "color": "#d8d4cc"
-   },
-   "trousers": {
-    "color": "#16161a",
-    "pattern": "solid"
-   }
-  },
-  "name": "gr-vox",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_13",
+ "top": "#26262b",
+ "bottom": "#3a4657",
+ "sleeves": "long",
+ "closeup": true
 }

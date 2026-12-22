@@ -1,34 +1,5 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 544,
-  "gender": 1,
-  "ageYears": 36,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.45,
-  "hair": "short04",
-  "hairTint": "#8a6a40",
-  "top": "tank_top",
-  "bottom": "trousers",
-  "shoes": "sneakers",
-  "garmentStyles": {
-   "tank_top": {
-    "color": "#1c1c22"
-   },
-   "trousers": {
-    "color": "#26262c",
-    "pattern": "solid"
-   }
-  },
-  "name": "qn-drums",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_16",
+ "top": "#e9e9e6",
+ "bottom": "#8b99a8"
 }

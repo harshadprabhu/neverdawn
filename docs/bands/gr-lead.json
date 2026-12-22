@@ -1,35 +1,6 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 1022,
-  "gender": 1,
-  "ageYears": 60,
-  "caucasian": 0.5,
-  "asian": 0,
-  "african": 0.5,
-  "weight": 0.35,
-  "hair": "short01",
-  "hairTint": "#1a1412",
-  "top": "tank_top",
-  "jacket": "biker_vest",
-  "bottom": "trousers",
-  "shoes": "combat_boots",
-  "garmentStyles": {
-   "tank_top": {
-    "color": "#141416"
-   },
-   "trousers": {
-    "color": "#0f0f12",
-    "pattern": "solid"
-   }
-  },
-  "name": "gr-lead",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_04",
+ "top": "#1c1c20",
+ "bottom": "#1d1d21",
+ "sleeves": "long"
 }

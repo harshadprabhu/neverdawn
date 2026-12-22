@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLSL_FOG, type Show } from './show';
 import { STAGE, NO_VIDEO } from './Stage';
-import { textMask } from './textures';
+import { messageMask, textMask } from './textures';
 import type { AudioFeatures } from '../audio/Analyzer';
 
 const GATE = { x: 0, y: 25, z: -36, inner: 20, outer: 29 };
@@ -45,6 +45,8 @@ export class MegaStage {
   gateScreen!: THREE.ShaderMaterial;
   videoOn = false;
   private modeBeat = 0;
+  /** the words are a message: most of the time they stay up */
+  private hold = false;
   private modeIdx = 0;
 
   constructor(private readonly show: Show, opts: { flags: number; towerLasers: number }) {
@@ -110,11 +112,12 @@ export class MegaStage {
         uVideoMix: { value: 0 },
         uText: { value: textMask('NEVERDAWN') },
         uMode: { value: new THREE.Vector3(0, 0.6, 1) },
+        uFit: { value: new THREE.Vector3(1.2, 3.4, 0) },
       },
       vertexShader: /* glsl */ `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
       fragmentShader: /* glsl */ `
         uniform float uTime,uBass,uHigh,uBeat,uPhase,uEnergy,uDrop,uBuild,uFlash;
-        uniform vec3 uColA,uColB,uColC; uniform sampler2D uVideo; uniform sampler2D uText; uniform vec3 uMode;
+        uniform vec3 uColA,uColB,uColC; uniform sampler2D uVideo; uniform sampler2D uText; uniform vec3 uMode, uFit;
         varying vec2 vP;
         void main(){
           vec2 p = vP / ${GATE.inner.toFixed(1)};
@@ -130,7 +133,7 @@ export class MegaStage {
           float petals = pow(0.5 + 0.5*sin(k*8.0 + rr*6.0 - uTime*1.5), 6.0) * (0.3 + uHigh);
           vec3 vis = mix(uColA, uColB, rr) * rings + uColC * petals + vec3(1.0, 0.65, 0.3) * uDrop * pow(max(1.0 - rr, 0.0), 2.0) + uColA * 0.06;
           // the name across the middle
-          vec2 tuv = vec2((cuv.x - 0.5)*1.2 + 0.5, (cuv.y - 0.5)*3.4 + 0.5);
+          vec2 tuv = vec2((cuv.x - 0.5)*uFit.x + 0.5, (cuv.y - 0.5 - uFit.z)*uFit.y + 0.5);
           float txt = (tuv.x > 0.0 && tuv.x < 1.0 && tuv.y > 0.0 && tuv.y < 1.0) ? texture2D(uText, tuv).r : 0.0;
           vec3 tcol = mix(uColB*0.12 + vis*0.25, vec3(1.0), txt) * (0.75 + 0.5*uBeat);
           // live camera feed, centre crop of the portrait picture
@@ -408,9 +411,13 @@ export class MegaStage {
     }
   }
 
-  setScreenText(text: string) {
+  setScreenText(text: string, hold = false) {
+    this.hold = hold;
+    // a message sits high, clear of the arches in front
+    if (hold) this.gateScreen.uniforms.uFit.value.set(1.3, 2.6, 0.2);
+    else this.gateScreen.uniforms.uFit.value.set(1.2, 3.4, 0);
     (this.gateScreen.uniforms.uText.value as THREE.Texture).dispose();
-    this.gateScreen.uniforms.uText.value = textMask(text);
+    this.gateScreen.uniforms.uText.value = hold ? messageMask(text) : textMask(text);
   }
 
   update(dt: number, f: AudioFeatures, time: number) {
@@ -421,7 +428,8 @@ export class MegaStage {
     }
     const cam = this.videoOn ? 1 : 0;
     const mt =
-      f.state === 'build' ? [0, 1, 0.5]
+      this.hold ? (this.modeIdx === 2 && cam ? [1, 0.1, 0.1] : [0, 1.1, 0.12])
+      : f.state === 'build' ? [0, 1, 0.5]
       : f.state === 'drop' ? (this.modeIdx === 1 ? [0, 0.8, 1] : [0.4 * cam, 0.2, 1])
       : f.state === 'breakdown' ? [cam, 0.3, 1 - cam * 0.7]
       : f.state === 'silent' ? [0, 1, 0.4]

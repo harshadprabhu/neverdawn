@@ -1,10 +1,28 @@
 # Rock bands: what each show is based on
 
-The people on stage are original characters. The recipes here (`<id>.json`) set only general build,
-age, skin tone and plain clothes: no real musician's face, hair, signature outfit or tattoos.
+The people on stage are original characters: photo-textured people from Microsoft Rocketbox (MIT
+licence). The recipes here (`<id>.json`) choose a person near each musician's age and build and set the
+colours of plain clothes (and, for the Linkin Park singer, of the short hair). No real musician's face,
+signature outfit or tattoos.
 What is real is the line-up (who sings, who plays what) and how the band performs.
 
-Rebuild a character with `bash scripts/build-bands.sh <id>`, then `node scripts/pack-models.mjs`.
+Rebuild a character with `bash scripts/build-bands.sh <id>` (its header says what it needs), then
+`node scripts/pack-models.mjs`. All of them share one motion file, `moves`.
+
+## Following the song
+
+`public/scores/<act>.json` holds, for each track an act plays, its loudness through the song, its beat
+where one can be found, when each line is sung, and where the choruses are: times only, never the words.
+From these the singer's mouth moves only on sung lines, rapped lines go to the band's rapper, the lead
+guitarist comes to the front in long loud breaks, the drummer rests in quiet parts, and the cameras and
+screens go to whoever leads. For a new track the browser works out the same thing when it starts.
+
+What this can't know: which instrument has a break (it's given to the lead guitar unless the title says
+"drum solo"), and exact words or syllables. Rapped lines are told from sung ones by how fast they go.
+
+Rebuild after changing what an act plays: `scripts/songs/list-tracks.cjs`, then
+`scripts/songs/build-scores.ts` (each says how in its header).
+
 
 ## Backed by a source
 
@@ -35,4 +53,4 @@ Rebuild a character with `bash scripts/build-bands.sh <id>`, then `node scripts/
 - Guitar and bass colours, and everyone's clothes.
 - Metallica played this tour in the round. Here every band plays our one front stage.
 - Linkin Park's second vocalist also played rhythm guitar at that concert; ours raps and plays keys only.
-- Moves follow the music's beat and energy; they are not taken from any particular song or recording.
+- Moves follow each song's own timing (above), but they are not copied from a recording of the band.

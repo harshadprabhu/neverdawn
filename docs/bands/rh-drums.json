@@ -1,34 +1,5 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 1244,
-  "gender": 1,
-  "ageYears": 61,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.55,
-  "hair": "buzz",
-  "hairColor": "#3a3430",
-  "hat": "baseball_cap",
-  "top": "oversized_tee",
-  "bottom": "cargo_shorts",
-  "shoes": "sneakers",
-  "garmentStyles": {
-   "oversized_tee": {
-    "color": "#121214"
-   },
-   "cargo_shorts": {
-    "color": "#2a2a2e"
-   }
-  },
-  "name": "rh-drums",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_08",
+ "top": "#8d2a24",
+ "bottom": "#2c3440"
 }

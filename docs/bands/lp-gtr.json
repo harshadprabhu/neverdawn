@@ -1,35 +1,6 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 333,
-  "gender": 1,
-  "ageYears": 31,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.5,
-  "hair": "short04",
-  "hairTint": "#3a2a1e",
-  "facialHair": "stubble",
-  "beardColor": "#3a2a1e",
-  "top": "oversized_tee",
-  "bottom": "baggy_jeans",
-  "shoes": "shoes03",
-  "garmentStyles": {
-   "oversized_tee": {
-    "color": "#101013"
-   },
-   "baggy_jeans": {
-    "color": "#2a3140"
-   }
-  },
-  "name": "lp-gtr",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_06",
+ "top": "#4a4d55",
+ "bottom": "#2c3440",
+ "sleeves": "long"
 }

@@ -1,38 +1,7 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 411,
-  "gender": 1,
-  "ageYears": 38,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "height": 1,
-  "weight": 0.45,
-  "muscle": 0.8,
-  "hair": "short02",
-  "hairTint": "#3b2a1d",
-  "facialHair": "stubble",
-  "beardColor": "#3b2a1d",
-  "top": "singlet",
-  "bottom": "trousers",
-  "shoes": "combat_boots",
-  "garmentStyles": {
-   "singlet": {
-    "color": "#141417"
-   },
-   "trousers": {
-    "color": "#1c1c22",
-    "pattern": "solid"
-   }
-  },
-  "name": "id-vox",
-  "outfit": "none"
- }
+ "base": "Professions/Sports_Male_04",
+ "top": "#1c1c20",
+ "bottom": "#22242a",
+ "legs": "bare",
+ "closeup": true
 }

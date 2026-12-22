@@ -58,8 +58,35 @@ export const SHOTS: Shot[] = [
 ];
 const DROP_SHOT = 0;
 
+/** the performer the band shots follow: eased, the way an operator pans with someone walking */
+const STAR = { head: new THREE.Vector3(), hands: new THREE.Vector3() };
+/**
+ * A band's shots stay with whoever leads the song (FOCUS follows them round the stage), with a wide
+ * view between them now and then. The first is the one each new leader gets.
+ */
+const BAND_SHOTS: Shot[] = [
+  // from the pit, waist up, walking with them
+  { beats: 8, fov: 34, pos: (t, o) => o.set(STAR.head.x + 1.5 - 1.2 * t, STAGE.floorY + 1.25, Math.max(STAR.head.z + 3.9, -8.9)), look: (_t, o) => o.set(STAR.head.x, STAR.head.y - 0.28, STAR.head.z) },
+  // tight on the face
+  { beats: 8, fov: 24, pos: (t, o) => o.set(STAR.head.x - 1.3 + 0.7 * t, STAR.head.y - 0.12, Math.max(STAR.head.z + 3.4, -9.4)), look: (_t, o) => o.set(STAR.head.x, STAR.head.y - 0.02, STAR.head.z) },
+  // long lens from the sound desk, full figure
+  { beats: 8, fov: (t) => 6.5 - 1.5 * t, pos: (_t, o) => o.set(2.5, 4.4, 34), look: (_t, o) => o.set(STAR.head.x, STAR.head.y - 0.6, STAR.head.z) },
+  // on the hands: the mic, the strings, the sticks
+  { beats: 6, fov: 30, pos: (t, o) => o.set(STAR.hands.x - 1 + 1.1 * t, STAR.hands.y + 0.25, Math.max(STAR.hands.z + 2.1, -10.6)), look: (_t, o) => o.set(STAR.hands.x, STAR.hands.y + 0.04, STAR.hands.z) },
+  // wide crane over the crowd: the whole stage
+  SHOTS[1],
+  // low at the edge of the stage, looking up at them
+  { beats: 8, fov: 46, pos: (t, o) => o.set(STAR.head.x - 1.7 + 2.4 * t, STAGE.floorY + 0.35, Math.max(STAR.head.z + 2.6, -9.8)), look: (_t, o) => o.set(STAR.head.x, STAR.head.y - 0.35, STAR.head.z) },
+  // round behind them, out to the crowd
+  { beats: 8, fov: 52, pos: (t, o) => o.set(STAR.head.x + 1.3 - 1.7 * t, STAR.head.y + 0.35, STAR.head.z - 2.3), look: (_t, o) => o.set(STAR.head.x * 0.7, STAR.head.y - 0.5, 8) },
+  // in the crowd, over their heads, zooming in
+  { beats: 8, fov: (t) => 30 - 14 * t, pos: (t, o) => o.set(-5 + 1.5 * t, 3.4, 2), look: (_t, o) => o.set(STAR.head.x, STAR.head.y - 0.4, STAR.head.z) },
+  SHOTS[7],
+];
+
 export class CameraRig {
   mode: CameraMode = 'free';
+  private turn = 0;
   // eagle view: an orbit high over the grounds (yaw around, elevation up to straight down)
   private eYaw = 0;
   private eEl = 1.05;
@@ -246,12 +273,19 @@ export class CameraRig {
       this.look.copy(this.eTarget);
       targetFov = 50;
     } else if (this.mode === 'cinematic') {
-      if (f.dropPulse > 0.95 && this.lastDrop <= 0.95) this.cut(DROP_SHOT, f, time);
-      const s = SHOTS[this.shot];
+      const shots = FOCUS.band ? BAND_SHOTS : SHOTS;
+      if (this.shot >= shots.length) this.cut(0, f, time);
+      const ease2 = 1 - Math.exp(-dt * 4.5);
+      STAR.head.lerp(FOCUS.head, ease2);
+      STAR.hands.lerp(FOCUS.hands, ease2);
+      if (FOCUS.band && FOCUS.turn !== this.turn) this.cut(0, f, time);
+      else if (f.dropPulse > 0.95 && this.lastDrop <= 0.95) this.cut(FOCUS.band ? 4 : DROP_SHOT, f, time);
+      this.turn = FOCUS.turn;
+      const s = shots[this.shot];
       const elapsedBeats = f.beatCount - this.shotStartBeat;
       // time fallback keeps shots moving if no beats are detected
-      if ((f.beat && elapsedBeats >= s.beats) || time - this.shotStartTime > s.beats * 0.6) this.cut((this.shot + 1 + (f.beatCount % 2)) % SHOTS.length, f, time);
-      const sh = SHOTS[this.shot];
+      if ((f.beat && elapsedBeats >= s.beats) || time - this.shotStartTime > s.beats * 0.6) this.cut((this.shot + 1 + (f.beatCount % 2)) % shots.length, f, time);
+      const sh = shots[this.shot];
       const t = Math.min(1, (time - this.shotStartTime) / (sh.beats * 0.48));
       const ease = t * t * (3 - 2 * t);
       sh.pos(ease, this.pos);
@@ -298,6 +332,8 @@ export class CameraRig {
   }
 
   private cut(i: number, f: AudioFeatures, time: number) {
+    STAR.head.copy(FOCUS.head);
+    STAR.hands.copy(FOCUS.hands);
     this.shot = i;
     this.shotStartBeat = f.beatCount;
     this.shotStartTime = time;

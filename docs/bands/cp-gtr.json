@@ -1,34 +1,3 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 622,
-  "gender": 1,
-  "ageYears": 47,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.45,
-  "hair": "short01",
-  "hairTint": "#3d2e22",
-  "top": "oversized_tee",
-  "bottom": "trousers",
-  "shoes": "sneakers",
-  "garmentStyles": {
-   "oversized_tee": {
-    "color": "#3fb3c9"
-   },
-   "trousers": {
-    "color": "#1e1e26",
-    "pattern": "solid"
-   }
-  },
-  "name": "cp-gtr",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_07"
 }

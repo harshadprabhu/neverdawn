@@ -1,36 +1,6 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 433,
-  "gender": 1,
-  "ageYears": 40,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "height": 0.9,
-  "weight": 0.4,
-  "hair": "short01",
-  "hairTint": "#2d2119",
-  "facialHair": "stubble",
-  "beardColor": "#2d2119",
-  "top": "oversized_tee",
-  "bottom": "baggy_jeans",
-  "shoes": "sneakers",
-  "garmentStyles": {
-   "oversized_tee": {
-    "color": "#20232b"
-   },
-   "baggy_jeans": {
-    "color": "#30394a"
-   }
-  },
-  "name": "id-bass",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_02",
+ "top": "#33424a",
+ "bottom": "#22252b",
+ "sleeves": "long"
 }

@@ -323,16 +323,20 @@ export class Lighting {
     for (let i = 0; i < this.stageLights.length; i++) {
       const l = this.stageLights[i];
       l.color.copy(i === 1 ? u.uColB.value : i === 0 ? u.uColA.value : u.uColC.value);
-      l.intensity = 25 + 110 * f.bass * (0.4 + e) + 120 * flash;
+      // (behind a band these are the coloured edge on their shoulders, not a flood)
+      l.intensity = (25 + 110 * f.bass * (0.4 + e) + 120 * flash) * (this.bandOn ? 0.4 : 1);
     }
-    this.keyLight.intensity = this.bandOn ? 260 + 90 * f.beatPulse * e : 150 + 120 * f.beatPulse * e;
-    this.hemi.intensity = (this.bandOn ? 0.8 : 0.45) + 0.6 * flash;
+    this.keyLight.intensity = this.bandOn ? 58 + 16 * f.beatPulse * e : 150 + 120 * f.beatPulse * e;
+    this.hemi.intensity = (this.bandOn ? 1.5 : 0.45) + (this.bandOn ? 0.3 : 0.6) * flash;
   }
 
   /** A band on stage: the key light opens into a wide front wash over the whole band instead of a tight spot on the DJ. */
   setBand(on: boolean) {
     this.bandOn = on;
     const k = this.keyLight;
+    // light bounced up off the stage floor fills the shadows under brows and chins
+    this.hemi.groundColor.set(on ? '#4d423c' : '#050308');
+    k.color.set(on ? '#fff0e0' : '#e8e4ff');
     if (on) {
       k.position.set(0, 13, -3);
       k.target.position.set(0, STAGE.floorY + 1.1, -16.2);

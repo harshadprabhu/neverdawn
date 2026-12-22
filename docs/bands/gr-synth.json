@@ -1,34 +1,4 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 1066,
-  "gender": 0,
-  "ageYears": 38,
-  "caucasian": 0.7,
-  "asian": 0.3,
-  "african": 0,
-  "weight": 0.35,
-  "hair": "bob01",
-  "hairTint": "#141214",
-  "top": "tank_top",
-  "bottom": "trousers",
-  "shoes": "combat_boots",
-  "garmentStyles": {
-   "tank_top": {
-    "color": "#101012"
-   },
-   "trousers": {
-    "color": "#0e0e11",
-    "pattern": "solid"
-   }
-  },
-  "name": "gr-synth",
-  "outfit": "none"
- }
+ "base": "Adults/Female_Adult_08",
+ "top": "#2a2a30"
 }

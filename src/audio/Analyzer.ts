@@ -12,6 +12,23 @@
 
 export type MusicState = 'silent' | 'calm' | 'groove' | 'build' | 'drop' | 'breakdown';
 
+export interface SongNow {
+  /** the times of the sung lines are known */
+  timed: boolean;
+  /** the line being sung: 0 lead voice, 1 rapped, 2 backing vocals; -1 nobody is singing */
+  voice: number;
+  /** whose line it is, was, or is about to be (the singers get ready before they come in) */
+  turn: number;
+  /** seconds to the next sung line (Infinity: none left) */
+  next: number;
+  /** seconds since the last one ended */
+  since: number;
+  /** who leads: a voice, an instrument in a break between the lines, or nobody in a quiet stretch */
+  lead: 'voice' | 'rap' | 'guitar' | 'drums' | 'bass' | 'keys' | 'none';
+  /** loudness now against the rest of the song, 0..1 */
+  loud: number;
+}
+
 export interface AudioFeatures {
   /** 0..1 normalised band levels, smoothed (fast attack, slower release) */
   bass: number;
@@ -38,6 +55,8 @@ export interface AudioFeatures {
   state: MusicState;
   /** music is actually playing (not paused, stopped or silent): everyone dances only then */
   playing: boolean;
+  /** who the music puts out front right now, for tracks whose score is known (see score.ts) */
+  song?: SongNow;
   /** 64 log-spaced spectrum bins 0..255 (40 Hz – 16 kHz) */
   spectrum: Uint8Array;
 }

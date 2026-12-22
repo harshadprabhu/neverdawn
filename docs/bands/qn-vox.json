@@ -1,35 +1,8 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 511,
-  "gender": 1,
-  "ageYears": 38,
-  "caucasian": 0.85,
-  "asian": 0.15,
-  "african": 0,
-  "weight": 0.4,
-  "muscle": 0.6,
-  "hair": "short01",
-  "hairTint": "#140f0c",
-  "top": "tank_top",
-  "bottom": "trousers",
-  "shoes": "sneakers",
-  "garmentStyles": {
-   "tank_top": {
-    "color": "#f2f0ea"
-   },
-   "trousers": {
-    "color": "#2c3550",
-    "pattern": "solid"
-   }
-  },
-  "name": "qn-vox",
-  "outfit": "none"
- }
+ "base": "Professions/Business_Male_06",
+ "top": "#efeeea",
+ "bottom": "#8fa9c4",
+ "shoes": "#e8e8e8",
+ "sleeves": "long",
+ "closeup": true
 }

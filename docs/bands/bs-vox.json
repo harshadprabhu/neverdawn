@@ -1,35 +1,7 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 711,
-  "gender": 1,
-  "ageYears": 76,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.35,
-  "hair": "short01",
-  "hairTint": "#7d7873",
-  "top": "oversized_tee",
-  "bottom": "trousers",
-  "shoes": "combat_boots",
-  "garmentStyles": {
-   "trousers": {
-    "color": "#0e0e11",
-    "pattern": "solid"
-   },
-   "oversized_tee": {
-    "color": "#0b0b0d",
-    "pattern": "jersey"
-   }
-  },
-  "name": "bs-vox",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_03",
+ "top": "#1a1a1e",
+ "bottom": "#17171a",
+ "sleeves": "long",
+ "closeup": true
 }

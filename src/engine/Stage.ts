@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { GLSL_FOG, GLSL_POOLS, type Show } from './show';
-import { floorTexture, textMask, brushedTexture } from './textures';
+import { floorTexture, textMask, messageMask, brushedTexture } from './textures';
 
 export const STAGE = {
   floorY: 2.2,
@@ -28,7 +28,12 @@ export const STAGE = {
 export const FOCUS = {
   head: new THREE.Vector3(0, STAGE.floorY + 1.55, STAGE.djZ),
   hands: new THREE.Vector3(0, STAGE.floorY + 1.05, STAGE.boothZ - 0.2),
+  /** goes up each time someone else takes the lead: the cameras cut to them */
+  turn: 0,
+  /** a band is on: the cameras stay with whoever is leading, wherever they go */
+  band: false,
   reset() {
+    this.band = false;
     this.head.set(0, STAGE.floorY + 1.55, STAGE.djZ);
     this.hands.set(0, STAGE.floorY + 1.05, STAGE.boothZ - 0.2);
   },
@@ -52,6 +57,8 @@ export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; 
       uVideo: { value: NO_VIDEO as THREE.Texture },
       uVideoMix: { value: 0 },
       uFigure: { value: 0 },
+      /** how the words sit on the screen: scale across and up, lift, and how bright */
+      uFit: { value: new THREE.Vector4(1.05, 2.2, 0, 1) },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -59,7 +66,7 @@ export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; 
     fragmentShader: /* glsl */ `
       uniform float uTime,uBass,uMid,uHigh,uBeat,uPhase,uBeatTime,uEnergy,uDrop,uBuild,uAspect,uBright,uSeed,uFlash;
       uniform vec3 uColA,uColB,uColC; uniform vec2 uRes; uniform vec4 uMix;
-      uniform sampler2D uSpec; uniform sampler2D uText; uniform sampler2D uVideo; uniform float uVideoMix, uFigure;
+      uniform sampler2D uSpec; uniform sampler2D uText; uniform sampler2D uVideo; uniform float uVideoMix, uFigure; uniform vec4 uFit;
       varying vec2 vUv;
             // centrepiece for quiet passages: the act's name over geometric light (no figures or shapes of people)
       vec3 feature(vec2 q, float t, float lift, vec2 cuv){
@@ -71,9 +78,9 @@ export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; 
         float sweep = pow(max(0.0, cos(an*3.0 - t*1.1)), 30.0) * smoothstep(0.6, 0.05, r);
         float dots = smoothstep(0.35, 0.0, length(fract(q*18.0) - 0.5)) * smoothstep(0.55, 0.1, r) * (0.3 + 0.7*uHigh);
         vec3 g = mix(uColA, uColB, smoothstep(0.0, 0.5, r)) * rings * (0.5 + 0.9*uBass) + uColC * sweep * (0.6 + 1.2*uBeat) + uColB * dots * 0.25;
-        vec2 tuv = vec2((cuv.x-0.5)*1.05+0.5, (cuv.y-0.5)*2.2+0.5);
+        vec2 tuv = vec2((cuv.x-0.5)*uFit.x+0.5, (cuv.y-0.5-uFit.z)*uFit.y+0.5);
         float txt = (tuv.x>0.0 && tuv.x<1.0 && tuv.y>0.0 && tuv.y<1.0) ? texture2D(uText, tuv).r : 0.0;
-        return mix(g, vec3(1.0) * (1.0 + 0.6*uBeat), txt);
+        return mix(g, vec3(1.0) * (1.0 + 0.6*uBeat), txt) * uFit.w;
       }
       float spec(float x){ return texture2D(uSpec, vec2(clamp(x,0.0,1.0)*0.92+0.02, 0.5)).r; }
       void main(){
@@ -128,6 +135,8 @@ export class Stage {
   videoOn = false;
   private figureMat: THREE.ShaderMaterial | null = null;
   private readonly arches: { mat: THREE.ShaderMaterial; level: number; delay: number }[] = [];
+  /** the words are a message: keep them readable on the main wall all the time */
+  private hold = false;
   private readonly stripMat: THREE.ShaderMaterial;
   private archTrigger = 0;
   private readonly disposables: { dispose(): void }[] = [];
@@ -470,15 +479,18 @@ export class Stage {
       : 0.9;
     for (const m of this.videoScreens) m.uniforms.uVideoMix.value += (vt - m.uniforms.uVideoMix.value) * k;
     // the geometric centrepiece owns the main wall in quiet passages
-    const ft = f.state === 'breakdown' ? 1 : f.state === 'calm' ? 0.85 : f.state === 'build' ? 0.6 : f.state === 'drop' ? 0.3 : f.state === 'silent' ? 0 : 0.35;
+    const ft = this.hold ? 1 : f.state === 'breakdown' ? 1 : f.state === 'calm' ? 0.85 : f.state === 'build' ? 0.6 : f.state === 'drop' ? 0.3 : f.state === 'silent' ? 0 : 0.35;
     if (this.figureMat) this.figureMat.uniforms.uFigure.value += (ft - this.figureMat.uniforms.uFigure.value) * (1 - Math.exp(-dt * 0.9));
   }
 
   /** Change the name shown on every LED screen. */
-  setText(text: string) {
+  setText(text: string, hold = false) {
+    this.hold = hold;
+    if (hold) this.figureMat?.uniforms.uFit.value.set(1.3, 1.15, 0.03, 0.26);
+    else this.figureMat?.uniforms.uFit.value.set(1.05, 2.2, 0, 1);
     for (const m of this.led) {
       (m.uniforms.uText.value as THREE.Texture).dispose();
-      m.uniforms.uText.value = textMask(text);
+      m.uniforms.uText.value = hold ? messageMask(text) : textMask(text);
     }
   }
 

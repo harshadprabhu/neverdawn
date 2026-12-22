@@ -1,34 +1,5 @@
 {
- "kind": "ara-character",
- "version": 1,
- "params": {
-  "detail": "medium",
-  "rig": "game",
-  "skin": "auto",
-  "faceShapes": false,
-  "underwear": true,
-  "seed": 355,
-  "gender": 1,
-  "ageYears": 29,
-  "caucasian": 1,
-  "asian": 0,
-  "african": 0,
-  "weight": 0.45,
-  "muscle": 0.65,
-  "hair": "short01",
-  "hairTint": "#2b2018",
-  "top": "tank_top",
-  "bottom": "cargo_shorts",
-  "shoes": "sneakers",
-  "garmentStyles": {
-   "tank_top": {
-    "color": "#0f0f12"
-   },
-   "cargo_shorts": {
-    "color": "#26262b"
-   }
-  },
-  "name": "lp-drums",
-  "outfit": "none"
- }
+ "base": "Adults/Male_Adult_20",
+ "top": "#1e1f24",
+ "bottom": "#2b313b"
 }

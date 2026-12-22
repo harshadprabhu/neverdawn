@@ -47,6 +47,8 @@ export interface SpotifyArtist {
   tribute?: boolean;
   /** who the tribute remembers, as shown on the card */
   tributeTo?: string;
+  /** words for the stage screens in place of the act's name */
+  message?: string;
   /** a live band (rock): its line-up and stage, in place of the DJ booth */
   band?: BandSpec;
   /** known drop times (seconds) for particular SoundCloud tracks, by track id */
@@ -80,7 +82,7 @@ export const SPOTIFY_ARTISTS: SpotifyArtist[] = [
   // ---- live rock bands: real line-ups and stage habits, original performers (see src/config/bands.ts)
   // Papercuts, the band's own best-of album: every song on it is sung by Chester Bennington. (Their
   // profile page would start with the newest uploads instead, which are the current line-up's.)
-  { name: 'Linkin Park', genre: 'Nu metal / alternative rock', band: BANDS['Linkin Park'], tribute: true, tributeTo: 'Chester Bennington, 1976–2017',
+  { name: 'Linkin Park', genre: 'Nu metal / alternative rock', band: BANDS['Linkin Park'], tribute: true, tributeTo: 'Chester Bennington, 1976–2017', message: 'Love you Chester',
     look: { body: 'dj', accessory: 'none', accent: '#ff3b30', palette: ['#ff3b30', '#f2f2f2', '#3a7bff'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/linkinpark/sets/papercuts-4', bpm: 105, set: BANDS['Linkin Park'].basis },
   { name: 'Imagine Dragons', genre: 'Pop rock', band: BANDS['Imagine Dragons'],
     look: { body: 'dj', accessory: 'none', accent: '#ff8a00', palette: ['#ff8a00', '#1fd1ff', '#ffffff'], hype: 0.8, scratch: 0 }, videos: [], soundcloud: 'https://soundcloud.com/imaginedragons', bpm: 120, set: BANDS['Imagine Dragons'].basis },
