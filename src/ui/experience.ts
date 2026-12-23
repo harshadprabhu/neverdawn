@@ -3,6 +3,7 @@
  * after a few idle seconds (good for TVs and cinematic mode) and come back on any movement.
  */
 import { loadScores, scoreFor } from '../audio/scores';
+import { castShow, casting, followShow, stopCasting, tvAct } from './cast';
 import { getAudioEngine } from '../audio/AudioEngine';
 import { PRESETS } from '../audio/presets';
 import type { PerformerConfig } from '../config/performers';
@@ -23,6 +24,12 @@ import { indexesIn, pickAct, saveCategory, stepAct } from './category';
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
 const SHOUTS: [string, string][] = [['cheer', 'Cheer'], ['scream', 'Scream'], ['clap', 'Clap along'], ['countdown', 'Countdown']];
+/** what to do where a page can't open the list of TVs itself */
+const CAST_HOW = /Android/.test(navigator.userAgent)
+  ? 'Swipe down from the top of your phone and tap <b>Cast</b> (<b>Screen cast</b> or <b>Smart View</b> on some phones), then pick your TV. Picture and sound go together.'
+  : /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+    ? 'Open Control Centre, tap <b>Screen Mirroring</b>, then pick your TV. Picture and sound go together.'
+    : 'Open Neverdawn in <b>Chrome</b> or <b>Edge</b>: there this button lists your TVs.';
 const CAMS: [CameraMode, string, string][] = [
   ['free', 'Free look', 'Free'],
   ['cinematic', 'Cinematic', 'Cinema'],
@@ -115,15 +122,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     <div class="panel glass cast-panel" role="dialog" aria-label="Cast to TV" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
       <div class="panel-head"><h4>Cast to TV</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
-      <button class="cast-main" data-cast="tv">Start TV mode</button>
-      <p class="fine">Mirroring sends the picture and the music together. Turn on TV mode, then mirror to a TV on the same Wi-Fi:</p>
-      <ul class="cast-steps">
-        <li><b>Android phone:</b> pull down quick settings, tap <b>Cast</b>, <b>Screen cast</b> or <b>Smart View</b>, then pick your TV.</li>
-        <li><b>Chrome on a computer:</b> menu ⋮, then <b>Cast, save and share</b>, then <b>Cast</b>; under Sources choose <b>Cast tab</b> so the sound goes too, then pick your TV.</li>
-        <li><b>iPhone or iPad:</b> Control Centre, then <b>Screen Mirroring</b>, and pick your Apple TV or AirPlay TV.</li>
-        <li><b>Smart TV with a browser:</b> open this site on the TV itself and press Enter.</li>
-      </ul>
-      <button class="ghost small cast-direct" data-cast="direct" hidden>Send straight to a Cast device</button>
+      <p class="cast-how">${CAST_HOW}</p>
+      <button class="cast-main" data-cast="tv">Hide the buttons for the TV</button>
     </div>
     <div class="tv-third" aria-live="polite"><span class="tv-live">Live</span><b class="tv-dj"></b><span class="tv-track"></span><span class="tv-brand">Neverdawn</span></div>
     <button class="tv-exit" hidden>Exit TV mode</button>
@@ -433,6 +433,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   /** songs in a row that wouldn't play here */
   let blocked = 0;
   let slow = 0;
+  /** `muted`: a TV has the sound; `following`: this is the TV's copy, so the page that sent it picks the songs */
+  let muted = false, following = false;
   let closeMenusForShow = () => {};
   const setPlaying = (on: boolean) => {
     isPlaying = on;
@@ -454,7 +456,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       seek.style.setProperty('--at', `${(at / duration) * 100}%`);
       time.textContent = `${fmt(at)} / ${fmt(duration)}`;
     },
-    onEnded: () => step(1),
+    onEnded: () => { if (!following) step(1); },
     onTrack(t) {
       const a = SPOTIFY_ARTISTS[current], moved = !!onNow;
       onNow = t;
@@ -472,6 +474,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     },
     // labels block some videos in some countries: go to the next song, and stop trying if none will play
     onBlocked() {
+      if (following) return;
       if (++blocked < 10) return step(1);
       musicReady();
       blocked = 0;
@@ -513,7 +516,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     site = sc ? 'SoundCloud' : 'YouTube';
     if (music && music instanceof SoundCloudPlayer !== sc) { music.destroy(); music = null; }
     player.classList.toggle('yt', !sc);
-    music ??= sc ? new SoundCloudPlayer(video, events) : new YouTubePlayer(video, events);
+    if (!music) {
+      music = sc ? new SoundCloudPlayer(video, events) : new YouTubePlayer(video, events);
+      if (muted) music.mute?.(true);
+    }
     $<HTMLElement>('.dj-genre-hud').textContent = name;
     video.hidden = false;
     player.classList.add('has-video');
@@ -728,43 +734,42 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     tvTrack.textContent = title.textContent;
   };
   window.setInterval(updateThird, 1500);
-  let castReq: { start(): Promise<unknown> } | null = null;
-  // one tap: open the browser's own device picker where it has one, else the how-to
-  // The TV must get the sound as well as the picture. The music plays inside YouTube's own
-  // player, which a page cannot copy into a video stream, so AirPlay or remote playback of the
-  // 3D picture would arrive silent. Two routes keep the sound: a Cast device that runs its own
-  // copy of the show (Chrome's picker), or mirroring the whole screen or tab.
-  const tryCast = async () => {
-    if (castReq) {
-      try { await castReq.start(); showToast('Casting. The TV now plays the show and the music.', 4000); return; } catch { /* picker closed or no device */ }
-    }
-    toggleCast(true);
+  // Cast: the browser's list of TVs opens at once. The TV runs a copy that follows this page, which stays as
+  // the remote, without sound. Where a page can't open that list (Chrome on Android, iPhones), say how instead.
+  const castBtn = $<HTMLButtonElement>('[data-act="cast"]');
+  const onTv = (on: boolean) => {
+    castBtn.classList.toggle('on', on);
+    castBtn.setAttribute('aria-pressed', String(on));
+    muted = on;
+    music?.mute?.(on);
   };
-  $<HTMLButtonElement>('[data-act="cast"]').addEventListener('click', () => { if (castPanel.hidden) void tryCast(); else toggleCast(false); });
+  const cast = async () => {
+    if (casting()) return stopCasting();
+    const r = await castShow(() => ({ act: current, song: songIndex, cam: engine.rig.mode, playing: !userPaused, at: isPlaying ? engine.autopilot.at : null }), () => { onTv(false); showToast('The TV has stopped.'); });
+    if (r === 'on') { onTv(true); showToast('On your TV now. Pick songs and views here; tap Cast again to stop.', 6000); }
+    else if (r === 'unsupported') toggleCast(true);
+  };
+  castBtn.addEventListener('click', () => { if (castPanel.hidden) void cast(); else toggleCast(false); });
   root.querySelector<HTMLButtonElement>('[data-cast="tv"]')!.addEventListener('click', () => { toggleCast(false); updateThird(); setTv(true); });
-  // where the browser can talk to a Cast device itself, offer that too; the TV then runs its own copy
-  const PR = (window as unknown as { PresentationRequest?: new (urls: string[]) => { start(): Promise<unknown>; getAvailability?(): Promise<{ value: boolean }> } }).PresentationRequest;
-  const direct = root.querySelector<HTMLButtonElement>('[data-cast="direct"]')!;
-  if (PR) {
-    try {
-      const req = new PR([location.href.split('#')[0] + '#tv']);
-      // only jump to the device picker when a Cast device is actually reachable; otherwise the
-      // Cast button would open an empty picker before showing the how-to
-      req.getAvailability?.().then((a) => {
-        const sync = () => { direct.hidden = !a.value; castReq = a.value ? req : null; };
-        sync();
-        (a as unknown as EventTarget).addEventListener?.('change', sync);
-      }).catch(() => { castReq = req; }); // can't watch for devices here: let the picker decide
-      direct.addEventListener('click', () => req.start().catch(() => showToast('That device did not accept the show. Use the screen-cast steps above instead.', 5000)));
-    } catch { /* not supported */ }
-  }
+  // this copy is the TV's: play what the page that sent it plays
+  let moved = 0;
+  if (tvAct()) followShow((s) => {
+    following = true;
+    const a = SPOTIFY_ARTISTS[s.act];
+    if (!a?.songs[s.song]) return;
+    if (s.act !== current || s.song !== songIndex) return openSpotify(a, s.song);
+    if (s.cam !== engine.rig.mode) setCam(s.cam as CameraMode);
+    if (s.playing === userPaused) { userPaused = !s.playing; if (s.playing) music?.play(); else music?.pause(); }
+    // only a real gap is worth a jump, and a jump takes a moment to land
+    if (isPlaying && s.at !== null && Math.abs(s.at - engine.autopilot.at) > 2 && performance.now() - moved > 8000) { moved = performance.now(); music?.seek(s.at); }
+  });
   exp.addEventListener('pointerdown', () => {
     if (!exp.classList.contains('tv')) return;
     tvExit.hidden = false;
     window.setTimeout(() => (tvExit.hidden = true), 3500);
   });
   tvExit.addEventListener('click', (e) => { e.stopPropagation(); setTv(false); });
-  if (location.hash === '#tv') window.setTimeout(() => { updateThird(); setTv(true); }, 600);
+  if (tvAct()) window.setTimeout(() => { updateThird(); setTv(true); }, 600);
 
   // ---- crowd shout-outs ----
   root.querySelectorAll<HTMLButtonElement>('[data-shout]').forEach((b) =>

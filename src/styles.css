@@ -470,8 +470,8 @@ h1.nd-lede { font-weight: 500; }
 
 /* ---------- cast to TV and TV mode ---------- */
 .cast-main { width: 100%; min-height: 50px; border: 0; border-radius: 4px; background: #ffb35c; color: #1a0f08; font: 700 16px var(--display); cursor: pointer; margin: 4px 0 6px; }
-.cast-steps { margin: 0 0 12px; padding-left: 18px; display: grid; gap: 8px; font-size: 14px; color: #dcd9f5; }
-.cast-steps b { color: #fff; }
+.cast-how { margin: 4px 0 14px; font-size: 16px; line-height: 1.5; color: #dcd9f5; }
+.cast-how b { color: #fff; }
 .tv-third, .tv-exit { display: none; }
 .experience.tv .hud-top, .experience.tv .hint, .experience.tv .pl-bar, .experience.tv .pl-show, .experience.tv .hud-bottom, .experience.tv .tap-start { opacity: 0 !important; pointer-events: none !important; }
 .experience.tv .player { justify-content: flex-end; }
