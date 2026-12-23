@@ -66,7 +66,7 @@ def bend(ctrl, move, x, soft):
     """a smooth pull that brings ctrl to where it should be and takes everything between along"""
     k = lambda a, b: np.linalg.norm(a[:, None] - b[None], axis=2)
     n = len(ctrl)
-    K = k(ctrl, ctrl) + np.eye(n) * soft
+    K = k(ctrl, ctrl) - np.eye(n) * soft  # (minus: this kernel is negative by nature, plus would make it wild)
     Q = np.c_[ctrl, np.ones(n)]
     M = np.block([[K, Q], [Q.T, np.zeros((4, 4))]])
     c = np.linalg.solve(M, np.r_[move, np.zeros((4, 3))])

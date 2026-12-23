@@ -25,7 +25,19 @@ for (const node of doc.getRoot().listNodes()) {
     U.push(at('TEXCOORD_0').getElement(i, []).map((x) => +x.toFixed(5)));
     B.push(named);
   }
-  const bones = Object.fromEntries(joints.filter((j) => /^(Face_|Jaw|Head|Neck)/.test(j.getName())).map((j) => [j.getName(), j.getWorldTranslation().map((x) => +x.toFixed(5))]));
-  writeFileSync(out, JSON.stringify({ P, U, B, I: [...prim.getIndices().getArray()], bones }));
+  // the hair cards too, where there are any, with their picture beside the numbers
+  let hair;
+  for (const other of doc.getRoot().listNodes()) {
+    const q = other.getMesh()?.listPrimitives().find((x) => x.getMaterial()?.getName() === 'Locks');
+    if (!q) continue;
+    const m = other.getSkin() ? mats[0] : other.getWorldMatrix(), g = (n) => q.getAttribute(n), n2 = g('POSITION').getCount();
+    const rows = (f) => Array.from({ length: n2 }, (_, i) => f(i).map((x) => +x.toFixed(6)));
+    const sk = other.getSkin(), mine = sk ? mul(sk.listJoints()[0].getWorldMatrix(), sk.getInverseBindMatrices().getElement(0, [])) : m;
+    const mat = q.getMaterial(), pic = mat.getBaseColorTexture();
+    hair = { P: rows((i) => on(mine, g('POSITION').getElement(i, []))), N: rows((i) => { const v = g('NORMAL').getElement(i, []); return [0, 1, 2].map((l) => (mine[l] * v[0] + mine[4 + l] * v[1] + mine[8 + l] * v[2]) / Math.hypot(mine[0], mine[1], mine[2])); }), U: rows((i) => g('TEXCOORD_0').getElement(i, [])), I: [...q.getIndices().getArray()], color: mat.getBaseColorFactor(), picture: `${out.split('/').pop().replace(/\.json$/, '')}-hair.webp` };
+    if (pic) writeFileSync(out.replace(/\.json$/, '-hair.webp'), pic.getImage()); else hair = undefined;
+  }
+  const bones = Object.fromEntries(joints.filter((j) => /^(Face_|Jaw|Head|Neck|Spine2)/.test(j.getName())).map((j) => [j.getName(), j.getWorldTranslation().map((x) => +x.toFixed(5))]));
+  writeFileSync(out, JSON.stringify({ P, U, B, I: [...prim.getIndices().getArray()], bones, hair }));
   console.log(out, n, 'points', Object.keys(bones).length, 'bones');
 }

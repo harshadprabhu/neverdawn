@@ -89,6 +89,7 @@ const idOf = (path: string) => path.split('/').pop()!.replace(/\.\w+$/, '');
 async function loadPerson(path: string): Promise<GLTF> {
   const [person, moves] = await Promise.all([loadGLTF(path), loadGLTF(bandModel('moves')), loadMotions()]);
   if (!person.animations.length) person.animations = moves.animations;
+  person.userData.who = idOf(path);
   return person;
 }
 
@@ -297,7 +298,7 @@ export class FestivalEngine {
     else if (look && typeof look.body === 'string') body = this.actModels.get(look.body) ?? a.dj;
     // the act's look goes with its own model (which may also be standing in as the default DJ)
     const ownModel = look && typeof look.body === 'string' && body === this.actModels.get(look.body);
-    return new RealPerformer(body, this.performerCfg, this.booth, look && (body !== a.dj || ownModel || look.body === 'dj') ? look : null, this.motions, ownModel ? this.heads.get(idOf(look.body as string)) : null);
+    return new RealPerformer(body, this.performerCfg, this.booth, look && (body !== a.dj || ownModel || look.body === 'dj') ? look : null, this.motions, this.heads.get(body.userData.who as string));
   }
 
   private async swapPerformer() {
@@ -431,7 +432,7 @@ export class FestivalEngine {
       // (and the motion file every band shares)
       const missing = [...new Set(['moves', ...band.members.map((m) => m.id)])].filter((id) => !this.bandModels.has(id));
       try {
-        const [loaded, motions, heads] = await Promise.all([Promise.all(missing.map((id) => loadGLTF(bandModel(id)))), loadMotions(), Promise.all(missing.map((id) => loadHead(id, this.quality.level)))]);
+        const [loaded, motions, heads] = await Promise.all([Promise.all(missing.map((id) => loadGLTF(bandModel(id)))), loadMotions(), Promise.all(missing.map((id) => loadHead(id, this.quality)))]);
         missing.forEach((id, i) => this.heads.set(id, heads[i]));
         this.motions = motions;
         // the rounding of heads and shoulders (see smooth.ts) is done here, a person a frame, not all at once as they walk on
@@ -469,7 +470,7 @@ export class FestivalEngine {
     const path = act && typeof act.look.body === 'string' ? act.look.body : null;
     if (path && !this.actModels.has(path)) {
       try {
-        const [person, head] = await Promise.all([loadPerson(path), loadHead(idOf(path), this.quality.level)]);
+        const [person, head] = await Promise.all([loadPerson(path), loadHead(idOf(path), this.quality)]);
         this.heads.set(idOf(path), head);
         this.actModels.set(path, person);
         this.motions = await loadMotions();
@@ -518,6 +519,7 @@ export class FestivalEngine {
     const files = [actBody ?? DJ_FILE, ...CROWD_FILES.slice(0, QUALITY[this.qualityLevel].crowdModels)];
     let done = 0;
     const tick = () => onProgress?.(++done, files.length);
+    if (actBody) this.heads.set(idOf(actBody), await loadHead(idOf(actBody), this.quality));
     const [dj, ...crowd] = await Promise.all(files.map((f, i) => (i || !actBody ? loadGLTF(f) : loadPerson(f)).then((g) => (tick(), g))));
     const gone = () => !this.running && !this.wanted && !this.raf; // disposed meanwhile
     if (gone()) return;
