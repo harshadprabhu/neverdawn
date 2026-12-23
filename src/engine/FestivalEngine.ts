@@ -41,8 +41,8 @@ import { bandModel, type BandSpec } from '../config/bands';
 import { FOCUS } from './Stage';
 import { MIRRORED, StageFloor, mirrored } from './StageFloor';
 import { loadMotions, type Motion } from './motions';
+import { loadOwn, ownOf } from '../performers/loader';
 import { smoothed } from './smooth';
-import { loadHead, type LoadedHead } from '../performer/HeadLoader';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export interface EngineStats {
@@ -82,14 +82,11 @@ function makeEnvironment(renderer: THREE.WebGLRenderer) {
   return rt;
 }
 
-/** models/bands/dj-avicii.json → dj-avicii */
-const idOf = (path: string) => path.split('/').pop()!.replace(/\.\w+$/, '');
-
 /** a DJ: their body, dancing with the motion file the bands share */
-async function loadPerson(path: string): Promise<GLTF> {
-  const [person, moves] = await Promise.all([loadGLTF(path), loadGLTF(bandModel('moves')), loadMotions()]);
+async function loadPerson(path: string, quality: QualityLevel): Promise<GLTF> {
+  const id = path.split('/').pop()!.replace(/\.\w+$/, '');
+  const [person, moves] = await Promise.all([loadOwn(id, quality).then((own) => own ?? loadGLTF(path)), loadGLTF(bandModel('moves')), loadMotions()]);
   if (!person.animations.length) person.animations = moves.animations;
-  person.userData.who = idOf(path);
   return person;
 }
 
@@ -111,8 +108,6 @@ export class FestivalEngine {
   private band: Band | null = null;
   /** band members' models, loaded the first time their band is picked */
   private readonly bandModels = new Map<string, GLTF>();
-  /** the artists' own heads, by who wears them (null: the stand-in keeps theirs) */
-  private readonly heads = new Map<string, LoadedHead | null>();
   private motions = new Map<string, Motion>();
   private feed: LiveFeed | null = null;
   private snow: Snow | null = null;
@@ -298,7 +293,7 @@ export class FestivalEngine {
     else if (look && typeof look.body === 'string') body = this.actModels.get(look.body) ?? a.dj;
     // the act's look goes with its own model (which may also be standing in as the default DJ)
     const ownModel = look && typeof look.body === 'string' && body === this.actModels.get(look.body);
-    return new RealPerformer(body, this.performerCfg, this.booth, look && (body !== a.dj || ownModel || look.body === 'dj') ? look : null, this.motions, this.heads.get(body.userData.who as string));
+    return new RealPerformer(body, this.performerCfg, this.booth, look && (body !== a.dj || ownModel || look.body === 'dj') ? look : null, this.motions);
   }
 
   private async swapPerformer() {
@@ -377,7 +372,7 @@ export class FestivalEngine {
   private async mountBand(spec: BandSpec, accent: string) {
     const req = this.actRequest;
     this.unmountBand();
-    const band = new Band(spec, this.bandModels, this.motions, accent, this.heads);
+    const band = new Band(spec, this.bandModels, this.motions, accent);
     // pictures to the graphics card and shaders compiled before it appears
     await this.prepare(band.group);
     if (req !== this.actRequest || this.act?.band !== spec) {
@@ -430,15 +425,15 @@ export class FestivalEngine {
       this.mega.setScreenText(text, !!act.message);
       // only this band's members download (once; the browser keeps them)
       // (and the motion file every band shares)
+      this.keepOwn(band.members.map((m) => m.id));
       const missing = [...new Set(['moves', ...band.members.map((m) => m.id)])].filter((id) => !this.bandModels.has(id));
       try {
-        const [loaded, motions, heads] = await Promise.all([Promise.all(missing.map((id) => loadGLTF(bandModel(id)))), loadMotions(), Promise.all(missing.map((id) => loadHead(id, this.quality)))]);
-        missing.forEach((id, i) => this.heads.set(id, heads[i]));
+        const [loaded, motions] = await Promise.all([Promise.all(missing.map(async (id) => (await loadOwn(id, this.qualityLevel, band.members.some((m) => m.id === id && (m.role === 'vocals' || m.role === 'mc')))) ?? loadGLTF(bandModel(id)))), loadMotions()]);
         this.motions = motions;
         // the rounding of heads and shoulders (see smooth.ts) is done here, a person a frame, not all at once as they walk on
         for (const [i, id] of missing.entries()) {
           const front = band.members.some((m) => m.id === id && m.role === 'vocals');
-          loaded[i].scene.traverse((o) => {
+          if (!ownOf(loaded[i])) loaded[i].scene.traverse((o) => {
             const m = o as THREE.SkinnedMesh;
             if (m.isSkinnedMesh && ((m.material as THREE.Material).name === 'Face' || (front && (m.material as THREE.Material).name === 'Clothes'))) smoothed(m.geometry);
           });
@@ -468,11 +463,10 @@ export class FestivalEngine {
     this.stage.setText(text);
     this.mega.setScreenText(text);
     const path = act && typeof act.look.body === 'string' ? act.look.body : null;
+    this.keepOwn(path ? [path] : []);
     if (path && !this.actModels.has(path)) {
       try {
-        const [person, head] = await Promise.all([loadPerson(path), loadHead(idOf(path), this.quality)]);
-        this.heads.set(idOf(path), head);
-        this.actModels.set(path, person);
+        this.actModels.set(path, await loadPerson(path, this.qualityLevel));
         this.motions = await loadMotions();
       } catch (e) {
         console.error(e);
@@ -481,6 +475,11 @@ export class FestivalEngine {
       if (req !== this.actRequest) return; // another artist was picked meanwhile
     }
     await this.swapPerformer();
+  }
+
+  /** artists' own models are large: only those of the act on stage stay in memory, the browser keeps the files */
+  private keepOwn(ids: string[]) {
+    for (const models of [this.bandModels, this.actModels]) for (const [id, g] of models) if (ownOf(g) && !ids.includes(id)) models.delete(id);
   }
 
   private pendingBand = false;
@@ -519,8 +518,7 @@ export class FestivalEngine {
     const files = [actBody ?? DJ_FILE, ...CROWD_FILES.slice(0, QUALITY[this.qualityLevel].crowdModels)];
     let done = 0;
     const tick = () => onProgress?.(++done, files.length);
-    if (actBody) this.heads.set(idOf(actBody), await loadHead(idOf(actBody), this.quality));
-    const [dj, ...crowd] = await Promise.all(files.map((f, i) => (i || !actBody ? loadGLTF(f) : loadPerson(f)).then((g) => (tick(), g))));
+    const [dj, ...crowd] = await Promise.all(files.map((f, i) => (i || !actBody ? loadGLTF(f) : loadPerson(f, this.qualityLevel)).then((g) => (tick(), g))));
     const gone = () => !this.running && !this.wanted && !this.raf; // disposed meanwhile
     if (gone()) return;
     // Getting the realistic crowd ready is a few seconds of work in all. Done in one go it froze

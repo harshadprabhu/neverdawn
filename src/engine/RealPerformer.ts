@@ -16,9 +16,9 @@ import type { ActLook, DeckWay, DropMove } from '../config/spotify';
 import { motionClip, type Motion } from './motions';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Booth } from './Booth';
-import { Face } from './Face';
+import { Face, type Acting } from './Face';
+import { ownOf } from '../performers/loader';
 import { smoothed } from './smooth';
-import { Head, type LoadedHead } from '../performer/HeadLoader';
 import { STAGE } from './Stage';
 
 type Mode = DropMove | 'cheer' | 'clap' | 'point' | 'wave' | 'idle';
@@ -76,7 +76,7 @@ export class RealPerformer {
   private wasPlaying = false;
   private dropBeat = -100;
   private lastDrop = 0;
-  private readonly face: Face;
+  private readonly face: Acting;
   private readonly head: { bone: THREE.Object3D; posed: THREE.Quaternion } | null;
   private belt = 0;
   private up = 0;
@@ -94,18 +94,18 @@ export class RealPerformer {
   /** set by the engine from the GPU, so textures stay sharp at glancing angles */
   static anisotropy = 4;
 
-  constructor(gltf: GLTF, cfg: PerformerConfig, private readonly booth: Booth, look?: ActLook | null, motions?: Map<string, Motion>, own?: LoadedHead | null) {
+  constructor(gltf: GLTF, cfg: PerformerConfig, private readonly booth: Booth, look?: ActLook | null, motions?: Map<string, Motion>) {
     this.way = look?.way;
     this.cfg = look ? { ...cfg, gestures: { ...cfg.gestures, hype: look.hype, scratch: look.scratch } } : cfg;
     // each performer is its own copy, so outfits can be recoloured without touching the shared model
     const model = cloneSkinned(gltf.scene) as THREE.Group;
     this.group.add(model);
     this.group.position.set(0, STAGE.floorY, STAGE.djZ);
-    const worn = own ? new Head(model, own) : null;
-    if (worn) this.disposables.push(worn);
+    // an artist's own model stays exactly as it was approved
+    const own = ownOf(gltf);
     model.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh && !worn?.parts.some((p) => p.mesh === m)) {
+      if (m.isMesh && !own) {
         m.frustumCulled = false;
         if ((m as THREE.SkinnedMesh).isSkinnedMesh && (m.material as THREE.Material).name === 'Face') m.geometry = smoothed(m.geometry);
         let mat = (m.material as THREE.MeshStandardMaterial).clone();
@@ -133,13 +133,15 @@ export class RealPerformer {
       if (h > 0.5) model.scale.multiplyScalar(1.8 / h);
       this.group.updateMatrixWorld(true);
     }
-    if (look && look.accessory !== 'none') this.addAccessory(model, look);
-    this.face = new Face(model, look ? look.accent.charCodeAt(2) : 1, { ...look?.way?.mood, smile: look?.way?.smile });
+    if (look && look.accessory !== 'none' && !own) this.addAccessory(model, look);
+    const seed = look ? look.accent.charCodeAt(2) : 1, mood = { ...look?.way?.mood, smile: look?.way?.smile }, worn = own?.wear(model, seed, mood, RealPerformer.anisotropy);
+    if (worn) this.disposables.push(worn);
+    this.face = worn?.face ?? new Face(model, seed, mood);
     const head = model.getObjectByName('Head');
     this.head = head ? { bone: head, posed: head.quaternion.clone() } : null;
     this.mixer = new THREE.AnimationMixer(model);
     // (the motion file the bands share: a body with longer or shorter legs scales how high the hips ride)
-    const hips = model.getObjectByName('Hips'), legs = hips && model.getObjectByName('Face_LEye') ? hips.position.y / HIPS : 1;
+    const hips = model.getObjectByName('Hips'), legs = hips && (own || model.getObjectByName('Face_LEye')) ? hips.position.y / HIPS : 1;
     for (const [k, n] of Object.entries(CLIP_NAMES)) {
       // "Dance (groove)|8" loops over exactly eight beats
       let clip = gltf.animations.find((a) => a.name.split('|')[0] === n);
@@ -469,6 +471,7 @@ export class RealPerformer {
 
   dispose() {
     this.mixer.stopAllAction();
+    this.group.traverse((o) => (o as THREE.SkinnedMesh).skeleton?.dispose());
     this.disposables.forEach((d) => d.dispose());
   }
 }

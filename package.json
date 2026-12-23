@@ -4,12 +4,12 @@
   "description": "",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/pack-models.mjs && vite build && tsx scripts/seo/pages.ts",
+    "build": "node scripts/pack-models.mjs && tsx scripts/performers/pack.ts && vite build && tsx scripts/seo/pages.ts",
     "preview": "vite preview",
     "performer:check": "tsx scripts/performers/check.ts",
     "performer:pack": "tsx scripts/performers/pack.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types tests/analyzer.test.ts && tsx tests/characters.test.ts && tsx tests/autopilot.test.ts && tsx tests/crowd-distinct.test.ts && tsx tests/score.test.ts && tsx tests/tap.test.ts && tsx tests/studio.test.ts && tsx tests/season.test.ts && tsx tests/camera.test.ts && tsx tests/soundcloud.test.ts && tsx tests/smooth.test.ts && tsx tests/around.test.ts"
+    "test": "node --experimental-strip-types tests/analyzer.test.ts && tsx tests/characters.test.ts && tsx tests/autopilot.test.ts && tsx tests/crowd-distinct.test.ts && tsx tests/score.test.ts && tsx tests/tap.test.ts && tsx tests/studio.test.ts && tsx tests/season.test.ts && tsx tests/camera.test.ts && tsx tests/soundcloud.test.ts && tsx tests/smooth.test.ts && tsx tests/around.test.ts && tsx tests/performers.test.ts"
   },
   "keywords": [],
   "author": "",

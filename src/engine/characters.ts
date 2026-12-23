@@ -52,11 +52,11 @@ const MODEL_CACHE = 'neverdawn-models';
  */
 // (a web page in place of a model: the file wasn't there yet when it was asked for, as while a new version goes live)
 const isPage = (r: Response) => /text\/html/.test(r.headers.get('content-type') ?? '');
-async function cachedFetch(url: string): Promise<Response> {
+async function cachedFetch(url: string, hash?: string): Promise<Response> {
   if (url.startsWith('file:')) return fetch(url);
   const rel = url.replace(/^\.?\//, '').replace(/^models\//, '');
   const hashes = typeof __MODEL_HASHES__ !== 'undefined' ? __MODEL_HASHES__ : {};
-  const version = hashes[rel] ? `h=${hashes[rel]}` : typeof __BUILD_ID__ !== 'undefined' ? `v=${__BUILD_ID__}` : '';
+  const version = hash ?? hashes[rel] ? `h=${hash ?? hashes[rel]}` : typeof __BUILD_ID__ !== 'undefined' ? `v=${__BUILD_ID__}` : '';
   const full = version ? `${url}${url.includes('?') ? '&' : '?'}${version}` : url;
   if (typeof caches === 'undefined' || !version) return fetch(full);
   try {
@@ -86,6 +86,17 @@ export async function modelJson<T>(url: string): Promise<T> {
   const res = await cachedFetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   return (await res.json()) as T;
+}
+
+/** a file that isn't packed with the other models, kept in the browser under the fingerprint given */
+export async function modelBytes(url: string, hash: string): Promise<ArrayBuffer> {
+  const res = await cachedFetch(url, hash);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return res.arrayBuffer();
+}
+/** forget the browser's copy of it (it's damaged) */
+export async function dropModel(url: string, hash: string) {
+  if (typeof caches !== 'undefined') await (await caches.open(MODEL_CACHE)).delete(`${url}?h=${hash}`);
 }
 
 async function fetchGLB(url: string): Promise<ArrayBuffer> {
@@ -125,21 +136,22 @@ export const nextFrame = () =>
     if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(() => { clearTimeout(t); r(); });
   });
 
+/** a downloaded model into meshes, in turn with the others */
+export async function parseModel(bytes: ArrayBuffer): Promise<GLTF> {
+  await parseGate;
+  await slot();
+  try {
+    return await new Promise<GLTF>((res, rej) => loader.parse(bytes, '', res, rej));
+  } finally {
+    await nextFrame();
+    release();
+  }
+}
+
 export function loadGLTF(url: string): Promise<GLTF> {
   let p = cache.get(url);
   if (!p) {
-    const buf = fetchGLB(url);
-    p = (async () => {
-      const b = await buf;
-      await parseGate;
-      await slot();
-      try {
-        return await new Promise<GLTF>((res, rej) => loader.parse(b, '', res, rej));
-      } finally {
-        await nextFrame();
-        release();
-      }
-    })();
+    p = fetchGLB(url).then(parseModel);
     p.catch(() => cache.delete(url));
     cache.set(url, p);
   }

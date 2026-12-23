@@ -1,1 +1,1 @@
-One folder per artist: `performer.json` and three `.glb` files, as described in `docs/performers/README.md`. Git ignores everything here on purpose: licensed heads must not be published with the code.
+One folder per artist, as described in `docs/performers/README.md`. Git ignores them on purpose: licensed models must not be published with the code. `neutral-test` is an engineering test performer that depicts nobody.

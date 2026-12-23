@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "id": "neutral-performer",
+  "displayName": "Neutral test performer",
+  "description": "An engineering test performer. It depicts nobody and stands in until an artist's own asset is delivered.",
+  "assetVersion": "1.0.0",
+  "isPlaceholder": true,
+  "files": {
+    "desktop-high": {
+      "file": "desktop-high.glb",
+      "bytes": 5854020,
+      "sha256": "8406ba9abe0b172de64a21453b13f4d1b81d5f795be52a9acde4416d1d017d99"
+    },
+    "mobile-balanced": {
+      "file": "mobile-balanced.glb",
+      "bytes": 2779804,
+      "sha256": "b492ca86a24e4f3d77ea42ee05f6f7b81e8e5551befc6c6e54f00f2e76dec5b8"
+    },
+    "mobile-low": {
+      "file": "mobile-low.glb",
+      "bytes": 1559572,
+      "sha256": "a81d9c8a2e5a69af21ffa7438a8262d866b61def91b35aeee4da87945070d827"
+    }
+  },
+  "facialMorphs": "arkit",
+  "animations": {
+    "idle": "Idle",
+    "perform": "Perform",
+    "cheer": "Cheer"
+  },
+  "provenance": {
+    "madeBy": "Built from ICT-FaceKit (USC) and Microsoft Rocketbox",
+    "deliveredOn": "2026-12-23",
+    "sourceLicence": "MIT, see LICENSES.md"
+  },
+  "rights": null,
+  "approval": {
+    "status": "placeholder",
+    "by": null,
+    "on": null
+  }
+}

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 public/models/
-# licensed heads never go into this repository while it is public
+# licensed performers never go into this repository while it is public; the neutral test performer is nobody
 assets-src/performers/*
 !assets-src/performers/README.md
+!assets-src/performers/neutral-test/

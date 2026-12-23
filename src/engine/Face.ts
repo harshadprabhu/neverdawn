@@ -14,6 +14,9 @@ function hash(n: number) {
   return s - Math.floor(s);
 }
 
+/** slow wandering of its own, -1..1 */
+const driftOf = (n: number, time: number, r: number, i: number) => Math.sin(time * r + n * 5 + i * 1.7) * Math.sin(time * r * 0.37 + n * 3 + i);
+
 /** what someone's face usually does, 0..1 unless it says otherwise */
 export interface Mood {
   /** at rest: -1 a frown, 1 brows raised */
@@ -45,54 +48,43 @@ const PARTS = ['LMouthCorner', 'RMouthCorner', 'MUpperLip', 'LUpperlip', 'RUpper
 type Part = (typeof PARTS)[number];
 type Sided = 'MouthCorner' | 'Upperlip' | 'MouthBottom' | 'InnerEyebrow' | 'OuterEyebrow' | 'Cheek' | 'Caninus' | 'Masseter' | 'EyeBlinkBottom';
 
-export class Face {
-  private jaw: { bone: THREE.Object3D; rest: THREE.Quaternion; axis: THREE.Vector3 } | null = null;
-  private readonly lids: { bone: THREE.Object3D; rest: THREE.Vector3; shut: THREE.Vector3 }[] = [];
-  private readonly eyes: { bone: THREE.Object3D; rest: THREE.Quaternion; x: THREE.Vector3; y: THREE.Vector3 }[] = [];
-  /** the bones that slide, each with the face's own right, up and forward in the frame it moves in, a millimetre long */
-  private readonly parts: Partial<Record<Part, { bone: THREE.Object3D; rest: THREE.Vector3; x: THREE.Vector3; y: THREE.Vector3; z: THREE.Vector3 }>> = {};
+/**
+ * The sound being sung now: the consonant before (`on`), the vowel, what follows (`off`); each share is 0..1. `swell` and
+ * `power`: how far the vowel has opened, how loud it is.
+ */
+export function soundsOf(song: SongNow, time: number, belt: number) {
+  const p = song.through, vowel = song.shape % 7, before = Math.floor(song.shape / 7) % 6, after = Math.floor(song.shape / 42), held = Math.max(0.08, song.hold);
+  const on = before ? Math.min(0.34, 0.1 / held) : 0, glide = after === CODA.TO_I || after === CODA.TO_U, off = after ? Math.min(glide ? 0.5 : 0.32, (glide ? 0.22 : 0.1) / held) : 0;
+  const a = on ? 1 - smooth(p, on * 0.55, on * 1.5) : 0, z = off ? smooth(p, 1 - off * 1.4, 1 - off * 0.35) * (1 - a) : 0;
+  // a long note stays open to its end, trembling a little; a short one closes a bit towards the next
+  const long = smooth(held, 0.35, 0.6), power = (vowel === VOWEL.WEAK ? 0.8 : 0.9) + 0.25 * song.loud + 0.45 * belt;
+  const swell = smooth(p, 0, before ? 0.3 : 0.16) * (1 - (0.35 - 0.25 * belt) * smooth(p, 0.6 + 0.3 * long, 1)) * (1 + 0.07 * long * Math.sin(time * 34));
+  return { vowel, before, after, on: a, off: z, swell, power };
+}
+
+/** what a face has to show at this moment; `blink` and `narrow`: how far the lids are down for a blink, and by mood */
+export interface Moment { singing: boolean; song: SongNow | undefined; time: number; dt: number; belt: number; blink: number; narrow: number }
+
+/** What a face is doing, whatever it's made of: the bones of the show's own models (Face), or an artist's own expressions (performers/MorphFace). */
+export abstract class Acting {
   /** the mouth now, eased */
-  private readonly lip: Mouth = { ...REST };
+  protected readonly lip: Mouth = { ...REST };
   /** effort (brows down, eyes narrowed, nose up), feeling (brows up in the middle, eyes shut), smile, brows up: eased */
-  private readonly mood = { strain: 0, soul: 0, smile: 0, brow: 0, shut: 0 };
-  private readonly gaze = { x: 0, y: 0, toX: 0, toY: 0, until: 0 };
-  private lines: THREE.Vector4 | null = null;
-  private blinkAt = 0;
+  protected readonly mood = { strain: 0, soul: 0, smile: 0, brow: 0, shut: 0 };
+  protected readonly gaze = { x: 0, y: 0, toX: 0, toY: 0, until: 0 };
+  /** the two halves of a face never move quite alike */
+  protected readonly lop: number;
+  private blinkAt: number;
   private n = 0;
 
-  constructor(private readonly model: THREE.Object3D, private readonly seed: number, private readonly usual: Mood = {}) {
-    model.updateMatrixWorld(true);
-    const o = (n: string) => this.model.getObjectByName(n);
-    const axis = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).transformDirection(this.model.matrixWorld);
-    const turnFrame = (b: THREE.Object3D) => b.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
-    const jaw = o('Jaw');
-    if (jaw) this.jaw = { bone: jaw, rest: jaw.quaternion.clone(), axis: axis(1, 0, 0).applyQuaternion(turnFrame(jaw)) };
-    for (const n of PARTS) {
-      const bone = o(`Face_${n}`);
-      if (!bone) continue;
-      // metres on the face, whatever scale and turn the bone it hangs from has
-      const into = bone.parent!.matrixWorld.clone().invert(), zero = new THREE.Vector3().applyMatrix4(into);
-      const dir = (v: THREE.Vector3) => v.applyMatrix4(into).sub(zero).multiplyScalar(0.001);
-      this.parts[n] = { bone, rest: bone.position.clone(), x: dir(axis(1, 0, 0)), y: dir(axis(0, 1, 0)), z: dir(axis(0, 0, 1)) };
-    }
-    for (const side of ['L', 'R']) {
-      const lid = o(`Face_${side}EyeBlinkTop`), low = o(`Face_${side}EyeBlinkBottom`), eye = o(`Face_${side}Eye`);
-      if (lid && low) this.lids.push({ bone: lid, rest: lid.position.clone(), shut: lid.position.clone().lerp(low.position, 0.75) });
-      if (eye) this.eyes.push({ bone: eye, rest: eye.quaternion.clone(), x: axis(1, 0, 0).applyQuaternion(turnFrame(eye)), y: axis(0, 1, 0).applyQuaternion(turnFrame(eye)) });
-    }
-    model.traverse((m) => { const l = ((m as THREE.Mesh).material as THREE.Material | undefined)?.userData?.lines; if (l) this.lines = l.value; });
+  constructor(protected readonly seed: number, private readonly usual: Mood = {}) {
     this.blinkAt = hash(seed) * 3;
+    this.lop = (hash(seed + 7) - 0.5) * 0.35;
   }
-
+  protected abstract show(m: Moment): void;
   /** the mouth for the sound being sung: consonant, vowel, then what follows it. Lips and tongue are quick however long the note is */
   private say(song: SongNow, time: number, belt: number): Partial<Mouth> {
-    const p = song.through, vowel = song.shape % 7, before = Math.floor(song.shape / 7) % 6, after = Math.floor(song.shape / 42);
-    const [open, wide, round] = VOWELS[vowel], held = Math.max(0.08, song.hold);
-    const on = before ? Math.min(0.34, 0.1 / held) : 0, glide = after === CODA.TO_I || after === CODA.TO_U, off = after ? Math.min(glide ? 0.5 : 0.32, (glide ? 0.22 : 0.1) / held) : 0;
-    const a = on ? 1 - smooth(p, on * 0.55, on * 1.5) : 0, z = off ? smooth(p, 1 - off * 1.4, 1 - off * 0.35) * (1 - a) : 0;
-    // a long note stays open to its end, trembling a little; a short one closes a bit towards the next
-    const long = smooth(held, 0.35, 0.6), power = (vowel === VOWEL.WEAK ? 0.8 : 0.9) + 0.25 * song.loud + 0.45 * belt;
-    const swell = smooth(p, 0, before ? 0.3 : 0.16) * (1 - (0.35 - 0.25 * belt) * smooth(p, 0.6 + 0.3 * long, 1)) * (1 + 0.07 * long * Math.sin(time * 34));
+    const { vowel, before, after, on: a, off: z, swell, power } = soundsOf(song, time, belt), [open, wide, round] = VOWELS[vowel];
     const c: Partial<Mouth> = CONSONANTS[before] ?? {}, e: Partial<Mouth> = ENDINGS[after] ?? {};
     const mix = (k: keyof Mouth, v: number) => v * (1 - a - z) + (c[k] ?? 0) * a + (e[k] ?? 0) * z;
     return { open: mix('open', open * swell * power), wide: mix('wide', wide * (0.85 + 0.3 * belt)), round: mix('round', round * (1 - 0.35 * belt)), shut: mix('shut', 0), bite: mix('bite', 0), teeth: mix('teeth', 0.35 * belt), tongue: mix('tongue', vowel === VOWEL.I ? 0.4 : 0) };
@@ -114,7 +106,7 @@ export class Face {
 
     // what the rest of the face says
     const up = singing ? song?.up ?? 0 : 0, m = this.mood, hard = u.grimace ?? 0.5;
-    const drift = (r: number, i: number) => Math.sin(time * r + n * 5 + i * 1.7) * Math.sin(time * r * 0.37 + n * 3 + i);
+    const drift = (r: number, i: number) => driftOf(n, time, r, i);
     const accent = singing && song && song.shape >= 0 && song.shape % 7 !== VOWEL.WEAK ? song.loud * (1 - smooth(song.through, 0.1, 0.8)) : 0;
     const want = {
       strain: Math.max(belt * hard * 1.25 * (1 - 0.7 * up), effort) * (0.85 + 0.15 * drift(2.3, 1)),
@@ -138,14 +130,51 @@ export class Face {
     g.y += (g.toY - g.y) * damp(30, dt);
     if (time - this.blinkAt > 1.8 + 3.4 * hash(this.n * 1.3 + n) || time < this.blinkAt - 5) this.blinkAt = time;
     const t = time - this.blinkAt, blink = t >= 0 && t < 0.17 ? Math.sin((t / 0.17) * Math.PI) : 0;
+    const narrow = Math.min(1, 0.4 * m.strain + 0.2 * m.smile + (u.lids ?? 0) - 0.12 * Math.max(0, m.brow));
+    this.show({ singing, song, time, dt, belt, blink, narrow });
+  }
+}
 
-    // ---- onto the bones (millimetres on a face; x is towards their left)
+export class Face extends Acting {
+  private jaw: { bone: THREE.Object3D; rest: THREE.Quaternion; axis: THREE.Vector3 } | null = null;
+  private readonly lids: { bone: THREE.Object3D; rest: THREE.Vector3; shut: THREE.Vector3 }[] = [];
+  private readonly eyes: { bone: THREE.Object3D; rest: THREE.Quaternion; x: THREE.Vector3; y: THREE.Vector3 }[] = [];
+  /** the bones that slide, each with the face's own right, up and forward in the frame it moves in, a millimetre long */
+  private readonly parts: Partial<Record<Part, { bone: THREE.Object3D; rest: THREE.Vector3; x: THREE.Vector3; y: THREE.Vector3; z: THREE.Vector3 }>> = {};
+  private lines: THREE.Vector4 | null = null;
+
+  constructor(private readonly model: THREE.Object3D, seed: number, usual: Mood = {}) {
+    super(seed, usual);
+    model.updateMatrixWorld(true);
+    const o = (n: string) => this.model.getObjectByName(n);
+    const axis = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).transformDirection(this.model.matrixWorld);
+    const turnFrame = (b: THREE.Object3D) => b.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const jaw = o('Jaw');
+    if (jaw) this.jaw = { bone: jaw, rest: jaw.quaternion.clone(), axis: axis(1, 0, 0).applyQuaternion(turnFrame(jaw)) };
+    for (const n of PARTS) {
+      const bone = o(`Face_${n}`);
+      if (!bone) continue;
+      // metres on the face, whatever scale and turn the bone it hangs from has
+      const into = bone.parent!.matrixWorld.clone().invert(), zero = new THREE.Vector3().applyMatrix4(into);
+      const dir = (v: THREE.Vector3) => v.applyMatrix4(into).sub(zero).multiplyScalar(0.001);
+      this.parts[n] = { bone, rest: bone.position.clone(), x: dir(axis(1, 0, 0)), y: dir(axis(0, 1, 0)), z: dir(axis(0, 0, 1)) };
+    }
+    for (const side of ['L', 'R']) {
+      const lid = o(`Face_${side}EyeBlinkTop`), low = o(`Face_${side}EyeBlinkBottom`), eye = o(`Face_${side}Eye`);
+      if (lid && low) this.lids.push({ bone: lid, rest: lid.position.clone(), shut: lid.position.clone().lerp(low.position, 0.75) });
+      if (eye) this.eyes.push({ bone: eye, rest: eye.quaternion.clone(), x: axis(1, 0, 0).applyQuaternion(turnFrame(eye)), y: axis(0, 1, 0).applyQuaternion(turnFrame(eye)) });
+    }
+    model.traverse((m) => { const l = ((m as THREE.Mesh).material as THREE.Material | undefined)?.userData?.lines; if (l) this.lines = l.value; });
+  }
+
+  /** onto the bones (millimetres on a face; x is towards their left) */
+  protected show({ time, blink, narrow }: Moment) {
+    const { lip: l, mood: m, gaze: g, seed: n, lop } = this;
+    const drift = (r: number, i: number) => driftOf(n, time, r, i);
     const put = (b: Part, x: number, y: number, z = 0) => {
       const p = this.parts[b];
       if (p) p.bone.position.copy(p.rest).addScaledVector(p.x, x).addScaledVector(p.y, y).addScaledVector(p.z, z);
     };
-    // the two halves of a face never move quite alike
-    const lop = (hash(n + 7) - 0.5) * 0.35;
     const both = (b: Sided, x: number, y: number, z = 0) => {
       put(`L${b}`, x * (1 + lop), y * (1 + lop), z);
       put(`R${b}`, -x * (1 - lop), y * (1 - lop), z);
@@ -168,7 +197,6 @@ export class Face {
     both('InnerEyebrow', -3 * s - 1.2 * m.soul, -8.5 * s + 8 * m.soul + 6 * m.brow, 1.6 * s);
     put('MMiddleEyebrow', 0, -6.5 * s + 3 * m.soul + 4.5 * m.brow, 2 * s);
     both('OuterEyebrow', 0, -2.4 * s - 1.5 * m.soul + 7 * m.brow, 0);
-    const narrow = Math.min(1, 0.4 * s + 0.2 * m.smile + (u.lids ?? 0) - 0.12 * Math.max(0, m.brow));
     both('EyeBlinkBottom', 0, 2.4 * Math.max(0, 0.7 * s + 0.35 * m.smile), 0);
     for (const x of this.lids) x.bone.position.lerpVectors(x.rest, x.shut, THREE.MathUtils.clamp(Math.max(blink, m.shut, narrow), -0.15, 1));
     const up1 = Math.max(0, m.brow) + m.soul * 0.8;

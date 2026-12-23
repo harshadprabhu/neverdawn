@@ -582,6 +582,7 @@ export function disposeTree(root: THREE.Object3D, keep: Set<THREE.Material>) {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     m.geometry.dispose();
+    (m as THREE.SkinnedMesh).skeleton?.dispose();
     const mats = Array.isArray(m.material) ? m.material : [m.material];
     for (const mat of mats) if (!keep.has(mat)) mat.dispose();
   });

@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "id": "MEMBER-ID",
+  "displayName": "ARTIST NAME",
+  "description": "",
+  "assetVersion": "1.0.0",
+  "isPlaceholder": false,
+  "files": {
+    "desktop-high": {
+      "file": "desktop-high.glb",
+      "bytes": 0,
+      "sha256": ""
+    },
+    "mobile-balanced": {
+      "file": "mobile-balanced.glb",
+      "bytes": 0,
+      "sha256": ""
+    },
+    "mobile-low": {
+      "file": "mobile-low.glb",
+      "bytes": 0,
+      "sha256": ""
+    }
+  },
+  "facialMorphs": "arkit",
+  "animations": {},
+  "provenance": {
+    "madeBy": "STUDIO",
+    "deliveredOn": "YYYY-MM-DD",
+    "sourceLicence": "WHERE THE STUDIO CONTRACT IS KEPT"
+  },
+  "rights": {
+    "holder": "artist",
+    "grantedBy": "WHO SIGNED",
+    "licence": "WHERE THE SIGNED LICENCE IS KEPT",
+    "allowsBrowserDelivery": true,
+    "until": null
+  },
+  "approval": {
+    "status": "pending-review",
+    "by": null,
+    "on": null
+  }
+}

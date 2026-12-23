@@ -1,51 +1,53 @@
 /**
- * Compresses the heads that may be shown into public/models/performers and lists them in src/performer/roster.json.
- *   npm run performer:pack
- * A package goes in only when every check passes, the licence holds, the artist's side has approved the likeness and
- * Neverdawn's owner has approved it to go live. Anything else is left out, and said so.
+ * Puts the artists' own performers that may be shown into public/models/performers, and lists them for the page.
+ * Part of every build. A package goes in only when its files pass every check, the artist's side has approved it,
+ * its licence holds and the roster (src/performers/acts.ts) says approved too. Everyone else keeps the show's own
+ * model. The files are copied as they are: what was approved is what's shown.
+ *
+ * Previews and local builds also get the neutral test performer (?performer=em-vox); the live site (branch main) doesn't.
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { meshopt } from '@gltf-transform/functions';
-import { MeshoptEncoder } from 'meshoptimizer';
-import { LIMITS, PROFILES, type RosterEntry } from '../../src/performer/contract';
-import { driftOf, lipsOf } from '../../src/performer/check';
-import { checkPackage } from './check';
-import { headJoint, io, measure, readHead } from './read-head';
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { acts, type ActConfig } from "../../src/performers/acts";
+import { SEATS } from "../../src/performers/seats";
+import type { Cast, PerformerManifest } from "../../src/performers/types";
+import { checkPackage } from "./check";
 
-export async function pack(src: string, out: string, rosterFile: string) {
-  const roster: Record<string, RosterEntry> = {}, notes: string[] = [];
-  const folders = fs.existsSync(src) ? fs.readdirSync(src).filter((d) => fs.existsSync(path.join(src, d, 'performer.json'))).sort() : [];
-  for (const d of folders) {
-    const dir = path.join(src, d), { manifest: m, found, waiting } = await checkPackage(dir);
-    const errors = found.filter((f) => f.level === 'error');
-    if (errors.length) { notes.push(`${d}: left out, ${errors.length} to fix (npm run performer:check -- ${dir})`); continue; }
-    if (waiting.length) { notes.push(`${d}: left out, waiting for ${waiting.join(' and ')}`); continue; }
-    if (roster[m.id]) throw new Error(`two packages for ${m.id}`);
-    fs.mkdirSync(path.join(out, m.id), { recursive: true });
-    const files = {} as RosterEntry['files'];
-    let mouth: [number, number, number] = [0, 0, 0];
-    for (const p of PROFILES) {
-      const tool = await io(), doc = await tool.read(path.join(dir, m.files[p])), before = measure(doc, 0).meshes.find((x) => x.role === 'skin')!;
-      if (p === 'full') { const at = headJoint(doc), lips = lipsOf(before)!; mouth = lips.map((x, i) => +(x - at[i]).toFixed(5)) as typeof mouth; }
-      await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 16, quantizeNormal: 12, quantizeTexcoord: 14 }));
-      files[p] = `${p}.glb`;
-      const to = path.join(out, m.id, files[p]);
-      await tool.write(to, doc);
-      // compressing may not change the face
-      const after = await readHead(to), [, worst] = driftOf(before, after.meshes.find((x) => x.role === 'skin')!);
-      if (worst > 0.0001) throw new Error(`${d}: packing ${p} moved the face by ${(worst * 1000).toFixed(2)} mm`);
-      if (after.bytes > LIMITS[p].bytes) throw new Error(`${d}: ${p} is ${(after.bytes / 1e6).toFixed(1)} MB packed, ${(LIMITS[p].bytes / 1e6).toFixed(0)} MB at most: smaller pictures, please`);
-      notes.push(`${d}: ${p} ${(after.bytes / 1e6).toFixed(2)} MB`);
-    }
-    roster[m.id] = { artist: m.artist, files, until: m.rights.until, keep: m.keep ?? [], mouth };
-  }
-  fs.writeFileSync(rosterFile, JSON.stringify(roster, null, 1) + '\n');
-  return { roster, notes };
+/** why someone's package stays out today, or null when it may go in */
+export function heldBack(m: PerformerManifest, roster: ActConfig[] = acts, today = new Date().toISOString().slice(0, 10)): string | null {
+  const member = roster.flatMap((a) => a.members).find((x) => x.id === m.id);
+  if (!member || !SEATS[m.id]) return "isn't a member in src/performers/acts.ts";
+  if (m.isPlaceholder) return "is marked as a placeholder";
+  if (m.approval.status !== "approved") return "waits for approval by the artist's side";
+  if (member.assetStatus !== "approved") return "waits for assetStatus \"approved\" in src/performers/acts.ts";
+  if (m.rights?.until && m.rights.until < today) return `has a licence that ended on ${m.rights.until}`;
+  return null;
 }
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const { roster, notes } = await pack('assets-src/performers', 'public/models/performers', 'src/performer/roster.json');
+
+export async function pack(src: string, out: string, withTest: boolean, roster: ActConfig[] = acts): Promise<{ cast: Cast; notes: string[] }> {
+  const cast: Cast = {}, notes: string[] = [];
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.mkdirSync(out, { recursive: true });
+  for (const d of fs.readdirSync(src).filter((x) => fs.existsSync(path.join(src, x, "performer.json"))).sort()) {
+    const dir = path.join(src, d), test = d === "neutral-test";
+    if (test && !withTest) continue;
+    const { manifest: m, issues } = await checkPackage(dir), errors = issues.filter((i) => i.level === "error");
+    const why = errors.length ? `has ${errors.length} to fix (npm run performer:check -- ${dir})` : test ? null : heldBack(m, roster);
+    if (why) { notes.push(`${d}: left out, it ${why}`); continue; }
+    const seat = test ? "test" : SEATS[m.id];
+    if (cast[seat]) throw new Error(`two packages for ${m.id}`);
+    fs.mkdirSync(path.join(out, seat));
+    for (const f of Object.values(m.files)) fs.copyFileSync(path.join(dir, f.file), path.join(out, seat, path.basename(f.file)));
+    cast[seat] = { folder: seat, files: Object.fromEntries(Object.entries(m.files).map(([k, f]) => [k, { ...f, file: path.basename(f.file) }])), facialMorphs: m.facialMorphs, visemes: m.visemes, until: m.rights?.until ?? null };
+    notes.push(`${d}: in, as ${seat}`);
+  }
+  fs.writeFileSync(path.join(out, "index.json"), JSON.stringify(cast));
+  return { cast, notes };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const { cast, notes } = await pack("assets-src/performers", "public/models/performers", process.env.CF_PAGES_BRANCH !== "main");
   for (const n of notes) console.log(n);
-  console.log(`${Object.keys(roster).length} head(s) on the site`);
+  console.log(`${Object.keys(cast).filter((k) => k !== "test").length} artist(s) with their own model`);
 }
