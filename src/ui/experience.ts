@@ -3,7 +3,7 @@
  * after a few idle seconds (good for TVs and cinematic mode) and come back on any movement.
  */
 import { loadScores, scoreFor } from '../audio/scores';
-import { castShow, casting, followShow, stopCasting, tvAct } from './cast';
+import { castShow, casting, followShow, onCastDevice, readyCast, stopCasting, tvAct } from './cast';
 import { getAudioEngine } from '../audio/AudioEngine';
 import { PRESETS } from '../audio/presets';
 import type { PerformerConfig } from '../config/performers';
@@ -201,7 +201,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   // ---- engine: exactly one, fully disposed on exit ---------------------------------
   let engine: FestivalEngine;
   try {
-    const q = prefs.quality === 'auto' ? detectQuality() : prefs.quality;
+    const q = prefs.quality === 'auto' ? (onCastDevice() ? 'low' : detectQuality()) : prefs.quality;
     engine = new FestivalEngine(holder, audio, performer, q);
     // dev server only: lets the browser tests reach the engine
     if (import.meta.env.DEV) (window as unknown as { __engine: unknown }).__engine = engine;
@@ -754,6 +754,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     if (r === 'on') { onTv(true); showToast('On your TV now. Pick songs and views here; tap Cast again to stop.', 6000); }
     else if (r === 'unsupported') toggleCast(true);
   };
+  readyCast();
   castBtn.addEventListener('click', () => { if (castPanel.hidden) void cast(); else toggleCast(false); });
   root.querySelector<HTMLButtonElement>('[data-cast="tv"]')!.addEventListener('click', () => { toggleCast(false); updateThird(); setTv(true); });
   // this copy is the TV's: play what the page that sent it plays
