@@ -3,7 +3,7 @@
  * after a few idle seconds (good for TVs and cinematic mode) and come back on any movement.
  */
 import { loadScores, scoreFor } from '../audio/scores';
-import { castShow, casting, followShow, onCastDevice, readyCast, stopCasting, tvAct } from './cast';
+import { DIGITS, Tv, lastTv } from './cast';
 import { getAudioEngine } from '../audio/AudioEngine';
 import { PRESETS } from '../audio/presets';
 import type { PerformerConfig } from '../config/performers';
@@ -24,12 +24,6 @@ import { indexesIn, pickAct, saveCategory, stepAct } from './category';
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
 const SHOUTS: [string, string][] = [['cheer', 'Cheer'], ['scream', 'Scream'], ['clap', 'Clap along'], ['countdown', 'Countdown']];
-/** what to do where a page can't open the list of TVs itself */
-const CAST_HOW = /Android/.test(navigator.userAgent)
-  ? 'Swipe down from the top of your phone and tap <b>Cast</b> (<b>Screen cast</b> or <b>Smart View</b> on some phones), then pick your TV. Picture and sound go together.'
-  : /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
-    ? 'Open Control Centre, tap <b>Screen Mirroring</b>, then pick your TV. Picture and sound go together.'
-    : 'Open Neverdawn in <b>Chrome</b> or <b>Edge</b>: there this button lists your TVs.';
 const CAMS: [CameraMode, string, string][] = [
   ['free', 'Free look', 'Free'],
   ['cinematic', 'Cinematic', 'Cinema'],
@@ -122,8 +116,13 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     <div class="panel glass cast-panel" role="dialog" aria-label="Cast to TV" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
       <div class="panel-head"><h4>Cast to TV</h4><button class="close-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button></div>
-      <p class="cast-how">${CAST_HOW}</p>
-      <button class="cast-main" data-cast="tv">Hide the buttons for the TV</button>
+      <form class="cast-form">
+        <p>Open the web browser on your TV and go to <b>neverdawn.live/tv</b></p>
+        <label for="cast-code">Then type the number it shows</label>
+        <div><input id="cast-code" class="cast-code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" /><button class="cast-main">Cast</button></div>
+        <p class="cast-say" role="status"></p>
+      </form>
+      <p class="cast-else">No browser on the TV? Mirror this screen to it and <button data-cast="tv">hide the buttons</button>.</p>
     </div>
     <div class="tv-third" aria-live="polite"><span class="tv-live">Live</span><b class="tv-dj"></b><span class="tv-track"></span><span class="tv-brand">Neverdawn</span></div>
     <button class="tv-exit" hidden>Exit TV mode</button>
@@ -201,7 +200,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   // ---- engine: exactly one, fully disposed on exit ---------------------------------
   let engine: FestivalEngine;
   try {
-    const q = prefs.quality === 'auto' ? (onCastDevice() ? 'low' : detectQuality()) : prefs.quality;
+    const q = prefs.quality === 'auto' ? detectQuality() : prefs.quality;
     engine = new FestivalEngine(holder, audio, performer, q);
     // dev server only: lets the browser tests reach the engine
     if (import.meta.env.DEV) (window as unknown as { __engine: unknown }).__engine = engine;
@@ -433,8 +432,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   /** songs in a row that wouldn't play here */
   let blocked = 0;
   let slow = 0;
-  /** `muted`: a TV has the sound; `following`: this is the TV's copy, so the page that sent it picks the songs */
-  let muted = false, following = false;
+  /** the TV that shows this picture and plays the music */
+  let tv: Tv | null = null;
   let closeMenusForShow = () => {};
   const setPlaying = (on: boolean) => {
     isPlaying = on;
@@ -456,7 +455,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       seek.style.setProperty('--at', `${(at / duration) * 100}%`);
       time.textContent = `${fmt(at)} / ${fmt(duration)}`;
     },
-    onEnded: () => { if (!following) step(1); },
+    onEnded: () => step(1),
     onTrack(t) {
       const a = SPOTIFY_ARTISTS[current], moved = !!onNow;
       onNow = t;
@@ -469,14 +468,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     },
     onNeedsTap() {
       if (isPlaying || userPaused) return;
-      tapStart.hidden = false;
+      if (tv) showToast('Press OK on the TV remote to start the music.', 7000);
+      else tapStart.hidden = false;
       musicReady(); // don't hold the show for it
     },
     // labels block some videos in some countries: go to the next song, and stop trying if none will play
     onBlocked() {
       const spare = SPARE.get(loaded);
       if (spare) return loadSong(SPOTIFY_ARTISTS[current], spare);
-      if (following) return;
       if (++blocked < 10) return step(1);
       musicReady();
       blocked = 0;
@@ -499,10 +498,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     if (!onNow) { by.textContent = SPOTIFY_ARTISTS[current].name; return; }
     by.replaceChildren(Object.assign(document.createElement('a'), { href: onNow.link, target: '_blank', rel: 'noopener', textContent: `${onNow.artist} on SoundCloud` }), onNow.preview ? ' (preview)' : '');
   };
-  const sing = new SingAlong($<HTMLElement>('.sing-along'), $<HTMLElement>('.pl-sing'), () => engine.autopilot.at, (m) => showToast(m));
+  const sing = new SingAlong($<HTMLElement>('.sing-along'), $<HTMLElement>('.pl-sing'), () => engine.autopilot.at, (m) => showToast(m), (...w) => tv?.words(...w));
   /** the video or track in the player: the song's own, or its spare */
   let loaded = '';
-  const loadSong = (a: SpotifyArtist, id = a.songs[songIndex][0]) => {
+  const loadSong = (a: SpotifyArtist, id = a.songs[songIndex][0], from = 0) => {
     const name = a.songs[songIndex][1];
     const book = scoreId(a.name, [id, name]);
     loaded = id;
@@ -519,17 +518,17 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     markSong();
     const sc = onSoundCloud(id);
     site = sc ? 'SoundCloud' : 'YouTube';
-    if (music && music instanceof SoundCloudPlayer !== sc) { music.destroy(); music = null; }
+    if (!tv && music && music instanceof SoundCloudPlayer !== sc) { music.destroy(); music = null; }
     player.classList.toggle('yt', !sc);
     if (!music) {
-      music = sc ? new SoundCloudPlayer(video, events) : new YouTubePlayer(video, events);
-      if (muted) music.mute?.(true);
+      if (tv) { video.replaceChildren(); music = tv.player(events, () => [SPOTIFY_ARTISTS[current].name, SPOTIFY_ARTISTS[current].songs[songIndex][1]]); }
+      else music = sc ? new SoundCloudPlayer(video, events) : new YouTubePlayer(video, events);
     }
     $<HTMLElement>('.dj-genre-hud').textContent = name;
     video.hidden = false;
     player.classList.add('has-video');
     engine.featureSource = 'autopilot';
-    music.load(id);
+    music.load(id, from);
     sing.song(book ? undefined : null);
     if (book) void scoreFor(a.name, book).then((s) => {
       // another recording of the song, by its length: its timing wouldn't fit
@@ -739,43 +738,68 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     tvTrack.textContent = title.textContent;
   };
   window.setInterval(updateThird, 1500);
-  // Cast: the browser's list of TVs opens at once. The TV runs a copy that follows this page, which stays as
-  // the remote, without sound. Where a page can't open that list (Chrome on Android, iPhones), say how instead.
+  // Cast: the TV has neverdawn.live/tv open and shows a number. It gets this page's picture and plays the
+  // music; this page stays as the remote. The TV used last is tried at once.
   const castBtn = $<HTMLButtonElement>('[data-act="cast"]');
+  const castForm = $<HTMLFormElement>('.cast-form'), castCode = $<HTMLInputElement>('.cast-code'), castSay = $<HTMLElement>('.cast-say');
+  const castGo = castForm.querySelector('button')!;
+  let joining = false;
   const onTv = (on: boolean) => {
     castBtn.classList.toggle('on', on);
     castBtn.setAttribute('aria-pressed', String(on));
-    muted = on;
-    music?.mute?.(on);
+    const at = (+seek.value / 1000) * duration, held = userPaused;
+    engine.tvPicture(on);
+    const track = audio.toTv(on);
+    if (!on && track) track.enabled = false;
+    if (!spotifyOn || !music) return;
+    // the song goes on where it was, on the other player
+    music.destroy();
+    music = null;
+    loadSong(SPOTIFY_ARTISTS[current], loaded, at);
+    if (held) music!.pause();
   };
-  const cast = async () => {
-    if (casting()) return stopCasting();
-    const r = await castShow(() => ({ act: current, song: songIndex, cam: engine.rig.mode, playing: !userPaused, at: isPlaying ? engine.autopilot.at : null }), () => { onTv(false); showToast('The TV has stopped.'); });
-    if (r === 'on') { onTv(true); showToast('On your TV now. Pick songs and views here; tap Cast again to stop.', 6000); }
-    else if (r === 'unsupported') toggleCast(true);
+  const join = async () => {
+    const code = castCode.value.replace(/\D/g, '');
+    if (code.length !== DIGITS) { castSay.textContent = `Type the ${DIGITS} digits on the TV.`; return; }
+    if (joining || tv) return;
+    joining = castGo.disabled = true;
+    castSay.textContent = 'Connecting to your TV…';
+    try {
+      tv = await Tv.open(code, () => {
+        const s = engine.tvPicture(true).captureStream(30), sound = audio.toTv(true);
+        s.getVideoTracks()[0].contentHint = 'motion';
+        if (sound) { sound.enabled = true; s.addTrack(sound); }
+        return s;
+      }, () => { tv = null; if (gone) return; onTv(false); showToast('The show is off the TV and goes on here.'); });
+      if (gone) return tv.close();
+      onTv(true);
+      castSay.textContent = '';
+      toggleCast(false);
+      showToast('On your TV now. Pick songs and views here; tap Cast again to stop.', 6000);
+    } catch (e) {
+      castSay.textContent = (e as Error).message;
+    } finally {
+      joining = castGo.disabled = false;
+    }
   };
-  readyCast();
-  castBtn.addEventListener('click', () => { if (castPanel.hidden) void cast(); else toggleCast(false); });
-  root.querySelector<HTMLButtonElement>('[data-cast="tv"]')!.addEventListener('click', () => { toggleCast(false); updateThird(); setTv(true); });
-  // this copy is the TV's: play what the page that sent it plays
-  let moved = 0;
-  if (tvAct()) followShow((s) => {
-    following = true;
-    const a = SPOTIFY_ARTISTS[s.act];
-    if (!a?.songs[s.song]) return;
-    if (s.act !== current || s.song !== songIndex) return openSpotify(a, s.song);
-    if (s.cam !== engine.rig.mode) setCam(s.cam as CameraMode);
-    if (s.playing === userPaused) { userPaused = !s.playing; if (s.playing) music?.play(); else music?.pause(); }
-    // only a real gap is worth a jump, and a jump takes a moment to land
-    if (isPlaying && s.at !== null && Math.abs(s.at - engine.autopilot.at) > 2 && performance.now() - moved > 8000) { moved = performance.now(); music?.seek(s.at); }
+  castForm.addEventListener('submit', (e) => { e.preventDefault(); void join(); });
+  castCode.addEventListener('input', () => { if (castCode.value.replace(/\D/g, '').length === DIGITS) void join(); });
+  castBtn.addEventListener('click', () => {
+    if (tv) return tv.close();
+    toggleCast();
+    if (castPanel.hidden || joining) return;
+    castSay.textContent = '';
+    castCode.value = lastTv();
+    if (castCode.value) void join();
+    else castCode.focus();
   });
+  root.querySelector<HTMLButtonElement>('[data-cast="tv"]')!.addEventListener('click', () => { toggleCast(false); updateThird(); setTv(true); });
   exp.addEventListener('pointerdown', () => {
     if (!exp.classList.contains('tv')) return;
     tvExit.hidden = false;
     window.setTimeout(() => (tvExit.hidden = true), 3500);
   });
   tvExit.addEventListener('click', (e) => { e.stopPropagation(); setTv(false); });
-  if (tvAct()) window.setTimeout(() => { updateThird(); setTv(true); }, 600);
 
   // ---- crowd shout-outs ----
   root.querySelectorAll<HTMLButtonElement>('[data-shout]').forEach((b) =>
@@ -877,6 +901,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
 
   return () => {
     gone = true;
+    tv?.close();
     music?.destroy();
     window.clearTimeout(slow);
     disposeHud?.();

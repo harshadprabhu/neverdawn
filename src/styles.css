@@ -80,7 +80,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 /* ---------- experience ---------- */
 .experience { position: fixed; inset: 0; background: #020205; overflow: hidden; user-select: none; -webkit-user-select: none; }
 .stage-holder { position: absolute; inset: 0; }
-.stage-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.stage-canvas { width: 100%; height: 100%; object-fit: contain; display: block; touch-action: none; }
 /* solid panels: frosted blur looked stock, and it costs phones a full-screen blur every frame */
 .glass { background: rgba(9, 8, 15, 0.86); border: 1px solid rgba(255, 255, 255, 0.08); }
 .hud-top, .hud-bottom, .hint, .panel { transition: opacity 0.5s, transform 0.5s; }
@@ -469,9 +469,17 @@ h1.nd-lede { font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .nd-enter { animation: none; } .nd-row::before, .nd-name { transition: none; } }
 
 /* ---------- cast to TV and TV mode ---------- */
-.cast-main { width: 100%; min-height: 50px; border: 0; border-radius: 4px; background: #ffb35c; color: #1a0f08; font: 700 16px var(--display); cursor: pointer; margin: 4px 0 6px; }
-.cast-how { margin: 4px 0 14px; font-size: 16px; line-height: 1.5; color: #dcd9f5; }
-.cast-how b { color: #fff; }
+.cast-form p, .cast-form label { display: block; margin: 0 0 10px; font-size: 16px; line-height: 1.45; color: #dcd9f5; }
+.cast-form b { color: #fff; white-space: nowrap; }
+.cast-form div { display: flex; gap: 8px; }
+.cast-code { flex: 1; min-width: 0; height: 52px; box-sizing: border-box; padding: 0 14px; border: 1px solid rgba(255,255,255,0.28); border-radius: 4px; background: rgba(0,0,0,0.3); color: #fff; font: 700 28px/1 var(--poster); letter-spacing: 0.08em; }
+.cast-code::placeholder { color: rgba(255,255,255,0.25); }
+.cast-code:focus-visible { outline: 2px solid #ffb35c; outline-offset: 1px; }
+.cast-main { flex: none; min-height: 52px; padding: 0 22px; border: 0; border-radius: 4px; background: #ffb35c; color: #1a0f08; font: 700 16px var(--display); cursor: pointer; }
+.cast-main:disabled { opacity: 0.55; }
+.cast-form .cast-say { min-height: 1.45em; margin: 10px 0 0; color: #ffcf96; }
+.cast-else { margin: 10px 0 2px; font-size: 13.5px; line-height: 1.45; color: #a6a3c2; }
+.cast-else button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .tv-third, .tv-exit { display: none; }
 .experience.tv .hud-top, .experience.tv .hint, .experience.tv .pl-bar, .experience.tv .pl-show, .experience.tv .hud-bottom, .experience.tv .tap-start { opacity: 0 !important; pointer-events: none !important; }
 .experience.tv .player { justify-content: flex-end; }

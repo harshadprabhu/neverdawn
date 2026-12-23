@@ -1,128 +1,99 @@
 /**
- * The show on a TV, which runs a copy of it: same act, song, moment and view as this page.
- * On a computer the browser lists the TVs itself, plays the copy and sends its picture and sound over.
- * On an Android phone Google's Cast button does it: the TV opens the show's page (/?tv) and plays it there.
+ * The show on a TV. The TV has neverdawn.live/tv open, which shows a number; typed here, this page sends the
+ * TV its picture, and the TV plays the music itself. The show here then goes by the TV's music.
  */
-import { CAST_APP, CAST_CHANNEL } from '../config/cast';
+import type Peer from 'peerjs';
+import type { DataConnection } from 'peerjs';
+import { DIGITS, PEER, ROOM, h264First, type FromTv, type ToTv } from '../tv/link';
+import type { MusicPlayer, PlayerEvents } from './player';
 
-export interface Show { act: number; song: number; cam: string; playing: boolean; at: number | null }
-export type CastResult = 'on' | 'closed' | 'unsupported';
-/** a TV that's on: tell it what plays, or stop it */
-interface Tv { tell(s: Show): void; stop(): void }
+/** the picture reaches the TV's screen this much after it's drawn here, seconds: draw that much ahead */
+const TRIP = 0.1;
+const KEY = 'neverdawn.tv';
+export const lastTv = () => { try { return localStorage.getItem(KEY) ?? ''; } catch { return ''; } };
 
-let live: Tv | null = null, asking = false;
+export class Tv {
+  /** the TV's player, for the show to play its songs on */
+  readonly player: (events: PlayerEvents, name: () => [act: string, title: string]) => MusicPlayer;
+  private over = false;
+  private hear: (m: FromTv) => void = () => {};
+  private awake: { release(): Promise<void> } | null = null;
+  private constructor(private readonly peer: Peer, private readonly line: DataConnection, private readonly ended: () => void) {
+    line.on('data', (m) => { const news = m as FromTv; if (news.on === 'bye') this.close(); else this.hear(news); });
+    line.on('close', () => this.close());
+    document.addEventListener('visibilitychange', this.seen);
+    window.addEventListener('pagehide', this.leave);
+    this.seen();
+    this.player = (events, name) => {
+      let n = 0;
+      this.hear = (m) => {
+        if (!('n' in m) || m.n !== n) return; // about the song before
+        if (m.on === 'time') events.onTime(m.at + TRIP, m.length);
+        else if (m.on === 'playing') events.onPlaying(m.yes);
+        else if (m.on === 'ended') events.onEnded();
+        else if (m.on === 'blocked') events.onBlocked();
+        else if (m.on === 'tap') events.onNeedsTap();
+        else events.onDead();
+      };
+      return {
+        load: (id, from = 0) => { const [act, title] = name(); this.tell({ do: 'load', n: ++n, id, from, act, title }); },
+        play: () => this.tell({ do: 'play' }),
+        pause: () => this.tell({ do: 'pause' }),
+        seek: (at) => this.tell({ do: 'seek', at }),
+        destroy: () => { this.hear = () => {}; if (!this.over) this.tell({ do: 'pause' }); },
+      };
+    };
+  }
 
-// ---- from this page --------------------------------------------------------------------------------
-interface Connection extends EventTarget { state: string; send(m: string): void; terminate(): void }
-type Request = new (urls: string[]) => { start(): Promise<Connection> };
-/** the browser's own list; null where it has none */
-async function browserTv(act: number, ended: () => void): Promise<Tv | null> {
-  const PR = (window as unknown as { PresentationRequest?: Request }).PresentationRequest;
-  if (!PR) return null;
-  const url = new URL(import.meta.env.BASE_URL, location.href);
-  url.hash = `tv=${act}`;
-  const c = await new PR([url.href]).start();
-  c.addEventListener('close', ended);
-  c.addEventListener('terminate', ended);
-  return { tell: (s) => { if (c.state === 'connected') c.send(JSON.stringify(s)); }, stop: () => c.terminate() };
-}
+  /** `why` it didn't work is a sentence for the visitor */
+  static async open(code: string, picture: () => MediaStream, ended: () => void): Promise<Tv> {
+    const { Peer } = await import('peerjs').catch(() => { throw new Error('No connection. Check your internet and try again.'); });
+    const peer = new Peer(PEER);
+    return new Promise<Tv>((done, fail) => {
+      const no = (why: string) => { window.clearTimeout(timer); peer.destroy(); fail(new Error(why)); };
+      const timer = window.setTimeout(() => no("Couldn't reach the TV. Put this device and the TV on the same Wi-Fi, then try again."), 15000);
+      peer.on('error', (e) => no(e.type === 'peer-unavailable' ? 'No TV is showing that number. Check the number on the TV and try again.' : 'No connection. Check your internet and try again.'));
+      peer.on('open', () => {
+        const line = peer.connect(ROOM + code, { reliable: true, serialization: 'json' });
+        line.on('data', function first(m) {
+          line.off('data', first);
+          if ((m as FromTv).on !== 'ready') return no('That TV is already showing a show.');
+          window.clearTimeout(timer);
+          peer.removeAllListeners('error');
+          peer.on('error', () => undefined); // the two are connected: the meeting point is no longer needed
+          const call = peer.call(ROOM + code, picture(), { sdpTransform: h264First });
+          const sender = call.peerConnection.getSenders().find((s) => s.track?.kind === 'video');
+          const p = sender?.getParameters();
+          if (p?.encodings?.length) { p.encodings[0].maxBitrate = 8e6; sender!.setParameters(p).catch(() => undefined); }
+          try { localStorage.setItem(KEY, code); } catch { /* storage unavailable */ }
+          done(new Tv(peer, line, ended));
+        });
+      });
+    });
+  }
 
-interface CastContext {
-  setOptions(o: object): void;
-  requestSession(): Promise<unknown>;
-  getCurrentSession(): { sendMessage(channel: string, data: unknown): Promise<unknown> } | null;
-  endCurrentSession(stop: boolean): void;
-  addEventListener(type: string, f: (e: { sessionState: string }) => void): void;
-}
-const w = window as unknown as {
-  cast?: { framework: { CastContext: { getInstance(): CastContext }; CastReceiverContext: { getInstance(): Receiver } } };
-  __onGCastApiAvailable?: (ok: boolean) => void;
-};
-const script = (src: string) => new Promise<void>((res, rej) => {
-  document.head.append(Object.assign(document.createElement('script'), { src, onload: () => res(), onerror: rej }));
-});
-let google: CastContext | null = null, over = () => {};
-/** Google's Cast button has to be ready before it's tapped */
-export function readyCast() {
-  if (!CAST_APP || google || !/Android/.test(navigator.userAgent)) return;
-  w.__onGCastApiAvailable = (ok) => {
-    if (!ok || !w.cast) return;
-    google = w.cast.framework.CastContext.getInstance();
-    google.setOptions({ receiverApplicationId: CAST_APP, autoJoinPolicy: 'page_scoped' });
-    google.addEventListener('sessionstatechanged', (e) => { if (e.sessionState === 'SESSION_ENDED') over(); });
+  private tell(m: ToTv) { if (this.line.open) void this.line.send(m); }
+  /** the words of the song, while Sing along is on */
+  words(now: string, next: string, sung: number) { this.tell({ do: 'words', now, next, sung }); }
+  /** the picture is drawn here, so this screen has to stay on and in front */
+  private seen = () => {
+    const here = document.visibilityState === 'visible';
+    this.tell({ do: 'away', on: !here });
+    if (here) (navigator as unknown as { wakeLock?: { request(t: string): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').then((l) => { if (this.over) void l.release(); else this.awake = l; }).catch(() => undefined);
   };
-  script('https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1').catch(() => undefined);
-}
-async function googleTv(g: CastContext, ended: () => void): Promise<Tv> {
-  const problem = await g.requestSession();
-  if (problem) throw problem;
-  over = ended;
-  return { tell: (s) => { void g.getCurrentSession()?.sendMessage(CAST_CHANNEL, s).catch(() => undefined); }, stop: () => g.endCurrentSession(true) };
-}
+  private leave = () => this.tell({ do: 'bye' });
 
-/** Open the list of TVs. `now`: what's on here; `onEnd`: the TV stopped. */
-export async function castShow(now: () => Show, onEnd: () => void): Promise<CastResult> {
-  if (asking) return 'closed';
-  asking = true;
-  let timer = 0, tv: Tv | null = null;
-  const ended = () => {
-    window.clearInterval(timer);
-    if (!tv || live !== tv) return;
-    live = null;
-    onEnd();
-  };
-  try {
-    tv = await (google ? googleTv(google, ended) : browserTv(now().act, ended));
-    if (!tv) return 'unsupported';
-    const on = (live = tv);
-    on.tell(now());
-    timer = window.setInterval(() => on.tell(now()), 1000);
-    return 'on';
-  } catch (e) {
-    // the visitor closed the list ('cancel' from Google's)
-    return ['cancel', 'NotAllowedError', 'AbortError'].includes(typeof e === 'string' ? e : (e as DOMException).name) ? 'closed' : 'unsupported';
-  } finally {
-    asking = false;
+  /** stop showing it on the TV */
+  close() {
+    if (this.over) return;
+    this.over = true;
+    this.leave();
+    document.removeEventListener('visibilitychange', this.seen);
+    window.removeEventListener('pagehide', this.leave);
+    void this.awake?.release().catch(() => undefined);
+    // give the goodbye a moment to leave
+    window.setTimeout(() => this.peer.destroy(), 300);
+    this.ended();
   }
 }
-export const casting = () => !!live;
-export const stopCasting = () => live?.stop();
-
-// ---- on the TV -------------------------------------------------------------------------------------
-interface Receiver {
-  addCustomMessageListener(channel: string, f: (e: { data: unknown }) => void): void;
-  start(o: object): void;
-}
-/** when this page is a TV's copy of the show (#tv=21, or /?tv on a Cast device): the act to open with, if known */
-export function tvAct(at: { hash: string; search: string } = location): { act: number | null } | null {
-  const m = /^#tv(?:=(\d+))?$/.exec(at.hash);
-  if (m) return { act: m[1] === undefined ? null : +m[1] };
-  return new URLSearchParams(at.search).has('tv') ? { act: null } : null;
-}
-export const onCastDevice = () => /\bCrKey\b/.test(navigator.userAgent);
-let last: Show | null = null, hear: (s: Show) => void = () => {};
-const heard = (s: Show) => { last = s; hear(s); };
-/** A Cast device must hear from the page it opens within moments, so before the show loads. Resolves to what the phone plays. */
-export async function joinCast(): Promise<Show | null> {
-  if (!onCastDevice()) return null;
-  await script('https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js').catch(() => undefined);
-  const r = w.cast?.framework.CastReceiverContext.getInstance();
-  if (!r) return null;
-  const first = new Promise<Show | null>((res) => {
-    r.addCustomMessageListener(CAST_CHANNEL, (e) => { const s = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data) as Show; heard(s); res(s); });
-    window.setTimeout(() => res(null), 5000);
-  });
-  r.start({ disableIdleTimeout: true }); // no video element of its own: don't close it as idle
-  return first;
-}
-/** Hear what the page that sent the show is playing. */
-export function followShow(on: (s: Show) => void) {
-  hear = on;
-  if (last) on(last);
-  const receiver = (navigator as unknown as { presentation?: { receiver?: { connectionList: Promise<EventTarget & { connections: Connection[] }> } } }).presentation?.receiver;
-  void receiver?.connectionList.then((list) => {
-    const listen = (c: Connection) => c.addEventListener('message', (e) => heard(JSON.parse((e as MessageEvent<string>).data) as Show));
-    list.connections.forEach(listen);
-    list.addEventListener('connectionavailable', (e) => listen((e as Event & { connection: Connection }).connection));
-  }).catch(() => undefined);
-}
+export { DIGITS };
