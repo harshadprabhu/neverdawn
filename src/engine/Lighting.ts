@@ -365,7 +365,9 @@ export class Lighting {
     this.back.target.position.copy(this.star);
     this.back.target.updateMatrixWorld();
     this.back.color.copy(u.uColB.value).lerp(WHITE, 0.25);
-    this.back.intensity = this.bandOn ? 300 + 260 * f.beatPulse * (0.3 + e) + 160 * flash : 40;
+    // (at the drums it hangs right over them)
+    const near = THREE.MathUtils.clamp(Math.pow(this.back.position.distanceTo(this.star) / 9, 2), 0.12, 1);
+    this.back.intensity = this.bandOn ? near * (170 + 90 * f.beatPulse * (0.3 + e) + 40 * flash) : 40;
     const reach = this.tmp.copy(this.follow.target.position).sub(this.follow.position).length() + 1;
     this.shaft.position.copy(this.follow.position);
     this.shaft.lookAt(this.follow.target.position);

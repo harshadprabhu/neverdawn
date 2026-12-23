@@ -236,7 +236,8 @@ export function layoutField(seed: number) {
   const slots: (CrowdSlot & { d: number })[] = [];
   const user = STAGE.userSpot;
   for (let z = -7.6; z < 150; ) {
-    const sp = z < 40 ? 0.72 : z < 80 ? 0.9 : 1.15;
+    // (shoulder to shoulder along the barrier)
+    const sp = z < -4.6 ? 0.56 : z < 40 ? 0.72 : z < 80 ? 0.9 : 1.15;
     const half = 22 + Math.max(0, z + 8) * 0.55;
     for (let x = -half; x <= half; x += sp) {
       const px = x + (rnd() - 0.5) * sp * 0.75;
@@ -695,7 +696,7 @@ export class RealCrowd {
           vec3 stage = mix(uColA, uColB, 0.5 + 0.5 * sin(vW.x * 0.05));
           // night: the light comes from the stage, and thins out towards the back
           float lit = 0.5 + 0.5 * exp(-max(vW.z + 6.0, 0.0) / 42.0);
-          vec3 col = t.rgb * lit * (0.24 + stage * (0.4 + 0.7 * uBass * uEnergy + uFlash)) + t.rgb * poolLight(vW.xz) * 0.8;
+          vec3 col = t.rgb * lit * (0.33 + stage * (0.5 + 0.6 * uBass * uEnergy + 0.6 * uFlash)) + t.rgb * poolLight(vW.xz) * 0.8;
           col = applyFog(col, length(vW - cameraPosition));
           gl_FragColor = vec4(col, 1.0);
         }`,

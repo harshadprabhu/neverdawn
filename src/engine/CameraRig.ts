@@ -68,7 +68,7 @@ const STAR = { head: new THREE.Vector3(), hands: new THREE.Vector3() };
  * A band's shots stay with whoever leads the song (FOCUS follows them round the stage), with a wide
  * view between them now and then. The first is the one each new leader gets.
  */
-/** the front view of a band: right at the edge of the stage */
+/** the front view: right at the edge of the stage (a phone held upright stays further back, to see them all) */
 const BARRIER = new THREE.Vector3(0.4, 3.0, -6.7);
 
 const BAND_SHOTS: Shot[] = [
@@ -339,7 +339,7 @@ export class CameraRig {
       }
     } else {
       const front = this.mode === 'front';
-      const pivot = front ? (FOCUS.band ? BARRIER : STAGE.frontSeat) : this.mode === 'booth' ? new THREE.Vector3(0, STAGE.floorY + 1.95, STAGE.djZ - 1.4) : new THREE.Vector3(STAGE.userSpot.x, 1.68, STAGE.userSpot.z);
+      const pivot = front ? (this.camera.aspect < 1 ? STAGE.frontSeat : BARRIER) : this.mode === 'booth' ? new THREE.Vector3(0, STAGE.floorY + 1.95, STAGE.djZ - 1.4) : new THREE.Vector3(STAGE.userSpot.x, 1.68, STAGE.userSpot.z);
       const dir = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
       const out = Math.max(0, this.zoom);
       const back = out * (this.mode === 'booth' ? 3 : front ? 9 : 22);
@@ -350,7 +350,7 @@ export class CameraRig {
       if (this.mode === 'free') this.pos.y += -0.025 * f.energy * (0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2));
       this.pos.y = Math.max(0.5, this.pos.y);
       this.look.copy(this.pos).addScaledVector(dir, 10);
-      const wide = front ? (FOCUS.band ? 50 : 52) : 60;
+      const wide = !front ? 60 : this.camera.aspect < 1 ? (FOCUS.band ? 64 : 50) : FOCUS.band ? 50 : 44;
       targetFov = this.zoom < 0 ? THREE.MathUtils.lerp(wide, 20, -this.zoom) : wide + out * 5;
     }
     this.lastDrop = f.dropPulse;

@@ -770,7 +770,7 @@ export class FestivalEngine {
     this.grounds.update(dt, f.beatPulse);
     this.rig.update(dt, f, this.time);
     // (with a band on, the glow stays low enough that a white flash doesn't fog their faces)
-    if (this.bloom) this.bloom.strength = (0.55 + 0.4 * f.bass * f.energy + 0.5 * this.show.u.uFlash.value) * (this.band ? 0.55 : 1);
+    if (this.bloom) this.bloom.strength = (0.55 + 0.4 * f.bass * f.energy + 0.5 * this.show.u.uFlash.value) * (this.band ? 0.55 : 0.75);
     if (this.grade) this.grade.uniforms.uTime.value = this.time;
     if (this.lens) {
       // soft background on close shots of the DJ, sharp everywhere else
