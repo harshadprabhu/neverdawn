@@ -1,3 +1,6 @@
 node_modules/
 dist/
 public/models/
+# licensed heads never go into this repository while it is public
+assets-src/performers/*
+!assets-src/performers/README.md

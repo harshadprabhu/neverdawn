@@ -18,6 +18,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { Booth } from './Booth';
 import { Face } from './Face';
 import { smoothed } from './smooth';
+import { Head, type LoadedHead } from '../performer/HeadLoader';
 import { STAGE } from './Stage';
 
 type Mode = DropMove | 'cheer' | 'clap' | 'point' | 'wave' | 'idle';
@@ -93,16 +94,18 @@ export class RealPerformer {
   /** set by the engine from the GPU, so textures stay sharp at glancing angles */
   static anisotropy = 4;
 
-  constructor(gltf: GLTF, cfg: PerformerConfig, private readonly booth: Booth, look?: ActLook | null, motions?: Map<string, Motion>) {
+  constructor(gltf: GLTF, cfg: PerformerConfig, private readonly booth: Booth, look?: ActLook | null, motions?: Map<string, Motion>, own?: LoadedHead | null) {
     this.way = look?.way;
     this.cfg = look ? { ...cfg, gestures: { ...cfg.gestures, hype: look.hype, scratch: look.scratch } } : cfg;
     // each performer is its own copy, so outfits can be recoloured without touching the shared model
     const model = cloneSkinned(gltf.scene) as THREE.Group;
     this.group.add(model);
     this.group.position.set(0, STAGE.floorY, STAGE.djZ);
+    const worn = own ? new Head(model, own) : null;
+    if (worn) this.disposables.push(worn);
     model.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) {
+      if (m.isMesh && !worn?.parts.some((p) => p.mesh === m)) {
         m.frustumCulled = false;
         if ((m as THREE.SkinnedMesh).isSkinnedMesh && (m.material as THREE.Material).name === 'Face') m.geometry = smoothed(m.geometry);
         let mat = (m.material as THREE.MeshStandardMaterial).clone();

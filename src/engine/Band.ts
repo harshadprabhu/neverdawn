@@ -16,6 +16,7 @@ import type { BandMember, BandSpec, FreeArm, RapFlow, RapHand, StageWay } from '
 import { motionClip, type Motion } from './motions';
 import { smoothed } from './smooth';
 import { around, type Spot } from './around';
+import { Head, type LoadedHead } from '../performer/HeadLoader';
 import { FOCUS, STAGE } from './Stage';
 import { BACKING, LEAD, RAP } from '../audio/score';
 import { Face } from './Face';
@@ -222,6 +223,8 @@ class Member {
   readonly bone: Record<'hips' | 'spine' | 'spine2' | 'neck' | 'head', THREE.Bone>;
   private readonly lips: THREE.Object3D | null;
   private readonly mouthParts: Face;
+  /** the artist's own head, once there is one (src/performer) */
+  readonly head: Head | null;
   /** singing out loud, and the head going up for a long note: eased, 0..1 */
   belt = 0;
   headUp = 0;
@@ -263,12 +266,14 @@ class Member {
   trick: Clip | null = null;
   trickLeft = 0;
 
-  constructor(gltf: GLTF, moves: THREE.AnimationClip[], motions: Map<string, Motion>, readonly spec: BandMember) {
+  constructor(gltf: GLTF, moves: THREE.AnimationClip[], motions: Map<string, Motion>, readonly spec: BandMember, own?: LoadedHead | null) {
     this.model = cloneSkinned(gltf.scene);
     this.group.add(this.model);
+    this.head = own ? new Head(this.model, own) : null;
+    if (this.head) this.disposables.push(this.head);
     this.model.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (!m.isMesh) return;
+      if (!m.isMesh || this.head?.parts.some((p) => p.mesh === m)) return;
       m.frustumCulled = false;
       // everyone's head, and the whole of whoever stands at the front, without corners
       if ((m as THREE.SkinnedMesh).isSkinnedMesh && ['Face', ...(spec.role === 'vocals' ? ['Clothes'] : [])].includes((m.material as THREE.Material).name)) m.geometry = smoothed(m.geometry);
@@ -291,7 +296,7 @@ class Member {
     // hands, jaw and eyelids are measured in the resting pose, before any clip plays
     const shapes = { Left: measureHand(b('LeftHand'), 'Left', 1), Right: measureHand(b('RightHand'), 'Right', -1) };
     this.mouthParts = new Face(this.model, spec.at[0] * 3.7 + spec.at[1], spec.mood);
-    this.lips = this.model.getObjectByName('Face_MUpperLip') ?? null;
+    this.lips = this.head?.mouth ?? this.model.getObjectByName('Face_MUpperLip') ?? null;
     // one motion file for everyone: a body with longer or shorter legs scales how high the hips ride
     const legs = this.bone.hips.position.y / HIPS;
     const clips = Math.abs(legs - 1) < 0.004 ? moves : moves.map((c) => {
@@ -786,14 +791,14 @@ export class Band {
   /** the crowd answers the singer (call and response): a crowd mood to show, or null */
   crowdMood: number | null = null;
 
-  constructor(readonly spec: BandSpec, models: Map<string, GLTF>, motions: Map<string, Motion>, accent: string) {
+  constructor(readonly spec: BandSpec, models: Map<string, GLTF>, motions: Map<string, Motion>, accent: string, heads?: Map<string, LoadedHead | null>) {
     this.keep = new Set(Object.values(this.mats) as THREE.Material[]);
     this.mats.glow.color.set(accent);
     const moves = models.get('moves')?.animations ?? [];
     for (const s of spec.members) {
       const g = models.get(s.id);
       if (!g) continue;
-      const m = new Member(g, moves, motions, s);
+      const m = new Member(g, moves, motions, s, heads?.get(s.id));
       this.members.push(m);
       this.group.add(m.group);
     }
