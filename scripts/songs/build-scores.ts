@@ -1,17 +1,18 @@
 // Works out a score (src/audio/score.ts) for every song in the set and writes public/scores/<act>.json.
 //   node --experimental-strip-types scripts/songs/build-scores.ts [act ...]
-// Songs: src/config/setlist.json. sources.json has the length of each video and the waveform picture of the
+// Songs: src/config/setlist.json (a song's spare video gets a score too). sources.json has the length of each video and the waveform picture of the
 // same recording on the act's own SoundCloud; `parts` the songs of a video that has several (LRCLIB entry, start); `other` is one of another length (a video with an intro), used
 // if the sung lines show how much later the video starts it. `late`: how long after the written times this video sings
-// its lines, where its captions show it (seconds).
+// its lines, where its captions show it (seconds). `lyrics`: the LRCLIB entry to use, where the rule in score.ts can't tell.
 // Also uses LRCLIB (times of sung lines; of the words only the mouth's movements are kept) and Deezer (tempo).
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { accentsOf, barStart, beatGrid, followBeat, laterBy, levelsFromLines, packBeats, levelsOf, movedTo, packLevels, pickLines, searchTitle, WRITTEN_EARLY, type Score } from '../../src/audio/score.ts';
+import { accentsOf, barStart, beatGrid, followBeat, laterBy, levelsFromLines, packBeats, levelsOf, movedTo, packLevels, pickLines, releasedAt, searchTitle, WRITTEN_EARLY, type LyricsHit, type Score } from '../../src/audio/score.ts';
 
 const read = (p: string) => JSON.parse(fs.readFileSync(new URL(p, import.meta.url), 'utf8'));
-const songs: Record<string, [string, string][]> = read('../../src/config/setlist.json');
-const known: Record<string, Record<string, { d: number; wave?: string; other?: [string, number]; parts?: [id: number, start: number][]; late?: number }>> = read('./sources.json');
+const songs: Record<string, [string, string][]> = Object.fromEntries(Object.entries(read('../../src/config/setlist.json') as Record<string, [string, string, string?][]>)
+  .map(([act, l]) => [act, l.flatMap(([id, title, spare]): [string, string][] => (spare ? [[id, title], [spare, title]] : [[id, title]]))]));
+const known: Record<string, Record<string, { d: number; wave?: string; other?: [string, number]; parts?: [id: number, start: number][]; late?: number; lyrics?: number }>> = read('./sources.json');
 const usual: Record<string, number> = {}, bands = new Set<string>();
 for (const m of fs.readFileSync(new URL('../../src/config/spotify.ts', import.meta.url), 'utf8').matchAll(/\{ name: (?:'([^']+)'|"([^"]+)")[\s\S]*?bpm: (\d+)/g)) {
   usual[m[1] ?? m[2]] = +m[3];
@@ -51,6 +52,10 @@ const out: Record<string, Record<string, Score>> = {};
 const jobs = Object.entries(songs).filter(([a]) => !only.length || only.includes(a)).flatMap(([act, l]) => l.map(([id, title]) => ({ act, id, title })));
 const count: Record<string, { n: number; loud: number; lines: number; grid: number; live: number; moved: number; tempo: number }> = {};
 
+/** songs whose words may come at the wrong time: the video is longer than the record and only the record's times are known */
+const unsure: string[] = [];
+const spares = new Set(Object.values(read('../../src/config/setlist.json') as Record<string, [string, string, string?][]>).flat().map(([, , s]) => s));
+
 async function work() {
   for (let j = jobs.shift(); j; j = jobs.shift()) {
     const { act, id, title } = j, src = known[act][id];
@@ -63,10 +68,20 @@ async function work() {
       get(`https://lrclib.net/api/search?q=${q(`${who} ${title.replace(/[()[\]]/g, ' ')}`)}`),
       get(`https://api.deezer.com/search?q=${q(`artist:"${who}" track:"${name}"`)}&limit=12`),
     ]);
-    const hits = (dz?.data ?? []) as { id: number; duration: number }[];
+    const hits = (dz?.data ?? []) as { id: number; duration: number; title: string }[];
     const hit = hits.find((d) => Math.abs(d.duration - sec) <= 3) ?? hits[0];
     const listed = KNOWN[`${act}|${title}`] ?? (hit ? (await get(`https://api.deezer.com/track/${hit.id}`))?.bpm || 0 : 0);
-    let sung = pickLines([...(a ?? []), ...(b ?? [])], title, who, sec);
+    const found: LyricsHit[] = [...(a ?? []), ...(b ?? [])];
+    // a video longer than the record: ask for timings of its own length too (its scene before the song moves the words)
+    const released = src.wave || src.late !== undefined ? sec : releasedAt(hits, found, title, sec);
+    if (sec - released >= 5) {
+      const t = name.replace(/\s+/g, ' '), at = (k: number) => get(`https://lrclib.net/api/get?artist_name=${q(act)}&track_name=${q(t)}&duration=${sec + k}`);
+      for (const k of [-1, 0, 1, 2]) { const e = await at(k); if (e?.id) found.push(e); }
+      for (const w of ['official video', 'official music video']) found.push(...((await get(`https://lrclib.net/api/search?q=${q(`${act} ${t} ${w}`)}`)) ?? []));
+    }
+    let sung = pickLines(src.lyrics ? [await get(`https://lrclib.net/api/get/${src.lyrics}`)] : found, title, who, sec, src.lyrics ? sec : released);
+    if (sung?.sure === false && !spares.has(id)) unsure.push(`${act} | ${title} | +${Math.round(sec - released)}`);
+    if (sung) delete sung.sure;
     if (src.parts) {
       // a video that runs through several songs: each one's lines, from where it starts
       const all = await Promise.all(src.parts.map(async ([id, from]) => {
@@ -109,4 +124,5 @@ await Promise.all(Array.from({ length: 8 }, work));
 fs.mkdirSync('public/scores', { recursive: true });
 for (const [act, s] of Object.entries(out)) fs.writeFileSync(`public/scores/${slug(act)}.json`, JSON.stringify(Object.fromEntries(songs[act].filter(([id]) => s[id]).map(([id]) => [id, s[id]]))));
 for (const [a, c] of Object.entries(count)) console.log(a.padEnd(22), JSON.stringify(c));
+if (unsure.length) console.log(`${unsure.length} videos with only the record's times:\n  ${unsure.join('\n  ')}`);
 if (missed) console.log(`${missed} questions went unanswered: run it again`);

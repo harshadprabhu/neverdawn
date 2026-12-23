@@ -7,6 +7,7 @@ import { leaveHome, renderHome } from './ui/home';
 import { SPOTIFY_ARTISTS } from './config/spotify';
 import { loadPrefs } from './ui/prefs';
 import { isPhone } from './ui/device';
+import { tvAct } from './ui/cast';
 import { warmMusic } from './ui/player';
 import { TITLE } from './config/site';
 
@@ -17,6 +18,9 @@ const loadExperience = () => import('./ui/experience');
 // an act's own page (like /eminem) is the same homepage with that act on
 let pageAct = actAt(location.pathname);
 if (pageAct !== null) chooseAct(pageAct);
+// a TV's copy of the show opens with the act that's on where it was sent from
+const tv = tvAct();
+if (tv && tv.act !== null && SPOTIFY_ARTISTS[tv.act]) chooseAct(tv.act);
 
 function showHome() {
   disposeView?.();
@@ -164,7 +168,7 @@ function exit() {
 }
 
 // a TV that the show was cast to opens straight into the festival in TV mode
-if (location.hash === '#tv') void enter();
+if (tv) void enter();
 else {
   showHome();
   // Enter was tapped before this code had arrived (index.html notes it)

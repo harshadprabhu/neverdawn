@@ -29,13 +29,15 @@ export interface MusicPlayer {
   seek(seconds: number): void;
   /** the next or previous track of the playlist that's on; false when there is none */
   skip?(by: 1 | -1): boolean;
+  /** quiet here while a TV plays the sound */
+  mute?(on: boolean): void;
   destroy(): void;
 }
 
 // ---- YouTube -------------------------------------------------------------------------------------
 interface YT {
   loadVideoById(o: { videoId: string; suggestedQuality?: string }): void;
-  playVideo(): void; pauseVideo(): void; stopVideo(): void;
+  playVideo(): void; pauseVideo(): void; stopVideo(): void; mute(): void; unMute(): void;
   seekTo(s: number, ahead: boolean): void;
   getCurrentTime(): number; getDuration(): number; getPlayerState(): number;
   destroy(): void;
@@ -63,6 +65,7 @@ export class YouTubePlayer implements MusicPlayer {
   private last = -1;
   private moving = false;
   private gone = false;
+  private quiet = false;
 
   constructor(host: HTMLElement, private readonly on: PlayerEvents) {
     const spot = document.createElement('div');
@@ -76,6 +79,7 @@ export class YouTubePlayer implements MusicPlayer {
           onReady: () => {
             if (this.gone) return;
             this.yt = yt;
+            if (this.quiet) yt.mute();
             if (this.want !== this.first) this.start();
             else yt.playVideo();
             this.poll = window.setInterval(() => this.look(), 250);
@@ -127,6 +131,7 @@ export class YouTubePlayer implements MusicPlayer {
   play() { this.yt?.playVideo(); }
   pause() { this.yt?.pauseVideo(); }
   seek(s: number) { this.yt?.seekTo(s, true); }
+  mute(on: boolean) { this.quiet = on; if (on) this.yt?.mute(); else this.yt?.unMute(); }
   destroy() {
     this.gone = true;
     window.clearInterval(this.poll);

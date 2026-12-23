@@ -139,14 +139,59 @@ export function steadyVoices(v: number[], c: number[]): number[] {
   return out;
 }
 
-/** Of the lyrics found for a track, the timing most of them agree on; null if none is this recording. */
-export function pickLines(hits: LyricsHit[], title: string, artist: string, seconds: number): { v: number[]; c: number[]; m?: string; l?: Score['l'] } | null {
+/** how much later one timing has its lines than another, where most of the lines they share agree, and how many of those do (0..1) */
+export function laterThan(a: Line[], b: Line[]): [seconds: number, agree: number] {
+  const when = new Map<string, number[]>();
+  for (const y of b) { const t = bare(y[5]), l = when.get(t); if (l) l.push(y[0]); else when.set(t, [y[0]]); }
+  const gaps = a.flatMap((x) => { const t = bare(x[5]), g = t.length > 5 ? when.get(t) : undefined; return g ? [g.map((y) => x[0] - y)] : []; });
+  let best = 0, at = 0;
+  for (const g of gaps.flat()) { const n = gaps.filter((l) => l.some((x) => Math.abs(x - g) <= 0.4)).length; if (n > best) { best = n; at = g; } }
+  const near = gaps.flat().filter((x) => Math.abs(x - at) <= 0.4).sort((x, y) => x - y);
+  return near.length ? [near[near.length >> 1], best / gaps.length] : [0, 0];
+}
+
+/** the length a song came out at, from a music shop's list and the lyrics filed for it; the video's own length if it came out at that */
+export function releasedAt(shop: { title: string; duration: number }[], lyrics: LyricsHit[], title: string, seconds: number): number {
+  const want = bare(title), cut = /remix|live|acoustic/i.exec(title)?.[0].toLowerCase();
+  const sold = shop.filter((x) => bare(x.title) === want && (!cut || x.title.toLowerCase().includes(cut))).map((x) => x.duration);
+  if (sold.some((d) => Math.abs(d - seconds) <= 4)) return seconds;
+  const filed = lyrics.filter((h) => bare(h.trackName ?? '') === want && h.duration && h.syncedLyrics).map((h) => Math.round(h.duration!));
+  if (sold[0] && filed.some((d) => Math.abs(d - sold[0]) <= 2)) return sold[0];
+  const near = (d: number) => filed.filter((x) => Math.abs(x - d) <= 1).length;
+  return filed.length ? filed.reduce((m, d) => (near(d) > near(m) ? d : m)) : sold[0] ?? seconds;
+}
+
+/**
+ * Of the lyrics found for a track, the timing most of them agree on; null if none is this recording.
+ * `released`: the length the record came out at. Music videos often run longer, with a scene before the song, and
+ * lyrics filed under a video's length are mostly the record's times copied, so the words would come far too early.
+ * There a timing that has the lines later wins; if every one is the record's, `sure` is false.
+ */
+export function pickLines(hits: LyricsHit[], title: string, artist: string, seconds: number, released = seconds): { v: number[]; c: number[]; m?: string; l?: Score['l']; sure?: false } | null {
   const want = bare(title), who = bare(artist);
-  const same = hits.filter((h) => {
-    const n = bare(h.trackName ?? ''), a = bare(h.artistName ?? '');
-    return Math.abs((h.duration ?? 0) - seconds) <= 2.5 && (n === want || n.includes(want) || (n.length > 4 && want.includes(n))) && (!who || a.includes(who) || who.includes(a));
+  const lasting = (long: number, within: number, filed = false) => hits.filter((h) => {
+    // (`filed`: also those named after the video, "Act - Song (Official Video)")
+    const name = h.trackName ?? '', dash = filed ? name.indexOf(' - ') : -1;
+    const n = bare(dash > 0 && bare(name.slice(0, dash)).includes(who) ? name.slice(dash + 3) : name), a = bare(h.artistName ?? '');
+    return Math.abs((h.duration ?? 0) - long) <= within && (n === want || n.includes(want) || (n.length > 4 && want.includes(n))) && (!who || a.includes(who) || who.includes(a));
   });
-  const files = same.map((h) => ({ id: h.id, lines: sungLines(h.syncedLyrics ?? '') })).filter(({ lines: l }) => l.length > 3 && l[l.length - 1][0] < seconds + 1);
+  const read = (l: LyricsHit[]) => l.map((h) => ({ id: h.id, lines: sungLines(h.syncedLyrics ?? '') })).filter(({ lines: l }) => l.length > 3 && l[l.length - 1][0] < seconds + 1);
+  const same = lasting(seconds, 2.5), extra = seconds - released;
+  let files = read(same.length ? same : lasting(seconds, 2.5, true)), sure = true;
+  if (extra >= 5) {
+    const record = read(lasting(released, 2)).slice(0, 5), end = (l: Line[]) => l[l.length - 1][0];
+    // against the record's timing it's closest to: how much later its lines are, how many agree, and its first and last line
+    const all = read(lasting(seconds, 3.5, true)).flatMap((f) => {
+      const [by] = record.map((r) => ({ by: laterThan(f.lines, r.lines), first: f.lines[0][0] - r.lines[0][0], last: end(f.lines) - end(r.lines) })).sort((x, y) => y.by[1] - x.by[1]);
+      return by && by.by[1] >= 0.25 ? [{ f, later: by.by[0], agree: by.by[1] - 0.03 * Math.min(4, Math.abs(by.first - by.by[0])), last: by.last }] : [];
+    });
+    const fits = all.filter((x) => x.later < extra + 5 && x.last < extra + 5 && x.last > -5);
+    const starts = fits.filter((x) => x.later > 1.2), breaks = fits.filter((x) => Math.abs(x.later) <= 1.2 && x.last > 4);
+    const cut = all.filter((x) => x.later < -1.2 && x.last < -1.2 && x.agree > 0.35), copies = all.filter((x) => Math.abs(x.later) <= 1.2 && x.last <= 4);
+    const own = [starts, breaks, copies.length > cut.length ? [] : cut].find((l) => l.length);
+    if (own) { const most = Math.max(...own.map((x) => x.agree)); files = own.filter((x) => x.agree > most - 0.02).map((x) => x.f); }
+    else if (copies.length) { files = copies.map((x) => x.f); sure = false; }
+  }
   const timed = files.map((f) => f.lines);
   if (!timed.length) return same.some((h) => h.instrumental) ? { v: [], c: [] } : null;
   // the one closest to all the others: a file made for another edit, or sloppily, stands apart
@@ -166,7 +211,7 @@ export function pickLines(hits: LyricsHit[], title: string, artist: string, seco
     if (j - i >= 2 && best[j][1] - best[i][0] > 8) c.push(Math.round(best[i][0] * 10), Math.round(best[j][1] * 10));
     i = j;
   }
-  return { v: steadyVoices(best.flatMap(([s, e, w]) => [Math.round(s * 10), Math.round((e - s) * 10), w]), c), c, m: best.map((x) => x[4]).join(' '), ...(l ? { l } : {}) };
+  return { v: steadyVoices(best.flatMap(([s, e, w]) => [Math.round(s * 10), Math.round((e - s) * 10), w]), c), c, m: best.map((x) => x[4]).join(' '), ...(l ? { l } : {}), ...(sure ? {} : { sure: false as const }) };
 }
 
 export const packLevels = (levels: number[]) => levels.map((x) => String(Math.max(0, Math.min(99, Math.round(x)))).padStart(2, '0')).join('');

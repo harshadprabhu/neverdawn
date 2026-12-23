@@ -1,7 +1,7 @@
 // the show follows the song: section, singer, solos and beat from a track's score
 import { readFileSync } from 'node:fs';
 import { AutoPilot, VOICE_LATE } from '../src/audio/AutoPilot';
-import { beatGrid, loudLines, partsOf, pickLines, sungLines, unpackLevels, BACKING, LEAD, RAP, steadyVoices } from '../src/audio/score';
+import { beatGrid, loudLines, partsOf, pickLines, releasedAt, sungLines, unpackLevels, BACKING, LEAD, RAP, steadyVoices } from '../src/audio/score';
 
 let bad = 0;
 const check = (what: string, ok: boolean, note = '') => { console.log(`score: ${what} ${ok ? 'PASS' : 'FAIL'} ${note}`); if (!ok) bad++; };
@@ -13,6 +13,13 @@ check('lines, rapped and backing', l.length === 4 && l[0][2] === LEAD && l[1][2]
 // only lyrics of this very recording count (length within 2.5 s, same title and artist)
 const hit = { trackName: 'Song', artistName: 'Act', duration: 100, syncedLyrics: lrc };
 check('other recordings are refused', pickLines([{ ...hit, duration: 140 }, { ...hit, artistName: 'Someone' }], 'Song', 'Act', 100) === null && pickLines([hit], 'Song (Official Audio)', 'Act', 100)?.v.length === 12);
+// a video with a scene before the song: the record's times filed under the video's length are not the video's
+const verse = (from: number) => Array.from({ length: 12 }, (_, i) => `[${String(Math.floor((from + i * 5) / 60)).padStart(2, '0')}:${((from + i * 5) % 60).toFixed(2).padStart(5, '0')}] a line of words number ${'abcdefghijkl'[i]}${i}`).join('\n');
+const of = (id: number, duration: number, from: number) => ({ ...hit, id, duration, syncedLyrics: verse(from) });
+const film = [of(1, 100, 2), of(2, 100, 2.1), of(3, 143, 2), of(4, 143, 2), of(5, 143, 45)];
+check('a video with an intro gets its own times', pickLines(film, 'Song', 'Act', 143, 100)?.l === 5 && pickLines(film, 'Song', 'Act', 143, 100)?.v[0] === 450);
+check('only the record\'s times: not sure', pickLines(film.slice(0, 4), 'Song', 'Act', 143, 100)?.sure === false && pickLines(film.slice(0, 2), 'Song', 'Act', 100, 100)?.sure === undefined);
+check('the length it came out at', releasedAt([{ title: 'Song', duration: 100 }], film, 'Song', 143) === 100 && releasedAt([{ title: 'Song', duration: 141 }], film, 'Song', 143) === 143 && releasedAt([], [...film, of(6, 101, 2)], 'Song', 143) === 100);
 
 // the beat is found from the loudness picture alone, and not claimed when there is none
 const sec = 200, n = 1800, bpm = 128, at = 0.21;
@@ -25,7 +32,7 @@ check('no beat in noise', fooled === 0, `${fooled} of 20`);
 
 // a real song: In the End. Quiet piano, the band comes in at 0:18, two voices trade lines
 const book = JSON.parse(readFileSync(new URL('../public/scores/linkin-park.json', import.meta.url), 'utf8'));
-const setlist = JSON.parse(readFileSync(new URL('../src/config/setlist.json', import.meta.url), 'utf8')) as Record<string, [string, string][]>;
+const setlist = JSON.parse(readFileSync(new URL('../src/config/setlist.json', import.meta.url), 'utf8')) as Record<string, [string, string, string?][]>;
 const s = book[setlist['Linkin Park'].find(([, t]) => /^in the end$/i.test(t))![0]];
 const parts = partsOf(s), entry = parts.find((p) => p.state === 'drop')!;
 check('the band comes in', Math.abs(entry.from - 18) < 1.5, entry.from.toFixed(1));
@@ -57,7 +64,7 @@ check('no loud lines where none stands out', loudLines(quiet, flat, 100).every((
 
 // every score file is sound: lines in order and inside the song; the words themselves are never stored
 import { readdirSync } from 'node:fs';
-const known = new Set(Object.values(setlist).flatMap((a) => a.map(([id]) => id)));
+const known = new Set(Object.values(setlist).flatMap((a) => a.flatMap(([id, , spare]) => (spare ? [id, spare] : [id]))));
 let files = 0, songs = 0, broken = 0;
 for (const f of readdirSync(new URL('../public/scores/', import.meta.url))) {
   files++;
