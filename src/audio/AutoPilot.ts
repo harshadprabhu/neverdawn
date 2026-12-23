@@ -6,7 +6,7 @@
  * the 16- and 32-bar phrases dance music is built on, with a big burst at every drop phrase.
  */
 import type { AudioFeatures, MusicState, SongNow } from './Analyzer';
-import { beatAt, loudLines, partsOf, unpackLevels, RAP, WRITTEN_EARLY, type Part, type Score } from './score';
+import { VOWEL, beatAt, loudLines, mouthCode, partsOf, unpackLevels, RAP, WRITTEN_EARLY, type Part, type Score } from './score';
 
 const PLAN: [MusicState, number][] = [
   ['groove', 32],
@@ -114,9 +114,13 @@ export class AutoPilot {
   private syllable(line: number, at: number, len: number): [number, number, number] {
     const m = this.mouths[line];
     if (!m) return [-1, 0, 0];
-    const step = m.length > 1 ? Math.min(len / (m.length + 1), this.pace * 1.15) : len, k = Math.min(m.length - 1, Math.floor(at / step));
-    const hold = k === m.length - 1 ? len - k * step : step;
-    return [+m[k], Math.min(1, (at - k * step) / hold), hold];
+    const step = m.length > 1 ? Math.min(len / (m.length + 1), this.pace * 1.15) : len, code = Array.from(m, mouthCode);
+    // an unstressed syllable goes by quicker than the one beside it; all of them together take as long as before
+    const long = code.map((c) => (c % 7 === VOWEL.WEAK ? 0.7 : 1.15)), even = m.length / long.reduce((a, b) => a + b, 0);
+    let k = 0, from = 0;
+    while (k < m.length - 1 && at >= from + long[k] * even * step) from += long[k++] * even * step;
+    const hold = k === m.length - 1 ? len - from : long[k] * even * step;
+    return [code[k], Math.min(1, (at - from) / hold), hold];
   }
 
   /** the song's loudness now, against its own quietest and loudest */

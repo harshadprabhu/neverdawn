@@ -120,6 +120,8 @@ Rebuild after changing what an act plays: edit `src/config/setlist.json`, then r
   best-known looks, not checked against those very nights. Eminem's show also had more players, Lil
   Wayne's a choir, Nas's horns: not on our stage.
 
+- Each artist's usual expression (`mood`): from the sources above for Linkin Park, AC/DC, 50 Cent, Fred again.., Armin van Buuren and Peggy Gou, our choice for the rest. Whose recorded walk or kick
+  stands in for whom is our choice too: the recordings are of other people, picked to match the descriptions.
 - Where each player stands, how far they roam, and how hard each band nods its head.
 - How singers lean into a line, step up to the edge for it and use the free arm, and how players shift their weight.
 - Guitar and bass colours, and the exact clothes (typical ones for each artist, Queen's from the film above).

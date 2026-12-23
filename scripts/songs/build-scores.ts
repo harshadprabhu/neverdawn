@@ -7,6 +7,7 @@
 // Also uses LRCLIB (times of sung lines; of the words only the mouth's movements are kept) and Deezer (tempo).
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import { dictionary } from 'cmu-pronouncing-dictionary';
 import { accentsOf, barStart, beatGrid, followBeat, laterBy, levelsFromLines, packBeats, levelsOf, movedTo, packLevels, pickLines, releasedAt, searchTitle, WRITTEN_EARLY, type LyricsHit, type Score } from '../../src/audio/score.ts';
 
 const read = (p: string) => JSON.parse(fs.readFileSync(new URL(p, import.meta.url), 'utf8'));
@@ -46,6 +47,8 @@ const get = async (url: string) => {
 const KNOWN: Record<string, number> = {
   'Linkin Park|Numb': 110, "Linkin Park|What I've Done": 120, "Queen|Don't Stop Me Now": 156, 'Avicii|SOS': 100, 'Marshmello|Happier': 100,
 };
+/** how a word is said, so the singers' mouths make its sounds */
+const how = (w: string) => (Object.hasOwn(dictionary, w) ? dictionary[w] : undefined);
 const q = encodeURIComponent;
 const only = process.argv.slice(2);
 const out: Record<string, Record<string, Score>> = {};
@@ -79,13 +82,13 @@ async function work() {
       for (const k of [-1, 0, 1, 2]) { const e = await at(k); if (e?.id) found.push(e); }
       for (const w of ['official video', 'official music video']) found.push(...((await get(`https://lrclib.net/api/search?q=${q(`${act} ${t} ${w}`)}`)) ?? []));
     }
-    let sung = pickLines(src.lyrics ? [await get(`https://lrclib.net/api/get/${src.lyrics}`)] : found, title, who, sec, src.lyrics ? sec : released);
+    let sung = pickLines(src.lyrics ? [await get(`https://lrclib.net/api/get/${src.lyrics}`)] : found, title, who, sec, src.lyrics ? sec : released, how);
     if (sung?.sure === false && !spares.has(id)) unsure.push(`${act} | ${title} | +${Math.round(sec - released)}`);
     if (sung) delete sung.sure;
     if (src.parts) {
       // a video that runs through several songs: each one's lines, from where it starts
       const all = await Promise.all(src.parts.map(async ([id, from]) => {
-        const e = await get(`https://lrclib.net/api/get/${id}`), l = pickLines([e], e.trackName, who, e.duration)!;
+        const e = await get(`https://lrclib.net/api/get/${id}`), l = pickLines([e], e.trackName, who, e.duration, e.duration, how)!;
         return { v: l.v.map((x, i) => (i % 3 ? x : x + Math.round(from * 10))), c: l.c.map((x) => x + Math.round(from * 10)), m: l.m };
       }));
       sung = { v: all.flatMap((x) => x.v), c: all.flatMap((x) => x.c), m: all.map((x) => x.m).join(' '), l: src.parts };
@@ -96,7 +99,7 @@ async function work() {
     }
     let samples: number[] | undefined = wave?.samples;
     if (samples && !src.wave) {
-      const album = pickLines([...(a ?? []), ...(b ?? [])], title, who, src.other![1]);
+      const album = pickLines([...(a ?? []), ...(b ?? [])], title, who, src.other![1], src.other![1], how);
       const later = sung && album ? laterBy(sung, album) : null;
       samples = later === null ? undefined : movedTo(samples, src.other![1], later, sec);
       if (samples) c.moved++;

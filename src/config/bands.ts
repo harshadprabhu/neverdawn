@@ -5,6 +5,7 @@
  * musician's hair, beard, build, age and kind of clothes (recipes in docs/bands/*.json), but a face
  * of their own: never the real one, nor tattoos.
  */
+import type { Mood } from '../engine/Face';
 export type BandRole =
   /** lead singer: handheld mic, or a mic stand when they also play guitar */
   | 'vocals'
@@ -39,6 +40,8 @@ export interface BandMember {
    */
   style?: 'still' | 'roam' | 'runner' | 'low' | 'jumpy';
   moves?: Moves;
+  /** what their face usually does */
+  mood?: Mood;
   /** has a backing-vocal mic stand and steps up to it on the choruses */
   backing?: boolean;
 }
@@ -161,7 +164,7 @@ export const BANDS: Record<string, BandSpec> = {
     headbang: 0.6,
     stage: { sings: 'moving', speed: 1.5, wide: 7.5, dash: 0.3, tricks: 0.3, foot: 0.35, kneel: 0.3, lean: 1.5, arch: 0.6, soft: ['none', 'offer', 'none'], loud: ['both', 'both', 'wide'] },
     members: [
-      { role: 'vocals', id: 'lp-vox', at: [0.6, -12.2], moves: { walk: 'w-angry', run: 'r-circles', stand: 's-strong', howl: 's-cat', tricks: ['o-jump'] }, style: 'runner' },
+      { role: 'vocals', id: 'lp-vox', at: [0.6, -12.2], mood: { grimace: 1, brow: -0.25, closed: 0.8 }, moves: { walk: 'w-angry', run: 'r-circles', stand: 's-strong', howl: 's-cat', tricks: ['o-jump'] }, style: 'runner' },
       { role: 'mc', id: 'lp-mc', at: [-6.4, -16.4] },
       { role: 'guitar', id: 'lp-gtr', at: [-3.6, -14.2], finish: '#0c0c0f' },
       { role: 'bass', id: 'lp-bass', at: [3.8, -14.2], moves: { stand: 's-strong' }, finish: '#7a0d12' },
@@ -175,7 +178,7 @@ export const BANDS: Record<string, BandSpec> = {
     headbang: 0.3,
     stage: { sings: 'moving', speed: 1.1, wide: 6, dash: 0.2, tricks: 0.25, foot: 0.2, kneel: 0.15, lean: 0.8, clap: true, soft: ['offer', 'wide', 'none'], loud: ['wide', 'raise', 'wide'] },
     members: [
-      { role: 'vocals', id: 'id-vox', at: [0, -12.2], moves: { walk: 'w-strong', run: 'r-run', stand: 's-strong', tricks: ['o-twistjump'] }, style: 'roam' },
+      { role: 'vocals', id: 'id-vox', at: [0, -12.2], mood: { grimace: 0.65, closed: 0.9 }, moves: { walk: 'w-strong', run: 'r-run', stand: 's-strong', tricks: ['o-twistjump'] }, style: 'roam' },
       { role: 'guitar', id: 'id-gtr', at: [-4.2, -14.4], moves: { stand: 's-gangly' }, finish: '#d8cfc0' },
       { role: 'bass', id: 'id-bass', at: [5.8, -15.4], finish: '#1a2a4a' },
       { role: 'drums', id: 'id-drums', at: [0, -20.1] },
@@ -190,7 +193,7 @@ export const BANDS: Record<string, BandSpec> = {
     headbang: 0,
     stage: { sings: 'planted', speed: 1.35, wide: 7, dash: 0.5, tricks: 0.4, lean: 0.3, arch: 1.9, soft: ['none', 'offer', 'none'], loud: ['raise', 'fist', 'wide'] },
     members: [
-      { role: 'vocals', id: 'qn-vox', at: [0, -12.2], moves: { walk: 'w-lavish', run: 'r-run', stand: 's-still', groove: 's-hips', tricks: ['o-kick'] }, style: 'roam' },
+      { role: 'vocals', id: 'qn-vox', at: [0, -12.2], mood: { grimace: 0.35, brow: 0.35, closed: 0.6 }, moves: { walk: 'w-lavish', run: 'r-run', stand: 's-still', groove: 's-hips', tricks: ['o-kick'] }, style: 'roam' },
       { role: 'guitar', id: 'qn-gtr', at: [4.2, -13.8], moves: { walk: 'w-jaunty', stand: 's-gangly' }, finish: '#5a1a12' },
       { role: 'bass', id: 'qn-bass', at: [-3.4, -15.6], finish: '#8a5528' },
       { role: 'drums', id: 'qn-drums', at: [0, -20.1] },
@@ -204,7 +207,7 @@ export const BANDS: Record<string, BandSpec> = {
     headbang: 0,
     stage: { sings: 'moving', speed: 1.35, wide: 8, dash: 0.45, circles: 0.25, tricks: 0.5, hop: 0.2, lean: 0.4, arch: 1.1, clap: true, soft: ['none', 'offer', 'none'], loud: ['wide', 'raise', 'none'] },
     members: [
-      { role: 'vocals', id: 'cp-vox', at: [0, -12.2], moves: { walk: 'w-bouncy', run: 'r-circles', stand: 's-gangly', groove: 'g-dance1', tricks: ['o-twistjump', 'o-hop'] }, style: 'runner' },
+      { role: 'vocals', id: 'cp-vox', at: [0, -12.2], mood: { grimace: 0.2, smile: 0.8, brow: 0.25, closed: 0.9 }, moves: { walk: 'w-bouncy', run: 'r-circles', stand: 's-gangly', groove: 'g-dance1', tricks: ['o-twistjump', 'o-hop'] }, style: 'runner' },
       { role: 'guitar', id: 'cp-gtr', at: [-4.2, -14.2], moves: { stand: 's-gangly' }, finish: '#e8e2d4' },
       { role: 'bass', id: 'cp-bass', at: [3.6, -15.8], moves: { stand: 's-strong' }, finish: '#20242c' },
       { role: 'drums', id: 'cp-drums', at: [0, -20.1] },
@@ -215,7 +218,7 @@ export const BANDS: Record<string, BandSpec> = {
     throne: true,
     headbang: 0.5,
     members: [
-      { role: 'vocals', id: 'bs-vox', at: [0, -13.0] },
+      { role: 'vocals', id: 'bs-vox', at: [0, -13.0], mood: { grimace: 0.4, brow: 0.3, smile: 0.3 } },
       { role: 'guitar', id: 'bs-gtr', at: [-4.2, -14.0], lefty: true, finish: '#1a1a1d', style: 'still' },
       { role: 'bass', id: 'bs-bass', at: [4.2, -14.0], finish: '#2a2a2e', style: 'still' },
       { role: 'drums', id: 'bs-drums', at: [0, -20.1] },
@@ -226,8 +229,8 @@ export const BANDS: Record<string, BandSpec> = {
     headbang: 0.8,
     stage: { sings: 'moving', speed: 1.05, wide: 5, hunch: 0.16, lean: 1.1, arch: 0.4, soft: ['none', 'fist', 'none'], loud: ['fist', 'fist', 'both'] },
     members: [
-      { role: 'vocals', id: 'ac-vox', at: [0.8, -12.2], moves: { walk: 'w-bowlegs', stand: 's-strong' }, style: 'roam' },
-      { role: 'guitar', id: 'ac-lead', at: [-2.6, -13.0], finish: '#6a1010', style: 'runner' },
+      { role: 'vocals', id: 'ac-vox', at: [0.8, -12.2], mood: { grimace: 1, brow: -0.6, lids: 0.12 }, moves: { walk: 'w-bowlegs', stand: 's-strong' }, style: 'roam' },
+      { role: 'guitar', id: 'ac-lead', at: [-2.6, -13.0], mood: { grimace: 1 }, finish: '#6a1010', style: 'runner' },
       { role: 'guitar', id: 'ac-rhy', at: [-5.6, -17.3], finish: '#1a1410', style: 'still', backing: true },
       { role: 'bass', id: 'ac-bass', at: [5.6, -17.3], finish: '#141416', style: 'still', backing: true },
       { role: 'drums', id: 'ac-drums', at: [0, -20.1] },
@@ -239,7 +242,7 @@ export const BANDS: Record<string, BandSpec> = {
     headbang: 1,
     stage: { sings: 'planted', speed: 1.1, wide: 5.5, lean: 1.8, arch: 0.4, soft: ['none'], loud: ['none'] },
     members: [
-      { role: 'vocals', id: 'mt-vox', at: [0, -12.0], moves: { walk: 'w-macho', stand: 's-strong' }, guitar: true, finish: '#0b0b0d', style: 'roam' },
+      { role: 'vocals', id: 'mt-vox', at: [0, -12.0], mood: { grimace: 0.9, brow: -0.7 }, moves: { walk: 'w-macho', stand: 's-strong' }, guitar: true, finish: '#0b0b0d', style: 'roam' },
       { role: 'guitar', id: 'mt-lead', at: [-4.4, -13.8], moves: { walk: 'w-shoulders', stand: 's-gangly' }, finish: '#141418', style: 'roam' },
       { role: 'bass', id: 'mt-bass', at: [4.4, -13.8], finish: '#101012', style: 'low' },
       { role: 'drums', id: 'mt-drums', at: [0, -20.1] },
@@ -250,7 +253,7 @@ export const BANDS: Record<string, BandSpec> = {
     headbang: 0.3,
     stage: { sings: 'moving', speed: 0.85, wide: 8, dash: 0.35, crab: 0.35, tricks: 0.35, lean: 0.6, arch: 1.2, soft: ['none', 'offer'], loud: ['wide', 'none', 'both'] },
     members: [
-      { role: 'vocals', id: 'gr-vox', at: [0, -12.2], moves: { walk: 'w-hips', run: 'r-run', stand: 's-hips', groove: 'g-lambada', loud: 'g-lambada', crab: 'w-crab', tricks: ['o-frontkick'] }, style: 'runner' },
+      { role: 'vocals', id: 'gr-vox', at: [0, -12.2], mood: { grimace: 0.7, closed: 0.8 }, moves: { walk: 'w-hips', run: 'r-run', stand: 's-hips', groove: 'g-lambada', loud: 'g-lambada', crab: 'w-crab', tricks: ['o-frontkick'] }, style: 'runner' },
       { role: 'guitar', id: 'gr-lead', at: [-3.8, -13.6], moves: { walk: 'w-cool', stand: 's-strong', groove: 's-strong' }, finish: '#3a1a0e', style: 'roam' },
       { role: 'bass', id: 'gr-bass', at: [4.0, -14.0], moves: { stand: 's-strong' }, finish: '#e8e4dc', backing: true },
       { role: 'guitar', id: 'gr-rhy', at: [-6.8, -15.6], finish: '#101012', style: 'still' },
@@ -264,7 +267,7 @@ export const BANDS: Record<string, BandSpec> = {
     headbang: 0.5,
     stage: { sings: 'planted', speed: 2.6, wide: 7, dash: 0.8, lean: 1.4, arch: 0.7, soft: ['none'], loud: ['none'] },
     members: [
-      { role: 'vocals', id: 'ff-vox', at: [0, -12.0], moves: { walk: 'w-quick', run: 'r-run', stand: 's-gangly' }, guitar: true, finish: '#2a4a8a', style: 'roam' },
+      { role: 'vocals', id: 'ff-vox', at: [0, -12.0], mood: { grimace: 0.95, smile: 0.4 }, moves: { walk: 'w-quick', run: 'r-run', stand: 's-gangly' }, guitar: true, finish: '#2a4a8a', style: 'roam' },
       { role: 'guitar', id: 'ff-gtr', at: [-4.2, -14.0], moves: { stand: 's-strong' }, finish: '#1a1a1e', backing: true },
       { role: 'guitar', id: 'ff-gtr2', at: [-7.0, -16.0], finish: '#e0dcd2', style: 'still' },
       { role: 'bass', id: 'ff-bass', at: [4.2, -14.2], finish: '#141416', style: 'still' },
@@ -278,7 +281,7 @@ export const BANDS: Record<string, BandSpec> = {
     headbang: 0.4,
     stage: { sings: 'moving', speed: 1.4, wide: 5, circles: 0.3, tricks: 0.4, hop: 0.08, lean: 0.7, soft: ['none', 'none', 'offer'], loud: ['none', 'fist'] },
     members: [
-      { role: 'vocals', id: 'rh-vox', at: [0, -12.2], moves: { walk: 'w-toocool', run: 'r-circles', stand: 's-gangly', groove: 'g-boxer2', loud: 'g-boxer', tricks: ['o-frontkick', 'o-jump'] }, style: 'roam' },
+      { role: 'vocals', id: 'rh-vox', at: [0, -12.2], mood: { grimace: 0.5, brow: 0.15 }, moves: { walk: 'w-toocool', run: 'r-circles', stand: 's-gangly', groove: 'g-boxer2', loud: 'g-boxer', tricks: ['o-frontkick', 'o-jump'] }, style: 'roam' },
       { role: 'bass', id: 'rh-bass', at: [3.8, -13.8], moves: { walk: 'w-wild', stand: 's-gangly', groove: 'g-goofy' }, finish: '#2a6a3a', style: 'jumpy' },
       { role: 'guitar', id: 'rh-gtr', at: [-3.8, -13.8], moves: { stand: 's-gangly' }, finish: '#d8cfc0', style: 'still' },
       { role: 'drums', id: 'rh-drums', at: [0, -20.1] },
@@ -293,8 +296,8 @@ export const BANDS: Record<string, BandSpec> = {
     callAndResponse: true,
     headbang: 0.2,
     members: [
-      { role: 'vocals', id: 'em-vox', at: [0, -12.2], moves: { walk: 'w-stern' }, style: 'roam' },
-      { role: 'hype', id: 'em-hype', at: [3.0, -12.7], moves: { walk: 'w-strong', stand: 's-strong' } },
+      { role: 'vocals', id: 'em-vox', at: [0, -12.2], mood: { grimace: 0.7, brow: -0.7 }, moves: { walk: 'w-stern' }, style: 'roam' },
+      { role: 'hype', id: 'em-hype', at: [3.0, -12.7], mood: { smile: 0.4 }, moves: { walk: 'w-strong', stand: 's-strong' } },
       { role: 'dj', id: 'em-dj', at: [6.6, -17.6] },
       { role: 'guitar', id: 'rp-gtr', at: [-4.6, -15.4], finish: '#101013', style: 'still' },
       { role: 'keys', id: 'rp-keys', at: [-7.0, -17.4] },
@@ -309,7 +312,7 @@ export const BANDS: Record<string, BandSpec> = {
     callAndResponse: true,
     headbang: 0.2,
     members: [
-      { role: 'vocals', id: 'jz-vox', at: [0, -12.2], moves: { walk: 'w-toocool', stand: 's-still' }, style: 'roam' },
+      { role: 'vocals', id: 'jz-vox', at: [0, -12.2], mood: { grimace: 0.25, lids: 0.12 }, moves: { walk: 'w-toocool', stand: 's-still' }, style: 'roam' },
       { role: 'keys', id: 'jz-keys', at: [-6.4, -16.6] },
       { role: 'dj', id: 'rp-dj', at: [6.6, -17.6] },
       { role: 'guitar', id: 'rp-gtr', at: [-3.6, -15.4], finish: '#101013', style: 'still' },
@@ -322,7 +325,7 @@ export const BANDS: Record<string, BandSpec> = {
     flow: { walk: 'measured', speed: 0.95, wide: 1.6, hunch: 0.3, dip: 0.075, low: 0.07, nod: 1.3, still: true, hands: ['snap', 'low', 'snap', 'chop'], change: 8, breaks: ['routine'] },
     headbang: 0.2,
     members: [
-      { role: 'vocals', id: 'kl-vox', at: [0, -12.2], moves: { walk: 'w-low' }, style: 'roam' },
+      { role: 'vocals', id: 'kl-vox', at: [0, -12.2], mood: { grimace: 0.4, brow: -0.35 }, moves: { walk: 'w-low' }, style: 'roam' },
       { role: 'dancer', id: 'kl-dan1', at: [-3.4, -14.6] },
       { role: 'dancer', id: 'kl-dan3', at: [3.4, -14.6] },
       { role: 'dancer', id: 'kl-dan2', at: [-1.2, -16.2] },
@@ -338,7 +341,7 @@ export const BANDS: Record<string, BandSpec> = {
     callAndResponse: true,
     headbang: 0.2,
     members: [
-      { role: 'vocals', id: 'ns-vox', at: [0, -12.2], moves: { walk: 'w-attitude' }, style: 'roam' },
+      { role: 'vocals', id: 'ns-vox', at: [0, -12.2], mood: { grimace: 0.25, lids: 0.08 }, moves: { walk: 'w-attitude' }, style: 'roam' },
       { role: 'dj', id: 'ns-dj', at: [6.6, -17.6] },
       { role: 'keys', id: 'rp-keys', at: [-6.4, -16.6] },
       { role: 'bass', id: 'rp-bass', at: [-3.4, -15.6], finish: '#17171a', style: 'still' },
@@ -351,7 +354,7 @@ export const BANDS: Record<string, BandSpec> = {
     flow: { walk: 'pace', speed: 1.95, wide: 4.5, hunch: 0.1, dip: 0.04, jump: 0.12, hands: ['over', 'point', 'chop', 'raise'], change: 4, size: 1.25 },
     headbang: 0.2,
     members: [
-      { role: 'vocals', id: 'tp-vox', at: [0, -12.2], moves: { walk: 'w-shoulders', run: 'r-run', stand: 's-strong' }, style: 'runner' },
+      { role: 'vocals', id: 'tp-vox', at: [0, -12.2], mood: { grimace: 0.6, smile: 0.35 }, moves: { walk: 'w-shoulders', run: 'r-run', stand: 's-strong' }, style: 'runner' },
       { role: 'hype', id: 'tp-out1', at: [-3.0, -13.6] },
       { role: 'hype', id: 'tp-out2', at: [3.0, -13.6] },
     ],
@@ -363,7 +366,7 @@ export const BANDS: Record<string, BandSpec> = {
     callAndResponse: true,
     headbang: 0.15,
     members: [
-      { role: 'vocals', id: 'bg-vox', at: [0, -12.2], moves: { walk: 'w-heavy', stand: 's-strong' } },
+      { role: 'vocals', id: 'bg-vox', at: [0, -12.2], mood: { grimace: 0.2, lids: 0.25 }, moves: { walk: 'w-heavy', stand: 's-strong' } },
       { role: 'hype', id: 'bg-puff', at: [3.0, -13.2] },
       { role: 'hype', id: 'bg-cease', at: [-3.0, -13.6] },
       { role: 'dj', id: 'bg-dj', at: [0, -17.6] },
@@ -375,7 +378,7 @@ export const BANDS: Record<string, BandSpec> = {
     flow: { walk: 'dash', speed: 2.5, wide: 5.5, hunch: 0.16, dip: 0.07, low: 0.04, jump: 0.2, nod: 1.3, hands: ['over', 'chop', 'raise', 'elbows', 'point'], change: 2, size: 1.2, fast: true },
     headbang: 0.3,
     members: [
-      { role: 'vocals', id: 'lw-vox', at: [0, -12.2], moves: { walk: 'w-wild', run: 'r-circles', stand: 'g-boxer2' }, style: 'runner' },
+      { role: 'vocals', id: 'lw-vox', at: [0, -12.2], mood: { grimace: 0.7, smile: 0.3 }, moves: { walk: 'w-wild', run: 'r-circles', stand: 'g-boxer2' }, style: 'runner' },
       { role: 'dj', id: 'rp-dj', at: [5.4, -17.6] },
       { role: 'drums', id: 'rp-drums2', at: [0, -20.1] },
     ],
@@ -387,7 +390,7 @@ export const BANDS: Record<string, BandSpec> = {
     flow: { walk: 'dash', speed: 2.8, wide: 7, dip: 0.04, jump: 0.16, hands: ['sweep', 'over', 'bounce'], change: 8, size: 1.1, breaks: ['circles'] },
     callAndResponse: true,
     headbang: 0.2,
-    members: [{ role: 'vocals', id: 'dr-vox', at: [0, -12.2], moves: { walk: 'w-bouncy', run: 'r-run' }, style: 'runner' }],
+    members: [{ role: 'vocals', id: 'dr-vox', at: [0, -12.2], mood: { grimace: 0.3, smile: 0.4, closed: 0.8 }, moves: { walk: 'w-bouncy', run: 'r-run' }, style: 'runner' }],
   },
   'Snoop Dogg': {
     basis: 'live band shows in Colorado, March 2012',
@@ -396,7 +399,7 @@ export const BANDS: Record<string, BandSpec> = {
     callAndResponse: true,
     headbang: 0.15,
     members: [
-      { role: 'vocals', id: 'sd-vox', at: [0, -12.2], moves: { walk: 'w-gangly', stand: 's-gangly' }, style: 'roam' },
+      { role: 'vocals', id: 'sd-vox', at: [0, -12.2], mood: { grimace: 0.1, lids: 0.3, smile: 0.3 }, moves: { walk: 'w-gangly', stand: 's-gangly' }, style: 'roam' },
       { role: 'guitar', id: 'rp-gtr', at: [-3.8, -15.2], finish: '#e6dfcf', style: 'roam' },
       { role: 'bass', id: 'rp-bass', at: [3.8, -15.2], finish: '#7a4a22', style: 'still' },
       { role: 'keys', id: 'rp-keys', at: [-6.8, -17.2] },
@@ -410,7 +413,7 @@ export const BANDS: Record<string, BandSpec> = {
     flow: { walk: 'formation', speed: 1.3, wide: 1.2, dip: 0.03, hands: ['sweep', 'point', 'over'], change: 8, breaks: ['routine'] },
     headbang: 0.15,
     members: [
-      { role: 'vocals', id: 'nm-vox', at: [0, -12.2], moves: { walk: 'w-cat', stand: 's-hips', groove: 'g-salsa' }, style: 'roam' },
+      { role: 'vocals', id: 'nm-vox', at: [0, -12.2], mood: { grimace: 0.35, brow: 0.3, smile: 0.2 }, moves: { walk: 'w-cat', stand: 's-hips', groove: 'g-salsa' }, style: 'roam' },
       { role: 'dancer', id: 'nm-dan1', at: [-3.2, -14.4] },
       { role: 'dancer', id: 'nm-dan2', at: [3.2, -14.4] },
       { role: 'dancer', id: 'nm-dan2', at: [-5.2, -16.0] },
@@ -427,7 +430,7 @@ export const BANDS: Record<string, BandSpec> = {
     confetti: true,
     headbang: 0.2,
     members: [
-      { role: 'vocals', id: 'fc-vox', at: [0, -12.2], moves: { walk: 'w-cool', stand: 's-strong' }, style: 'roam' },
+      { role: 'vocals', id: 'fc-vox', at: [0, -12.2], mood: { grimace: 0.25, smile: 0.75 }, moves: { walk: 'w-cool', stand: 's-strong' }, style: 'roam' },
       { role: 'hype', id: 'fc-hype1', at: [-3.0, -13.4] },
       { role: 'hype', id: 'fc-hype2', at: [3.0, -13.6] },
       { role: 'dj', id: 'rp-dj', at: [6.6, -17.6] },

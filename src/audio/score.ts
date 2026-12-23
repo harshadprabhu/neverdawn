@@ -23,7 +23,7 @@ export interface Score {
   w: string;
   /** sung lines, flat: start and length in tenths of a second, then who (LEAD, RAP, BACKING). Missing: not known. */
   v?: number[];
-  /** how the mouth goes on each sung line: a digit a syllable (see mouthShapes), the lines in v's order */
+  /** how the mouth goes on each sung line: a letter a syllable (see mouthShapes), the lines in v's order */
   m?: string;
   /** beat grid, when the loudness picture shows a steady one: tempo and the time a bar starts (or just the tempo) */
   b?: [number, number?];
@@ -53,46 +53,72 @@ const bare = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u
 /** a track title as a lyrics search would want it: no "(Live in ...)", "feat." or "[Official ...]" */
 export const searchTitle = (title: string) => title.replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\b(feat|ft)\b\.?.*$/i, '').replace(/\s+/g, ' ').trim() || title;
 
-/** lips on a vowel: wide open (ah), spread (ee), rounded (oo) */
-export const OPEN = 0, SPREAD = 1, ROUND = 2;
-/** common words that aren't said the way they're spelled */
-const SAID: Record<string, string> = {
-  i: '0', my: '3', by: '3', why: '0', you: '2', your: '2', youre: '2', the: '1', a: '0', of: '0', love: '0', loved: '0', every: '01', everybody: '0131', everything: '011', oh: '2', ohh: '2', know: '2', now: '0', down: '0', how: '0', out: '0', about: '03', around: '00', cant: '0', dont: '2', wont: '2', come: '0', some: '3', was: '0', are: '0', what: '0', one: '2', done: '0', gone: '0', none: '0',
-  to: '2', do: '2', who: '2', two: '2', me: '4', be: '4', we: '1', he: '1', she: '1', eyes: '0', im: '0', ill: '0', ive: '0', hey: '1', they: '1', said: '1', says: '1', were: '1', put: '5', but: '3', give: '1', live: '1', have: '0', people: '45',
-};
 /**
- * How a singer's mouth goes through a line: one digit a syllable, the vowel's lips (OPEN, SPREAD, ROUND)
- * plus 3 if the lips shut before it (m, b, p) or 6 if the teeth meet the lip (f, v). English spelling
- * is only a guide to the sound, but these three things are what an eye reads off a mouth.
+ * How the mouth goes on a syllable, as one letter: its vowel (ah, eh, ee, oh, oo, er, or an unstressed one that is
+ * hardly shaped at all), what the mouth does before it, and what it does after it or glides on to.
  */
-export function mouthShapes(text: string): string {
-  const words = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g, '').match(/[a-z]+/g);
-  if (!words) return Array.from(text.match(/[\p{L}\p{N}]/gu) ?? [], (_, i) => i % 3).join('');
-  let out = '', shut = false;
-  for (const w of words) {
-    if (SAID[w]) { out += shut && +SAID[w] < 3 ? +SAID[w] + 3 : SAID[w]; shut = false; continue; }
-    // the e at the end is silent (time, times, loved), but colours the vowel before it
-    const long = /[^aeiouy]e[sd]?$/.test(w) && /[aeiouy].*[^aeiouy]e[sd]?$/.test(w) && !/([^aeiouy]l|[td])ed?$|(s|x|z|ch|sh|c|g)es$/.test(w) || /[aeiouy][^aeiouyl]*[td]e$/.test(w);
-    const said = (long ? w.replace(/e([sd]?)$/, '$1') : w).replace(/qu/g, 'k').replace(/^y/, 'j');
-    const beats = [...said.matchAll(/([^aeiouy]*)([aeiouy]+)/g)];
-    if (!beats.length) continue;
-    beats.forEach(([, on, v], i) => {
-      const last = i === beats.length - 1, after = said.slice(beats[i].index! + on.length + v.length);
-      const lips = /oo|ou|ow|oa|oe|ew|ui|^u$|^eu/.test(v) || (v === 'o' && ((last && (long || !after)) || /^(w|r|l)/.test(after) || /^[^aeiouy][aeiou]/.test(after))) ? ROUND
-        : /^(ee|ea|ie|ei|ey|e|ay|ai)$/.test(v) || (v === 'a' && last && long) ? SPREAD
-        : v === 'i' && !(last && (long || /^(gh|nd|ld)/.test(after))) ? SPREAD
-        : v === 'y' && beats.length > 1 ? SPREAD : OPEN;
-      out += lips + (/[mbp]/.test(on.replace(/ph/g, 'f')) || (shut && !on) ? 3 : /[fv]|ph/.test(on) ? 6 : 0);
-      shut = false;
-    });
-    shut = /[mbp][^aeiouy]*$/.test(said) && !/ph$/.test(said);
-  }
+export const VOWEL = { A: 0, E: 1, I: 2, O: 3, U: 4, R: 5, WEAK: 6 } as const;
+/** before: lips shut (m b p), teeth on the lip (f v), lips pushed out (w r), teeth together (s sh ch j), tongue up (t d n l th) */
+export const ONSET = { NONE: 0, LIPS: 1, TEETH: 2, ROUND: 3, HISS: 4, TONGUE: 5 } as const;
+/** after: the same (hiss counts as tongue), or a vowel that glides to ee (I, my, boy) or to oo (now) */
+export const CODA = { NONE: 0, LIPS: 1, TEETH: 2, TONGUE: 3, TO_I: 4, TO_U: 5 } as const;
+const LETTERS = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).filter((c) => c !== '"' && c !== '\\').join('') + Array.from({ length: 192 }, (_, i) => String.fromCharCode(0xc0 + i)).join('');
+const letter = (vowel: number, onset: number, coda: number) => LETTERS[vowel + 7 * (onset + 6 * coda)];
+/** what a letter stands for, as one number: vowel + 7 * (onset + 6 * coda) */
+export const mouthCode = (c: string) => LETTERS.indexOf(c);
+
+const ONSETS: Record<string, number> = { M: 1, B: 1, P: 1, F: 2, V: 2, W: 3, R: 3, S: 4, Z: 4, SH: 4, ZH: 4, CH: 4, JH: 4, T: 5, D: 5, N: 5, L: 5, TH: 5, DH: 5 };
+const VOWELS: Record<string, [vowel: number, glide?: number]> = { AA: [0], AE: [1], AH: [0], AO: [3], AW: [0, 5], AY: [0, 4], EH: [1], ER: [5], EY: [1, 4], IH: [2], IY: [2], OW: [3, 5], OY: [3, 4], UH: [4], UW: [4] };
+/** how a word is said (the CMU Pronouncing Dictionary's notation) as mouth letters */
+function saidAs(phones: string): string {
+  let out = '', on = 0;
+  const p = phones.split(' ').filter((x) => /^[A-Z]/.test(x));
+  p.forEach((x, i) => {
+    const v = VOWELS[x.replace(/\d/, '')];
+    if (!v) { const o = ONSETS[x] ?? 0; if (o && (!on || o < on)) on = o; return; }
+    // the last consonant before the next vowel belongs to that one; the rest, and the end of the word, to this
+    let end = i + 1;
+    while (end < p.length && !VOWELS[p[end].replace(/\d/, '')]) end++;
+    const mine = p.slice(i + 1, end < p.length ? end - 1 : end).map((c) => ONSETS[c] ?? 0);
+    const coda = mine.includes(1) ? CODA.LIPS : mine.includes(2) ? CODA.TEETH : v[1] ?? (mine.some((c) => c > 3) ? CODA.TONGUE : 0);
+    out += letter(x.endsWith('0') && /^(AH|IH|ER)/.test(x) ? VOWEL.WEAK : v[0], on, coda);
+    on = 0;
+    for (let k = i + 1 + mine.length; k < end; k++) on = ONSETS[p[k]] ?? 0;
+    // (these consonants are dealt with: the loop would count them again)
+    for (let k = i + 1; k < end; k++) p[k] = '-';
+  });
   return out;
+}
+/** a word that isn't in the dictionary, by its spelling: only a guide to the sound, but the lips and teeth show */
+function spelledAs(w: string): string {
+  let out = '';
+  // the e at the end is silent (time, times, loved), but colours the vowel before it
+  const long = /[^aeiouy]e[sd]?$/.test(w) && /[aeiouy].*[^aeiouy]e[sd]?$/.test(w) && !/([^aeiouy]l|[td])ed?$|(s|x|z|ch|sh|c|g)es$/.test(w) || /[aeiouy][^aeiouyl]*[td]e$/.test(w);
+  const said = (long ? w.replace(/e([sd]?)$/, '$1') : w).replace(/qu/g, 'k').replace(/^y/, 'j').replace(/ph/g, 'f');
+  const beats = [...said.matchAll(/([^aeiouy]*)([aeiouy]+)/g)];
+  beats.forEach(([, on, v], i) => {
+    const last = i === beats.length - 1, after = said.slice(beats[i].index! + on.length + v.length), coda = last ? after : '';
+    const vowel = /oo|ew|ui|^u$|^eu/.test(v) ? VOWEL.U : /ou|ow|oa|oe/.test(v) || v === 'o' ? VOWEL.O
+      : /^(ee|ea|ie|ei|i)$/.test(v) && !(v === 'i' && last && (long || /^(gh|nd|ld)/.test(after))) || (v === 'y' && beats.length > 1) ? VOWEL.I
+      : /^(ey|e|ay|ai)$/.test(v) || (v === 'a' && last && long) ? VOWEL.E : VOWEL.A;
+    out += letter(vowel, /[mbp]/.test(on) ? 1 : /[fv]/.test(on) ? 2 : /[wr]/.test(on) ? 3 : /[szcj]|sh/.test(on) ? 4 : /[tdnl]/.test(on) ? 5 : 0, /[mbp]/.test(coda) ? 1 : /[fv]/.test(coda) ? 2 : /[tdnlsz]/.test(coda) ? 3 : 0);
+  });
+  return out;
+}
+/** how a singer's mouth goes through a line: a letter a syllable. `how` tells how a word is said, where that's known */
+export function mouthShapes(text: string, how?: (word: string) => string | undefined): string {
+  const words = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`]/g, "'").match(/[a-z']*[a-z][a-z']*/g);
+  if (!words) return Array.from(text.match(/[\p{L}\p{N}]/gu) ?? [], (_, i) => letter([VOWEL.A, VOWEL.I, VOWEL.O][i % 3], [0, 5, 1, 4][i % 4], 0)).join('');
+  return words.map((w) => {
+    const plain = w.replace(/'/g, '');
+    const said = how?.(w) ?? how?.(w.replace(/^'|'$/g, '')) ?? (w.endsWith("in'") ? how?.(w.slice(0, -1) + 'g') : undefined) ?? how?.(plain);
+    return said ? saidAs(said) : spelledAs(plain);
+  }).join('');
 }
 
 type Line = [start: number, end: number, who: number, chorus: boolean, mouth: string, text: string];
 /** the timed lines of one lyrics file, in seconds, and whether each is one that comes round again */
-export function sungLines(lrc: string): Line[] {
+export function sungLines(lrc: string, how?: (word: string) => string | undefined): Line[] {
   const rows: { t: number; text: string }[] = [];
   for (const line of lrc.split('\n')) {
     const times = [...line.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
@@ -104,7 +130,7 @@ export function sungLines(lrc: string): Line[] {
   for (const r of rows) if (r.text) said.set(bare(r.text), (said.get(bare(r.text)) ?? 0) + 1);
   const out: Line[] = [];
   // the song's own pace, seconds a syllable, from the lines that run on into the next one: a slow song holds its notes
-  const shapes = rows.map((r) => (r.text ? mouthShapes(r.text) || '0' : ''));
+  const shapes = rows.map((r) => (r.text ? mouthShapes(r.text) || LETTERS[0] : ''));
   const paces = rows.flatMap((r, i) => (r.text && rows[i + 1]?.text && rows[i + 1].t - r.t < 9 && shapes[i].length > 2 ? [(rows[i + 1].t - r.t) / shapes[i].length] : [])).sort((a, b) => a - b);
   const pace = paces.length > 5 ? Math.min(0.8, paces[Math.floor(paces.length * 0.45)]) : 0;
   rows.forEach((r, i) => {
@@ -116,7 +142,7 @@ export function sungLines(lrc: string): Line[] {
     // how long the line is sung: by its length at the song's pace, its last note held, up to the next line
     const len = Math.min(room - 0.12, Math.max(0.7, 0.5 + chars * 0.1, shapes[i].length * pace + 0.5));
     const who = /^\(.*\)$/.test(r.text) ? BACKING : chars / room > 11.5 && chars > 16 ? RAP : LEAD;
-    out.push([r.t, r.t + len, who, (said.get(bare(r.text)) ?? 0) > 1, shapes[i], r.text]);
+    out.push([r.t, r.t + len, who, (said.get(bare(r.text)) ?? 0) > 1, (how && mouthShapes(r.text, how)) || shapes[i], r.text]);
   });
   return out;
 }
@@ -167,7 +193,7 @@ export function releasedAt(shop: { title: string; duration: number }[], lyrics: 
  * lyrics filed under a video's length are mostly the record's times copied, so the words would come far too early.
  * There a timing that has the lines later wins; if every one is the record's, `sure` is false.
  */
-export function pickLines(hits: LyricsHit[], title: string, artist: string, seconds: number, released = seconds): { v: number[]; c: number[]; m?: string; l?: Score['l']; sure?: false } | null {
+export function pickLines(hits: LyricsHit[], title: string, artist: string, seconds: number, released = seconds, how?: (word: string) => string | undefined): { v: number[]; c: number[]; m?: string; l?: Score['l']; sure?: false } | null {
   const want = bare(title), who = bare(artist);
   const lasting = (long: number, within: number, filed = false) => hits.filter((h) => {
     // (`filed`: also those named after the video, "Act - Song (Official Video)")
@@ -175,7 +201,7 @@ export function pickLines(hits: LyricsHit[], title: string, artist: string, seco
     const n = bare(dash > 0 && bare(name.slice(0, dash)).includes(who) ? name.slice(dash + 3) : name), a = bare(h.artistName ?? '');
     return Math.abs((h.duration ?? 0) - long) <= within && (n === want || n.includes(want) || (n.length > 4 && want.includes(n))) && (!who || a.includes(who) || who.includes(a));
   });
-  const read = (l: LyricsHit[]) => l.map((h) => ({ id: h.id, lines: sungLines(h.syncedLyrics ?? '') })).filter(({ lines: l }) => l.length > 3 && l[l.length - 1][0] < seconds + 1);
+  const read = (l: LyricsHit[]) => l.map((h) => ({ id: h.id, lines: sungLines(h.syncedLyrics ?? '', how) })).filter(({ lines: l }) => l.length > 3 && l[l.length - 1][0] < seconds + 1);
   const same = lasting(seconds, 2.5), extra = seconds - released;
   let files = read(same.length ? same : lasting(seconds, 2.5, true)), sure = true;
   if (extra >= 5) {

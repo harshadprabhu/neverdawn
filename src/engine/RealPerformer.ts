@@ -129,7 +129,7 @@ export class RealPerformer {
       this.group.updateMatrixWorld(true);
     }
     if (look && look.accessory !== 'none') this.addAccessory(model, look);
-    this.face = new Face(model, look ? look.accent.charCodeAt(2) : 1);
+    this.face = new Face(model, look ? look.accent.charCodeAt(2) : 1, { ...look?.way?.mood, smile: look?.way?.smile });
     const head = model.getObjectByName('Head');
     this.head = head ? { bone: head, posed: head.quaternion.clone() } : null;
     this.mixer = new THREE.AnimationMixer(model);
@@ -471,11 +471,14 @@ export class RealPerformer {
 /**
  * A face up close: light goes a little way into skin and comes out redder, so shadows on it have soft,
  * warm edges; it's shinier on the nose and forehead than the cheeks and has pores; and the eyes, which
- * share its picture, are wet. `eyes` are the two eye bones' numbers: what they move is an eye.
+ * share its picture, are wet. `eyes` are the two eye bones' numbers: what they move is an eye. The skin folds where a
+ * face does when it moves: `userData.lines` is how much (frowning, brows raised, cheeks folding, eyes narrowed), set by Face.
  */
 export function skinMaterial(m: THREE.MeshStandardMaterial, eyes: [number, number]) {
   m.roughness = 0.5;
+  m.userData.lines = { value: new THREE.Vector4() };
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLines = m.userData.lines;
     sh.uniforms.uEyes = { value: new THREE.Vector2(...eyes) };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform vec2 uEyes; varying float vEye;')
@@ -488,6 +491,22 @@ export function skinMaterial(m: THREE.MeshStandardMaterial, eyes: [number, numbe
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying float vEye;
+        uniform vec4 uLines;
+        float crease(float d, float w){ return exp(-(d*d)/(w*w)); }
+        float within(float x, float a, float b, float s){ return smoothstep(a-s, a+s, x) * (1.0 - smoothstep(b-s, b+s, x)); }
+        // every head has its picture laid out the same way: nose down the middle, x the way out from it
+        float folds(vec2 uv){
+          float x = abs(uv.x - 0.5), y = uv.y, side = uv.x < 0.5 ? 0.0 : 1.0;
+          float frown = 0.8 * crease(x - 0.012 + 0.09*(y-0.245) - 0.0015*side, 0.0036) * within(y, 0.232, 0.258, 0.013)
+                      + 0.7 * crease(y - 0.268 + 0.4*x, 0.0028) * (1.0 - smoothstep(0.008, 0.02, x));
+          float bow = y + 1.2*x*x + 0.0025*sin(uv.x*70.0);
+          float brow = (crease(bow - 0.158, 0.0032) * 0.7 + crease(bow - 0.180, 0.0035) + crease(bow - 0.203, 0.003) * 0.6) * (1.0 - smoothstep(0.05, 0.09, x));
+          float t = clamp((y - 0.338) / 0.075, 0.0, 1.0);
+          float cheek = crease(x - mix(0.041, 0.069, sqrt(t)), 0.0045) * within(y, 0.344, 0.412, 0.014);
+          float feet = (crease(y - 0.283 - (x-0.1)*0.1, 0.0022) + crease(y - 0.274 + (x-0.1)*0.45, 0.0022) + crease(y - 0.293 - (x-0.1)*0.6, 0.0022)) * within(x, 0.102, 0.122, 0.006)
+                     + 0.8 * crease(y - 0.304 - 3.0*(x-0.07)*(0.07-x), 0.003) * within(x, 0.045, 0.092, 0.012);
+          return dot(vec4(frown, brow, cheek, feet), uLines);
+        }
         float skinHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float skinNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           return mix(mix(skinHash(i), skinHash(i+vec2(1,0)), f.x), mix(skinHash(i+vec2(0,1)), skinHash(i+vec2(1,1)), f.x), f.y); }`)
@@ -499,11 +518,25 @@ export function skinMaterial(m: THREE.MeshStandardMaterial, eyes: [number, numbe
           float pore = seen > 0.0 ? skinNoise(vMapUv * 900.0) * 0.6 + skinNoise(vMapUv * 430.0) * 0.4 : 0.5;
           roughnessFactor += (pore - 0.5) * 0.3 * seen;
           diffuseColor.rgb *= 1.0 + (pore - 0.5) * 0.1 * seen * (1.0 - eye);
+          // inside the mouth it is dark, and the teeth are whiter than their picture
+          float mouth = step(vMapUv.x, 0.205) * step(0.597, vMapUv.y) * (1.0 - step(0.5, eye));
+          float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), tooth = mouth * smoothstep(0.1, 0.24, lum);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * vec3(0.5, 0.36, 0.36), vec3(0.93, 0.88, 0.8) * min(1.0, lum * 2.3), tooth), mouth);
+          roughnessFactor = mix(roughnessFactor, mix(0.9, 0.35, tooth), mouth);
+          // brows a little darker, so what they do can be read from the crowd
+          float bx = abs(vMapUv.x - 0.5), hair = within(bx, 0.022, 0.112, 0.008) * within(vMapUv.y, 0.236, 0.262, 0.008);
+          float dark = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+          diffuseColor.rgb *= mix(1.0, mix(0.42, 1.0, smoothstep(0.16, 0.42, dark)), hair);
+          // cropped hair is part of the picture: it doesn't shine like skin
+          float crop = (1.0 - smoothstep(0.1, 0.24, dark)) * (1.0 - mouth) * (1.0 - eye) * max(smoothstep(0.13, 0.17, bx), 1.0 - smoothstep(0.13, 0.17, vMapUv.y));
+          roughnessFactor = mix(roughnessFactor, 0.95, crop);
+          float fold = folds(vMapUv) * (1.0 - mouth) * (1.0 - eye);
+          diffuseColor.rgb *= 1.0 - clamp(fold, 0.0, 1.0) * vec3(0.42, 0.55, 0.58);
         #endif
         roughnessFactor = mix(roughnessFactor, 0.06, eye);`)
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
         'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );',
-        `vec3 into = vec3(0.34, 0.11, 0.06) * (1.0 - smoothstep(0.75, 0.95, vEye));
+        `vec3 into = vec3(0.2, 0.075, 0.045) * (1.0 - smoothstep(0.75, 0.95, vEye));
         vec3 soft = clamp((dot(geometryNormal, directLight.direction) + into) / (1.0 + into), 0.0, 1.0);
         reflectedLight.directDiffuse += soft * soft * (3.0 - 2.0 * soft) * directLight.color * diffuseBRDF * (1.0 - F) * 0.92;`));
   };

@@ -5,6 +5,7 @@
  * Their names appear only as a music choice. The on-stage performer stays an original
  * character; nothing here implies these artists are performing or endorse the festival.
  */
+import type { Mood } from '../engine/Face';
 import { BANDS, type BandSpec } from './bands';
 import SETLIST from './setlist.json';
 import SC_SET from './soundcloud-set.json';
@@ -33,6 +34,7 @@ export interface DeckWay {
   nod?: number;
   /** 0..1: a grin */
   smile?: number;
+  mood?: Mood;
 }
 
 export interface ActLook {
@@ -89,7 +91,7 @@ const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
       way: { groove: 'g-dance1', drop: ['wide', 'wide', 'pump'], hop: 0.05, nod: 0.06, smile: 0.8 } }, bpm: 138 },
   { name: 'Charlotte de Witte', genre: 'Techno', id: '1lJhME1ZpzsEa5M0wW6Mso',
     look: { body: 'models/bands/dj-witte.json', accessory: 'none', accent: '#ff1a2e', palette: ['#ff1a2e', '#3a0008', '#ffffff'], hype: 0.25, scratch: 0.2,
-      way: { groove: 's-hips', drop: ['decks', 'decks', 'dance'], nod: 0.16 } }, bpm: 135 },
+      way: { groove: 's-hips', drop: ['decks', 'decks', 'dance'], nod: 0.16, mood: { brow: -0.25 } } }, bpm: 135 },
   // tribute to Tim Bergling (1989-2018); the performer has his style, not his face
   { name: 'Avicii', genre: 'Progressive house', id: '1vCWHaC5f2uS3yhpwWbIA6', tribute: true, tributeTo: 'Tim Bergling, 1989–2018',
     look: { body: 'models/bands/dj-avicii.json', accessory: 'none', accent: '#f5c26b', palette: ['#f5a623', '#3fd0c9', '#fff1d6'], hype: 0.7, scratch: 0.2,
@@ -99,13 +101,13 @@ const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
       way: { groove: 's-strong', drop: ['mic', 'mic', 'pump'], nod: 0.07, smile: 0.2 } }, bpm: 126 },
   { name: 'Peggy Gou', genre: 'House', id: '2mLA48B366zkELXYx7hcDN',
     look: { body: 'models/bands/dj-gou.json', accessory: 'none', accent: '#ff7ad9', palette: ['#ff5fc8', '#ffb38a', '#b48cff'], hype: 0.5, scratch: 0.3,
-      way: { groove: 'g-salsa', drop: ['dance', 'dance', 'decks'], nod: 0.04 } }, bpm: 122 },
+      way: { groove: 'g-salsa', drop: ['dance', 'dance', 'decks'], nod: 0.04, mood: { lids: 0.15, grimace: 0.1 } } }, bpm: 122 },
   { name: 'Fred again..', genre: 'UK electronic', id: '4oLeXFyACqeem2VImYeBFe',
     look: { body: 'models/bands/dj-fred.json', accessory: 'none', accent: '#ffcc66', palette: ['#ffaa33', '#f2f2f2', '#6b7cff'], hype: 0.6, scratch: 0.4,
       way: { groove: 's-gangly', drop: ['decks', 'pump', 'decks'], pads: true, hop: 0.05, nod: 0.18, smile: 0.9 } }, bpm: 130 },
   { name: 'Skrillex', genre: 'Dubstep / bass', id: '5he5w2lnU9x7JFhnwcekXX',
     look: { body: 'models/bands/dj-skrillex.json', accessory: 'none', accent: '#9dff00', palette: ['#9dff00', '#ff00b8', '#00e5ff'], hype: 1, scratch: 0.7,
-      way: { groove: 'g-goofy', loud: 'g-boxer2', drop: ['booth', 'booth', 'pump'], hop: 0.18, nod: 0.24, smile: 0.4 } }, bpm: 140 },
+      way: { groove: 'g-goofy', loud: 'g-boxer2', drop: ['booth', 'booth', 'pump'], hop: 0.18, nod: 0.24, smile: 0.4, mood: { grimace: 0.8 } } }, bpm: 140 },
   { name: 'Marshmello', genre: 'Future bass / EDM', id: '64KEffDW9EtZ1y2vBYgq8T',
     look: { body: 'models/bands/dj-mello.json', accessory: 'none', accent: '#ffb8ea', palette: ['#ff8ad8', '#7fe8ff', '#ffffff'], hype: 0.9, scratch: 0.2,
       way: { groove: 'g-twist', drop: ['wide', 'pump', 'heart'], hop: 0.14, nod: 0.05 } }, bpm: 128 },

@@ -1,7 +1,7 @@
 // the show follows the song: section, singer, solos and beat from a track's score
 import { readFileSync } from 'node:fs';
 import { AutoPilot, VOICE_LATE } from '../src/audio/AutoPilot';
-import { beatGrid, loudLines, partsOf, pickLines, releasedAt, sungLines, unpackLevels, BACKING, LEAD, RAP, steadyVoices } from '../src/audio/score';
+import { beatGrid, loudLines, partsOf, pickLines, releasedAt, sungLines, unpackLevels, BACKING, LEAD, RAP, steadyVoices, CODA, ONSET, VOWEL, mouthCode, mouthShapes } from '../src/audio/score';
 
 let bad = 0;
 const check = (what: string, ok: boolean, note = '') => { console.log(`score: ${what} ${ok ? 'PASS' : 'FAIL'} ${note}`); if (!ok) bad++; };
@@ -69,16 +69,19 @@ let files = 0, songs = 0, broken = 0;
 for (const f of readdirSync(new URL('../public/scores/', import.meta.url))) {
   files++;
   const text = readFileSync(new URL('../public/scores/' + f, import.meta.url), 'utf8');
-  // apart from the song ids and the packed loudness, no field holds text
-  for (const x of Object.values<any>(JSON.parse(text))) if (Object.entries(x).some(([k, y]) => k !== 'w' && k !== 's' && /[a-z]/i.test(JSON.stringify(y)))) broken++;
+  // apart from the song ids, the packed loudness and the mouth's shapes (each a known one), no field holds text
+  for (const x of Object.values<any>(JSON.parse(text))) if (Object.entries(x).some(([k, y]) => k !== 'w' && k !== 's' && k !== 'm' && /[a-z]/i.test(JSON.stringify(y)))) broken++;
   for (const [id, x] of Object.entries<any>(JSON.parse(text))) {
     songs++;
     if (!known.has(id)) broken++;
+    if (Array.from(x.m ?? '').some((c: any) => c !== ' ' && mouthCode(c) < 0) || (x.m && x.m.split(' ').length !== x.v.length / 3)) broken++;
     const v: number[] = x.v ?? [];
     for (let i = 3; i < v.length; i += 3) if (v[i] < v[i - 3]) broken++;
     if (v.length && v[v.length - 3] / 10 > x.d + 1) broken++;
   }
 }
+const says = (w: string, phones?: string) => Array.from(mouthShapes(w, () => phones), (c) => { const k = mouthCode(c); return [k % 7, Math.floor(k / 7) % 6, Math.floor(k / 42)]; });
+check('a word is said, not spelled', JSON.stringify(says('time', 'T AY1 M')) === JSON.stringify([[VOWEL.A, ONSET.TONGUE, CODA.LIPS]]) && JSON.stringify(says('forever', 'F ER0 EH1 V ER0')) === JSON.stringify([[VOWEL.WEAK, ONSET.TEETH, 0], [VOWEL.E, 0, 0], [VOWEL.WEAK, ONSET.TEETH, 0]]) && says('boom')[0][1] === ONSET.LIPS, JSON.stringify([says('time', 'T AY1 M'), says('forever', 'F ER0 EH1 V ER0'), says('boom')]));
 check('score files', songs > 250 && files === 32 && broken === 0, `${songs} songs in ${files} files, ${broken} broken`);
 {
   const line = (kinds: string) => Array.from(kinds).flatMap((k, i) => [i * 20, 18, 'LRb'.indexOf(k)]), as = (v: number[]) => v.filter((_, i) => i % 3 === 2).map((k) => 'LRb'[k]).join('');

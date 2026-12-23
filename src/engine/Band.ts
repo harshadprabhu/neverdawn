@@ -284,7 +284,7 @@ class Member {
     this.bone = { hips: b('Hips'), spine: b('Spine'), spine2: b('Spine2') ?? b('Spine1') ?? b('Spine'), neck, head: b('Head') };
     // hands, jaw and eyelids are measured in the resting pose, before any clip plays
     const shapes = { Left: measureHand(b('LeftHand'), 'Left', 1), Right: measureHand(b('RightHand'), 'Right', -1) };
-    this.mouthParts = new Face(this.model, spec.at[0] * 3.7 + spec.at[1]);
+    this.mouthParts = new Face(this.model, spec.at[0] * 3.7 + spec.at[1], spec.mood);
     this.lips = this.model.getObjectByName('Face_MUpperLip') ?? null;
     // one motion file for everyone: a body with longer or shorter legs scales how high the hips ride
     const legs = this.bone.hips.position.y / HIPS;
@@ -594,8 +594,8 @@ class Member {
     }
   }
 
-  face(singing: boolean, song: SongNow | undefined, time: number, dt: number) {
-    this.mouthParts.update(singing, song, time, dt, this.belt);
+  face(singing: boolean, song: SongNow | undefined, time: number, dt: number, effort = 0) {
+    this.mouthParts.update(singing, song, time, dt, this.belt, effort);
   }
 
   /** singing out: standing tall, back a little and face up, over the crowd */
@@ -990,7 +990,11 @@ export class Band {
         case 'vocals': case 'mc': case 'hype': this.singer(m, f, dt, beatT, time); break;
         case 'dancer': this.dancer(m, f, dt, beatT); break;
       }
-      if (m.spec.role !== 'vocals' && m.spec.role !== 'mc' && m.spec.role !== 'hype') m.face(false, undefined, time, dt);
+      if (m.spec.role !== 'vocals' && m.spec.role !== 'mc' && m.spec.role !== 'hype') {
+        // a player's face goes with the playing: most of all in their own solo
+        const solo = m === this.leader && this.leadFor > 0, hit = m.spec.role === 'drums' && f.state === 'drop' ? 0.55 : 0;
+        m.face(false, undefined, time, dt, f.playing ? Math.max(solo ? 0.85 : 0, hit, f.state === 'drop' ? 0.25 : 0) : 0);
+      }
     }
     // cymbals and the big drum shake after a hit
     if (this.kit) for (const p of Object.values(this.kit.pieces)) {
@@ -1520,7 +1524,7 @@ export class Band {
     // (at a fixed mic they can only lift the chin: the lips stay on it)
     m.lookUp(m.headUp * (m.mode === 'stand' || m.mode === 'piano' || m.mode === 'keys' ? 0.35 : 1));
     // on the move the chest and head stay with the crowd
-    const twist = (own || way) && m.stride !== 'crab' && m.walking && !circling && m.speed < 2.2 ? THREE.MathUtils.clamp(angleTo(m.yaw, 0), -1.1, 1.1) * 0.75 : 0;
+    const twist = (own || way) && m.stride !== 'crab' && m.walking && !circling && m.speed < 2.2 ? THREE.MathUtils.clamp(angleTo(m.yaw, 0), -1.2, 1.2) * (way ? 1 : 0.8) : 0;
     E.twist += (twist - E.twist) * damp(6, dt);
     if (flow) {
       m.lean((own?.hunch ?? 0) * (1 - 0.7 * m.headUp) + 0.3 * E.bow, E.twist);
@@ -1532,7 +1536,7 @@ export class Band {
       // the whole body sings: down over the mic on a loud line, opening up and back on a high one
       const up = playing && arrived && clip !== 'cheer' && !clapping;
       E.tip += ((up ? m.belt * (0.24 * (way?.lean ?? 1) * (clip === 'howl' ? 0.2 : 1) * (1 - m.headUp) - 0.14 * (way?.arch ?? 1) * m.headUp) + (mine ? 0.04 : 0) + (way?.hunch ?? 0) * (1 - m.headUp) : 0) - E.tip) * damp(6, dt);
-      m.lean(E.tip, 0);
+      m.lean(E.tip, way ? E.twist : 0);
       if (E.bend > 0.02) m.knees(Math.max(0, -m.lift), 0, beatT);
     }
     E.sway += ((playing && arrived && clip === 'idle' && m.mode !== 'footup' ? 1 : 0) - E.sway) * damp(3, dt);
