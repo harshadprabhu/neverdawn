@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { AudioFeatures } from '../audio/Analyzer';
 import { MAX_POOLS, type Show } from './show';
-import { STAGE } from './Stage';
+import { FOCUS, STAGE } from './Stage';
 
 const WHITE = new THREE.Color(1, 1, 1);
 const LASER_GREEN = new THREE.Color('#2bff88');
@@ -86,8 +86,15 @@ export class Lighting {
   private readonly tmp = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
   private bandOn = false;
+  /** the follow spot on whoever leads, and the coloured lamp behind them that draws the edge of hair and shoulders */
+  private readonly follow = new THREE.SpotLight('#fff1e2', 0, 46, 0.085, 0.55, 1);
+  private readonly back = new THREE.SpotLight('#ffffff', 0, 26, 0.5, 0.7, 1);
+  private readonly shaft: THREE.Mesh<THREE.ConeGeometry, THREE.ShaderMaterial>;
+  readonly star = new THREE.Vector3(0, STAGE.floorY + 1.5, -15);
+  /** how bright the follow spot is now, 0 to 1 (the floor shows its pool) */
+  spot = 0;
 
-  constructor(private readonly show: Show, beamCount: number, laserCount: number) {
+  constructor(private readonly show: Show, beamCount: number, laserCount: number, shadows = false) {
     // ---- real lights (few, so mobile GPUs cope) --------------------------------
     this.hemi = new THREE.HemisphereLight('#3a3560', '#050308', 0.6);
     this.group.add(this.hemi);
@@ -101,6 +108,26 @@ export class Lighting {
     this.keyLight.position.set(0, 12, -6);
     this.keyLight.target.position.set(0, STAGE.floorY + 1.4, STAGE.djZ);
     this.group.add(this.keyLight, this.keyLight.target);
+    this.follow.position.set(-9, 15.2, 7);
+    this.group.add(this.follow, this.follow.target, this.back, this.back.target);
+    if (shadows) {
+      this.keyLight.castShadow = true;
+      this.keyLight.shadow.mapSize.set(1024, 1024);
+      this.keyLight.shadow.camera.near = 4;
+      this.keyLight.shadow.normalBias = 0.03;
+      this.keyLight.shadow.radius = 5;
+    }
+    // the follow spot's beam in the haze
+    const shaftGeo = new THREE.ConeGeometry(1, 1, 32, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2);
+    this.shaft = new THREE.Mesh(shaftGeo, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      uniforms: { uOn: { value: 0 }, uTime: show.u.uTime },
+      vertexShader: 'varying float vZ; varying vec3 vN, vV, vW; void main(){ vZ = position.z; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; vec4 m = viewMatrix*w; vN = normalize(normalMatrix*normal); vV = normalize(-m.xyz); gl_Position = projectionMatrix*m; }',
+      fragmentShader: 'uniform float uOn, uTime; varying float vZ; varying vec3 vN, vV, vW; void main(){ float soft = pow(abs(dot(normalize(vN), normalize(vV))), 2.2); float smoke = 0.7 + 0.3*sin(vW.x*1.3 + vW.y*0.9 + uTime*0.6)*sin(vW.z*0.8 - uTime*0.4); gl_FragColor = vec4(vec3(1.0,0.95,0.88)*uOn*soft*smoke*(1.0-0.75*vZ), 1.0); }',
+    }));
+    this.shaft.frustumCulled = false;
+    this.group.add(this.shaft);
+    this.disposables.push(shaftGeo, this.shaft.material);
 
     // ---- moving heads -----------------------------------------------------------
     const yokeGeo = new THREE.BoxGeometry(0.38, 0.08, 0.2);
@@ -326,8 +353,25 @@ export class Lighting {
       // (behind a band these are the coloured edge on their shoulders, not a flood)
       l.intensity = (25 + 110 * f.bass * (0.4 + e) + 120 * flash) * (this.bandOn ? 0.4 : 1);
     }
-    this.keyLight.intensity = this.bandOn ? 74 + 18 * f.beatPulse * e : 150 + 120 * f.beatPulse * e;
-    this.hemi.intensity = (this.bandOn ? 2 : 0.45) + (this.bandOn ? 0.3 : 0.6) * flash;
+    this.keyLight.intensity = this.bandOn ? (52 + 26 * e) + 18 * f.beatPulse * e : 150 + 120 * f.beatPulse * e;
+    this.hemi.intensity = (this.bandOn ? 1.05 + 0.45 * e : 0.45) + (this.bandOn ? 0.3 : 0.6) * flash;
+    // the operator keeps the spot on whoever leads: quickly, not instantly
+    this.star.lerp(FOCUS.head, 1 - Math.exp(-dt * 5));
+    this.spot += ((this.bandOn && f.playing ? 1 : 0) - this.spot) * (1 - Math.exp(-dt * 2));
+    this.follow.target.position.copy(this.star).y -= 0.35;
+    this.follow.target.updateMatrixWorld();
+    this.follow.intensity = 95 * this.spot;
+    this.back.position.set(this.star.x * 0.8 + 2.5, 9.5, STAGE.wallZ + 0.6);
+    this.back.target.position.copy(this.star);
+    this.back.target.updateMatrixWorld();
+    this.back.color.copy(u.uColB.value).lerp(WHITE, 0.25);
+    this.back.intensity = this.bandOn ? 300 + 260 * f.beatPulse * (0.3 + e) + 160 * flash : 40;
+    const reach = this.tmp.copy(this.follow.target.position).sub(this.follow.position).length() + 1;
+    this.shaft.position.copy(this.follow.position);
+    this.shaft.lookAt(this.follow.target.position);
+    this.shaft.scale.set(reach * 0.085, reach * 0.085, reach);
+    this.shaft.material.uniforms.uOn.value = 0.075 * this.spot;
+    this.shaft.visible = this.spot > 0.01;
   }
 
   /** A band on stage: the key light opens into a wide front wash over the whole band instead of a tight spot on the DJ. */
@@ -356,6 +400,7 @@ export class Lighting {
   }
 
   dispose() {
+    this.keyLight.dispose();
     this.disposables.forEach((d) => d.dispose());
   }
 }

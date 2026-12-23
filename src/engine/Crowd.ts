@@ -244,7 +244,7 @@ void main(){
   col += stage * rim * (0.25 + 0.6*uBeat + 0.3*uEnergy);
   col += vCol * poolLight(vW.xz) * (0.6 + 0.6*top);
   col += vEmis;
-  col = applyFog(col, length(vW - cameraPosition));
+  col = applyFog(col * 0.3, length(vW - cameraPosition));
   gl_FragColor = vec4(col, 1.0);
 }`;
 

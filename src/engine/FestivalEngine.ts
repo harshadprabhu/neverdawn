@@ -39,6 +39,7 @@ import { Snow } from './Snow';
 import { Band } from './Band';
 import { bandModel, type BandSpec } from '../config/bands';
 import { FOCUS } from './Stage';
+import { MIRRORED, StageFloor, mirrored } from './StageFloor';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export interface EngineStats {
@@ -117,6 +118,7 @@ export class FestivalEngine {
   /** true once the realistic characters are on stage */
   realistic = false;
   private lighting!: Lighting;
+  private floor!: StageFloor;
   private particles!: Particles;
   private speakers!: Speakers;
   private grounds!: Grounds;
@@ -187,7 +189,14 @@ export class FestivalEngine {
     this.mega = new MegaStage(this.show, { flags: q.flags, towerLasers: q.towerLasers });
     this.fx = new ShowFx(this.show, { fixtures: q.beamFans, sheets: q.laserSheets, phones: q.phones });
     this.pyro = new Pyro(this.show);
-    this.lighting = new Lighting(this.show, q.beams, q.lasers);
+    this.lighting = new Lighting(this.show, q.beams, q.lasers, q.shadows);
+    this.renderer.shadowMap.enabled = q.shadows;
+    this.renderer.shadowMap.autoUpdate = true;
+    this.floor = new StageFloor(this.show, q.mirror, q.shadows, this.camera);
+    this.scene.add(this.floor.group);
+    this.stage.mirrored.forEach(mirrored);
+    mirrored(this.booth.group);
+    this.lighting.group.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(MIRRORED); });
     this.particles = new Particles(this.show, q.haze);
     this.speakers = new Speakers();
     this.grounds = new Grounds();
@@ -367,6 +376,8 @@ export class FestivalEngine {
     }
     this.unmountBand();
     this.band = band;
+    mirrored(band.group);
+    band.group.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.castShadow = true; });
     this.scene.add(band.group);
     this.showDecks();
     this.fx.wristbands = spec.wristbands ? 1 : 0;
@@ -389,7 +400,7 @@ export class FestivalEngine {
     this.showDecks();
     this.fx.wristbands = 0;
     this.lighting.setBand(false);
-    if (this.bloom) this.bloom.threshold = 0.8;
+    if (this.bloom) this.bloom.threshold = 1;
     if (this.crowd instanceof RealCrowd) this.crowd.override = null;
   }
 
@@ -537,7 +548,7 @@ export class FestivalEngine {
       this.lens = new LensPass(this.camera);
       this.composer.addPass(this.lens);
     }
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x * q.bloomResolution, size.y * q.bloomResolution), 0.85, 0.55, this.band ? 1.25 : 0.8);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x * q.bloomResolution, size.y * q.bloomResolution), 0.85, 0.55, this.band ? 1.25 : 1);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     // a camera-like finish after tone mapping: soft vignette and fine film grain, so it reads less like a game
@@ -745,6 +756,11 @@ export class FestivalEngine {
       if (this.crowd instanceof RealCrowd) this.crowd.override = this.band.crowdMood;
     } else this.performer.update(dt, f, this.time);
     this.lighting.update(dt, f, this.time);
+    // from high up the haze thins, or the crowd would drown in it
+    this.show.u.uFogDensity.value = 0.0095 * (1 - 0.6 * THREE.MathUtils.smoothstep(this.camera.position.y, 18, 80));
+    this.stage.wallLight = this.band ? 0.34 + 0.2 * f.energy + 0.12 * f.beatPulse * f.energy : 0.6;
+    this.pyro.band = !!this.band;
+    this.floor.update(this.band?.standing ?? [], this.band ? this.lighting.star : null, this.lighting.spot);
     this.particles.update(f, this.time);
     this.snow?.update(this.time, this.camera);
     this.pyro.update(dt, f, this.time, this.show.reduceFlashing);
@@ -754,7 +770,7 @@ export class FestivalEngine {
     this.grounds.update(dt, f.beatPulse);
     this.rig.update(dt, f, this.time);
     // (with a band on, the glow stays low enough that a white flash doesn't fog their faces)
-    if (this.bloom) this.bloom.strength = (0.8 + 0.5 * f.bass * f.energy + 0.6 * this.show.u.uFlash.value) * (this.band ? 0.45 : 1);
+    if (this.bloom) this.bloom.strength = (0.55 + 0.4 * f.bass * f.energy + 0.5 * this.show.u.uFlash.value) * (this.band ? 0.55 : 1);
     if (this.grade) this.grade.uniforms.uTime.value = this.time;
     if (this.lens) {
       // soft background on close shots of the DJ, sharp everywhere else
@@ -783,7 +799,12 @@ export class FestivalEngine {
         if (this.slowSince < 0) this.slowSince = this.time;
         if (this.time - this.slowSince > 3) {
           const i = QUALITY_ORDER.indexOf(this.qualityLevel);
-          if (i > 0) {
+          if (this.floor.rich) {
+            // first only the floor's reflection and the shadows go
+            this.floor.lighten();
+            this.renderer.shadowMap.autoUpdate = false;
+            this.frameTimes = [];
+          } else if (i > 0) {
             this.qualityLevel = QUALITY_ORDER[i - 1];
             this.build();
             this.frameTimes = [];
@@ -800,6 +821,10 @@ export class FestivalEngine {
   }
 
   private disposeScene() {
+    if (this.floor) {
+      this.scene.remove(this.floor.group);
+      this.floor.dispose();
+    }
     if (this.band) {
       this.scene.remove(this.band.group);
       this.band.dispose();

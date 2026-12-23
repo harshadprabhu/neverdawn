@@ -95,6 +95,7 @@ Rebuild after changing what an act plays: edit `src/config/setlist.json`, then r
   Wayne's a choir, Nas's horns: not on our stage.
 
 - Where each player stands, how far they roam, and how hard each band nods its head.
+- How singers lean into a line, step up to the edge for it and use the free arm, and how players shift their weight.
 - The Guns N' Roses singer running the stage: widely said, but no source was found.
 - Guitar and bass colours, and the exact clothes (typical ones for each artist, Queen's from the film above).
 - Metallica played this tour in the round. Here every band plays our one front stage.

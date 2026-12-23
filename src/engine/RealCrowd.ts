@@ -22,6 +22,8 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const NCLIP = CLIPS.length;
 // mood ids: 0 calm, 1 groove, 2 build, 3 drop, 4 breakdown
+/** how much they jump now (one number for near and far) */
+const HOP = { value: 0 };
 const moodOf = (s: AudioFeatures['state']) => (s === 'drop' ? 3 : s === 'build' ? 2 : s === 'breakdown' ? 4 : s === 'groove' ? 1 : 0);
 
 const PARS_VERTEX = /* glsl */ `
@@ -73,6 +75,9 @@ mat4 skinFor(int clip){
 mat3 crowdRotY(float a){ float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
 `;
 
+
+/** everyone jumping together on the loud parts, the front hardest, some staying down */
+const GLSL_HOP = /* glsl */ `float crowdHop(vec2 p){ float r = vh(p, 11.0); return uHop * step(0.22, r) * smoothstep(75.0, 20.0, p.y) * (0.07 + 0.1 * vh(p, 12.0)) * pow(abs(sin(3.14159 * (uBeatTime + 0.14 * (vh(p, 13.0) - 0.5)))), 0.8); }`;
 
 const GLSL_VARIETY = /* glsl */ `
 float vh(vec2 p, float k){ return fract(sin(dot(p, vec2(12.9898 + k, 78.233 - k))) * 43758.5453); }
@@ -126,12 +131,13 @@ function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVar
   mat.userData.u = extra;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, extra, {
+      uHop: HOP,
       uBeatTime: show.u.uBeatTime, uBass: show.u.uBass, uBeat: show.u.uBeat, uEnergy: show.u.uEnergy, uFlash: show.u.uFlash,
       uColA: show.u.uColA, uColB: show.u.uColB, uPools: show.u.uPools, uPoolCol: show.u.uPoolCol,
       uFogColor: show.u.uFogColor, uFogDensity: show.u.uFogDensity,
     });
     sh.vertexShader = sh.vertexShader
-      .replace('void main() {', PARS_VERTEX + GLSL_VARIETY + '\nvarying vec3 vHairTint;\nvarying vec2 vCrowdId;\nuniform float uBake;\nvoid main() {')
+      .replace('void main() {', PARS_VERTEX + GLSL_VARIETY + '\nuniform float uHop;\n' + GLSL_HOP + '\nvarying vec3 vHairTint;\nvarying vec2 vCrowdId;\nuniform float uBake;\nvoid main() {')
       .replace(
         '#include <beginnormal_vertex>',
         `#include <beginnormal_vertex>
@@ -148,7 +154,7 @@ function crowdMaterial(base: THREE.MeshStandardMaterial, show: Show, v: BakedVar
         '#include <begin_vertex>',
         `#include <begin_vertex>
         transformed = (crowdSkin * vec4(transformed, 1.0)).xyz;
-        transformed = crowdRot * (transformed * iPos.w) + vec3(iPos.x, 0.0, iPos.y);
+        transformed = crowdRot * (transformed * iPos.w) + vec3(iPos.x, uBake < 0.5 ? crowdHop(iPos.xy) : 0.0, iPos.y);
         // a camera moving through the crowd (changing views, zooming out from your spot) would see
         // the inside of whoever it passes through: leave that person out while it's in their space
         if (uBake < 0.5 && cameraPosition.y < 2.4 * iPos.w && distance(cameraPosition.xz, iPos.xy) < 0.62) transformed = vec3(iPos.x, -50.0, iPos.y);
@@ -626,7 +632,7 @@ export class RealCrowd {
     geo.setAttribute('iAnim', new THREE.InstancedBufferAttribute(iAnim, 4));
     geo.instanceCount = n;
     this.farMat = new THREE.ShaderMaterial({
-      uniforms: {
+      uniforms: { uHop: HOP,
         ...this.show.u,
         uAtlas: { value: atlas.texture },
         uGrid: { value: new THREE.Vector2(cols, rows) },
@@ -639,6 +645,9 @@ export class RealCrowd {
         attribute vec4 iPos; attribute vec4 iAnim;
         uniform vec2 uGrid; uniform float uTilesPerVariant, uFR, uLoop, uBeatTime, uDropMix;
         varying vec2 vUv; varying vec2 vUv2; varying float vBlend; varying vec3 vW; varying vec2 vId;
+        uniform float uHop;
+        ${GLSL_VARIETY}
+        ${GLSL_HOP}
         vec2 tileUv(float tile){
           vec2 cell = vec2(mod(tile, uGrid.x), uGrid.y - 1.0 - floor(tile / uGrid.x));
           return (cell + uv) / uGrid;
@@ -647,7 +656,7 @@ export class RealCrowd {
           vId = iPos.xy;
           // a 3D person stands here right now: no card
           if (iPos.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vUv = vUv2 = vec2(0.0); vBlend = 0.0; vW = vec3(0.0); vId = vec2(0.0); return; }
-          vec3 c = vec3(iPos.x, 0.0, iPos.y);
+          vec3 c = vec3(iPos.x, crowdHop(iPos.xy), iPos.y);
           vec3 toCam3 = normalize(cameraPosition - (c + vec3(0.0, 1.0, 0.0)));
           vec3 toCam = toCam3; toCam.y = 0.0; toCam = normalize(toCam + vec3(1e-5, 0.0, 0.0));
           vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
@@ -684,7 +693,9 @@ export class RealCrowd {
           t.rgb /= max(t.a, 0.001); // the atlas edge pixels are blended with the clear colour
           t.rgb = crowdOutfit(t.rgb, vId);
           vec3 stage = mix(uColA, uColB, 0.5 + 0.5 * sin(vW.x * 0.05));
-          vec3 col = t.rgb * (0.35 + stage * (0.25 + 0.6 * uBass * uEnergy + uFlash)) + t.rgb * poolLight(vW.xz) * 0.8;
+          // night: the light comes from the stage, and thins out towards the back
+          float lit = 0.5 + 0.5 * exp(-max(vW.z + 6.0, 0.0) / 42.0);
+          vec3 col = t.rgb * lit * (0.24 + stage * (0.4 + 0.7 * uBass * uEnergy + uFlash)) + t.rgb * poolLight(vW.xz) * 0.8;
           col = applyFog(col, length(vW - cameraPosition));
           gl_FragColor = vec4(col, 1.0);
         }`,
@@ -700,6 +711,7 @@ export class RealCrowd {
     const beat = 60 / Math.max(80, f.bpm || 126);
     this.wall += dt;
     // mood cross-fades: no music → everyone idles; with music the calmest mood is still a groove
+    HOP.value += ((f.playing && (f.state === 'drop' || (f.song?.belt ?? 0) > 0.6) ? 1 : 0) - HOP.value) * (1 - Math.exp(-dt * 2.5));
     const want = f.playing ? (this.override ?? Math.max(1, moodOf(f.state))) : 0;
     if (this.mix === 0 && want !== this.moodA) {
       this.moodB = want;

@@ -55,6 +55,9 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Festival-size speaker hangs on masts, subwoofer walls | ✅ | unbranded |
 | Live camera feed of the DJ/crowd on the side screens | ✅ | off on Low quality |
 | Beam fans (up, cross, V, sweep patterns) along the stage line and towers | ✅ | beams stay ≥35° above the horizon |
+| Follow spot, coloured back light, performers' shadows | ✅ | shadows from Medium up |
+| Polished stage floor that mirrors the show, low smoke, spark fountains | ✅ | reflection and smoke from Medium up; on a slow device the reflection and shadows go first |
+| Singers and players move with the song (lean, step up to the edge, free arm, weight shifts); the crowd jumps on the loud parts | ✅ | |
 | Laser sheets crossing into a lattice | ✅ | lowest edge over the crowd ≈7.6 m (tested) |
 | Main-screen centrepiece | ✅ | geometric light rings, sweeps and the act's name (the old figure was removed) |
 | Phone lights in the crowd, LED edge lines, string lights on towers, flags | ✅ | |

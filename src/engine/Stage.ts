@@ -139,6 +139,13 @@ export class Stage {
   readonly videoScreens: THREE.ShaderMaterial[] = [];
   videoOn = false;
   private figureMat: THREE.ShaderMaterial | null = null;
+  /** what a polished stage floor shows: the big screen and the arches */
+  readonly mirrored: THREE.Object3D[] = [];
+  private wallMat!: THREE.ShaderMaterial;
+  /** how bright the big screen is: behind a band it stays under the lights on them */
+  set wallLight(v: number) {
+    this.wallMat.uniforms.uBright.value = v;
+  }
   private readonly arches: { mat: THREE.ShaderMaterial; level: number; delay: number }[] = [];
   /** the words are a message: keep them readable on the main wall all the time */
   private hold = false;
@@ -223,10 +230,11 @@ export class Stage {
 
     // ---- main LED wall -------------------------------------------------------
     const wallW = 30, wallH = 13;
-    const wallMat = makeLedMaterial(show, { cols: 192, rows: 84, aspect: wallW / wallH, text: ledText });
+    const wallMat = this.wallMat = makeLedMaterial(show, { cols: 192, rows: 84, aspect: wallW / wallH, text: ledText });
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(wallW, wallH), wallMat);
     wall.position.set(0, STAGE.floorY + wallH / 2 + 0.6, STAGE.wallZ);
     g.add(wall);
+    this.mirrored.push(wall);
     this.led.push(wallMat);
     this.figureMat = wallMat;
     const wallFrame = new THREE.Mesh(new RoundedBoxGeometry(wallW + 0.8, wallH + 0.8, 0.5, 2, 0.1), darkMetal);
@@ -283,13 +291,15 @@ export class Stage {
             float travel = pow(0.5+0.5*sin(u*40.0 - uTime*(2.0+6.0*uEnergy) + uIndex), 8.0) * (0.3+uHigh);
             float core = smoothstep(0.0,0.35,vUv.y)*smoothstep(1.0,0.65,vUv.y);
             vec3 c = mix(uColA, uColB, u) * (0.25 + 2.2*uLevel) + uColC*travel*1.5 + vec3(uFlash);
-            gl_FragColor = vec4(c*(0.6+0.8*core), 1.0);
+            c *= 0.35 + 0.65*core;
+            gl_FragColor = vec4(c / (1.0 + 0.3*max(c.r, max(c.g, c.b))), 1.0);
           }`,
       });
       const torus = new THREE.TorusGeometry(radius, 0.13, 8, 96, Math.PI);
       const arch = new THREE.Mesh(torus, mat);
       arch.position.set(0, STAGE.floorY, -21.2 + i * 1.55);
       g.add(arch);
+      this.mirrored.push(arch);
       // structural back rib (non-emissive) so the arch reads as a physical object
       const rib = new THREE.Mesh(new THREE.TorusGeometry(radius + 0.32, 0.22, 6, 64, Math.PI), metal);
       rib.position.copy(arch.position);

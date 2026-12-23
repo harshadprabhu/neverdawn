@@ -68,6 +68,9 @@ const STAR = { head: new THREE.Vector3(), hands: new THREE.Vector3() };
  * A band's shots stay with whoever leads the song (FOCUS follows them round the stage), with a wide
  * view between them now and then. The first is the one each new leader gets.
  */
+/** the front view of a band: right at the edge of the stage */
+const BARRIER = new THREE.Vector3(0.4, 3.0, -6.7);
+
 const BAND_SHOTS: Shot[] = [
   // from the pit, waist up, walking with them
   { beats: 8, fov: 34, pos: (t, o) => o.set(STAR.head.x + 1.5 - 1.2 * t, STAGE.floorY + 1.25, Math.max(STAR.head.z + 3.9, -8.9)), look: (_t, o) => o.set(STAR.head.x, STAR.head.y - 0.28, STAR.head.z) },
@@ -312,19 +315,31 @@ export class CameraRig {
       const s = shots[this.shot];
       const elapsedBeats = f.beatCount - this.shotStartBeat;
       // time fallback keeps shots moving if no beats are detected
-      if ((f.beat && elapsedBeats >= s.beats) || time - this.shotStartTime > s.beats * 0.6) this.cut((this.shot + 1 + (f.beatCount % 2)) % shots.length, f, time);
+      // (on the loud parts of a song the cuts come twice as fast)
+      const hold = FOCUS.band && f.state === 'drop' ? Math.max(4, s.beats / 2) : s.beats;
+      if ((f.beat && elapsedBeats >= hold) || time - this.shotStartTime > s.beats * 0.6) this.cut((this.shot + 1 + (f.beatCount % 2)) % shots.length, f, time);
       const sh = shots[this.shot];
       const t = Math.min(1, (time - this.shotStartTime) / (sh.beats * 0.48));
       const ease = t * t * (3 - 2 * t);
       sh.pos(ease, this.pos);
       sh.look(ease, this.look);
       // a touch of handheld movement that follows the bass
-      this.pos.y += Math.sin(time * 1.7) * 0.03 + f.bass * 0.02;
-      this.pos.x += Math.sin(time * 1.1) * 0.03;
       targetFov = typeof sh.fov === 'number' ? sh.fov : sh.fov(ease);
+      if (FOCUS.band) {
+        // on someone's shoulder: it breathes, drifts off and comes back, and creeps in for as long as the shot lasts
+        const long = targetFov / 40, w = (a: number, b: number) => Math.sin(time * a) * 0.6 + Math.sin(time * b + 1.3) * 0.4;
+        this.pos.y += w(1.3, 2.9) * 0.025 + f.bass * 0.012;
+        this.pos.x += w(0.9, 2.3) * 0.035;
+        this.look.x += w(0.7, 1.9) * 0.05 * long;
+        this.look.y += w(1.1, 2.6) * 0.035 * long;
+        if (typeof sh.fov === 'number') targetFov *= 1.03 - 0.13 * ease;
+      } else {
+        this.pos.y += Math.sin(time * 1.7) * 0.03 + f.bass * 0.02;
+        this.pos.x += Math.sin(time * 1.1) * 0.03;
+      }
     } else {
       const front = this.mode === 'front';
-      const pivot = front ? STAGE.frontSeat : this.mode === 'booth' ? new THREE.Vector3(0, STAGE.floorY + 1.95, STAGE.djZ - 1.4) : new THREE.Vector3(STAGE.userSpot.x, 1.68, STAGE.userSpot.z);
+      const pivot = front ? (FOCUS.band ? BARRIER : STAGE.frontSeat) : this.mode === 'booth' ? new THREE.Vector3(0, STAGE.floorY + 1.95, STAGE.djZ - 1.4) : new THREE.Vector3(STAGE.userSpot.x, 1.68, STAGE.userSpot.z);
       const dir = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
       const out = Math.max(0, this.zoom);
       const back = out * (this.mode === 'booth' ? 3 : front ? 9 : 22);
@@ -335,7 +350,7 @@ export class CameraRig {
       if (this.mode === 'free') this.pos.y += -0.025 * f.energy * (0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2));
       this.pos.y = Math.max(0.5, this.pos.y);
       this.look.copy(this.pos).addScaledVector(dir, 10);
-      const wide = front ? 68 : 60;
+      const wide = front ? (FOCUS.band ? 50 : 52) : 60;
       targetFov = this.zoom < 0 ? THREE.MathUtils.lerp(wide, 20, -this.zoom) : wide + out * 5;
     }
     this.lastDrop = f.dropPulse;

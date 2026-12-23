@@ -574,6 +574,15 @@ class Member {
     this.group.updateMatrixWorld(true);
   }
 
+  /** the weight goes from one leg to the other: the chest tips to the side, the head stays level */
+  sway(a: number) {
+    const axis = this.local(0, 0, 1, new THREE.Vector3());
+    turnBone(this.waist, axis, a);
+    this.waist.updateWorldMatrix(true, true);
+    turnBone(this.bone.neck, axis, -a * 0.8);
+    this.group.updateMatrixWorld(true);
+  }
+
   /** shoulders pulled up by these amounts (radians) */
   shrug(l: number, r: number) {
     const axis = this.local(0, 0, 1, new THREE.Vector3());
@@ -635,7 +644,7 @@ class Member {
   readonly leg: Limb;
   private readonly collars: THREE.Object3D[];
   /** how far each part of a rapper's own way of standing has come in: knees, footwork, jumping, a bowed head */
-  readonly ease = { bend: 0, step: 0, jump: 0, bow: 0, twist: 0 };
+  readonly ease = { bend: 0, step: 0, jump: 0, bow: 0, twist: 0, tip: 0, sway: 0 };
   /** the right leg: the foot on the bass drum */
   readonly kickLeg: Limb;
   /** the lowest back joint that doesn't carry the legs (on these bodies the thighs hang from the spine) */
@@ -707,6 +716,8 @@ export class Band {
   private readonly vocalist: Member | null;
   private leader: Member | null = null;
   private leadFor = 0;
+  /** where each of them stands (the floor darkens under their feet) */
+  readonly standing: THREE.Vector3[] = [];
   /** the crowd answers the singer (call and response): a crowd mood to show, or null */
   crowdMood: number | null = null;
 
@@ -909,7 +920,8 @@ export class Band {
       for (const m of this.members) this.decide(m, f, block);
     }
 
-    for (const m of this.members) {
+    for (const [i, m] of this.members.entries()) {
+      (this.standing[i] ??= new THREE.Vector3()).copy(m.group.position);
       if (changed) this.decide(m, f, block);
       if (m.walking) this.stepAround(m, dt);
       switch (m.spec.role) {
@@ -1194,7 +1206,9 @@ export class Band {
     m.headUp += (high - m.headUp) * damp(high > m.headUp ? 7 : 4, dt);
     const planted = out > 0.35 && (m.mode === 'roam' || m.mode === 'aside' || m.mode === 'kneel') && !(flow && m.mode === 'roam');
     if (planted) {
-      m.goal.copy(m.pos);
+      // a step or two up to the edge of the stage for it
+      m.goal.set(m.pos.x, 0, m.pos.z < -12.05 && !flow ? Math.min(-11.9, m.pos.z + 0.45) : m.pos.z);
+      if (!flow) m.speed = 1.2;
       m.faceYaw = Math.atan2(-m.pos.x * 0.06, 1);
     }
     const pulse = 0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2);
@@ -1224,6 +1238,11 @@ export class Band {
         m.goal.copy(m.pos);
       }
     }
+    else {
+      // loose knees: they give on the beat, and bend into a loud line
+      E.bend += ((playing && !m.walking && !m.guitar && (m.mode === 'roam' || m.mode === 'aside') ? 1 : 0) - E.bend) * damp(5, dt);
+      m.lift = -E.bend * (0.018 * pulse + 0.075 * m.belt * (1 - m.headUp));
+    }
     m.move(dt);
     const arrived = !m.walking;
     let clip: Clip = 'idle';
@@ -1245,7 +1264,7 @@ export class Band {
     /** clapping overhead to get the crowd going: the hands meet on the beat */
     let clapping = false;
     const mallets = m === this.vocalist && m.mode === 'bigdrum' && arrived;
-    const fwd = m.local(0, 0, 1), up = _up, left = m.local(1, 0, 0);
+    const fwd = m.local(0, 0, 1), up = _up, left = m.local(1, 0, 0), L0 = left;
     const shoulder = (a: Arm) => a.upper.getWorldPosition(new THREE.Vector3());
 
     switch (m.mode) {
@@ -1377,7 +1396,15 @@ export class Band {
       if (own && clip !== 'cheer') m.nod(0.11 * (own.nod ?? 1) * pulse * (st === 'calm' ? 0.4 : 1) * (1 - m.headUp));
       if (own?.hands.includes('elbows')) m.shrug(0.13 * pulse, 0.13 * (1 - pulse));
       m.knees(Math.max(0, -m.lift), E.step, beatT);
+    } else if (clip !== 'sit' && clip !== 'crouch') {
+      // the whole body sings: down over the mic on a loud line, opening up and back on a high one
+      const up = playing && arrived && clip !== 'cheer' && !clapping;
+      E.tip += ((up ? m.belt * (0.24 - 0.38 * m.headUp) + (mine ? 0.04 : 0) : 0) - E.tip) * damp(6, dt);
+      m.lean(E.tip, 0);
+      if (E.bend > 0.02) m.knees(Math.max(0, -m.lift), 0, beatT);
     }
+    E.sway += ((playing && arrived && clip === 'idle' && m.mode !== 'footup' ? 1 : 0) - E.sway) * damp(3, dt);
+    if (E.sway > 0.02) m.sway(0.055 * E.sway * (1 - 0.6 * m.belt) * Math.sin((beatT * Math.PI) / 2 + m.home.x));
 
     const foot = m.mode === 'footup' && arrived && playing && !!this.wedge;
     m.footUp(foot ? _v3.copy(this.wedge!).add(_v2.set(0, m.ankle, -0.02)) : null, 0.05 * pulse, dt);
@@ -1474,6 +1501,32 @@ export class Band {
         // the same figure as the dancers behind, with the free hand
         leftIK = figureHand(m, m.arms.L, 0, beatT);
         if (danceFigure(beatT) === 0 || danceFigure(beatT) === 3) leftPose = 'fist';
+      }
+    }
+    // a singer's free arm, a new thing to do every two bars; between lines it simply hangs
+    if (!flow && !leftIK && !m.guitar && !onKeys && !foot && !clapping && clip !== 'cheer' && micUp && m.rap < 0.05 && (m.mode === 'roam' || m.mode === 'aside')) {
+      const turn = hash(Math.floor(beatT / 8) * 2.3 + m.home.x + 0.4), sh = shoulder(m.arms.L);
+      if (m.belt > 0.3 && turn < 0.45) {
+        // both hands around the mic
+        const lips = new THREE.Vector3(), face = new THREE.Vector3();
+        m.mouth(lips, face);
+        const side = new THREE.Vector3().crossVectors(up, face).normalize();
+        leftIK = lips.addScaledVector(face, 0.115).addScaledVector(up, -0.075).addScaledVector(side, 0.045);
+        palm = [side.multiplyScalar(-1).addScaledVector(up, 0.35), face.clone().multiplyScalar(-1)];
+        leftPole = [0.9, -0.75, 0.2];
+        leftPose = 'fist';
+      } else if (m.belt > 0.3 && turn < 0.75) {
+        // the arm thrown wide open
+        leftIK = sh.addScaledVector(L0, 0.46).addScaledVector(up, 0.02 + 0.22 * m.headUp + 0.03 * pulse).addScaledVector(fwd, 0.2);
+        palm = [dir(0.85, 0.3, 0.35), dir(-0.2, 0.5, 0.85)];
+      } else if (m.belt > 0.3) {
+        // a fist, pulled down on the beat
+        leftIK = sh.addScaledVector(fwd, 0.3).addScaledVector(up, 0.12 - 0.16 * pulse).addScaledVector(L0, 0.1);
+        leftPose = 'fist';
+      } else if (turn > 0.55 && turn < 0.8) {
+        // an open hand held out with the words
+        leftIK = sh.addScaledVector(fwd, 0.34).addScaledVector(up, -0.2 + 0.05 * Math.sin(beatT * Math.PI * 0.5)).addScaledVector(L0, 0.14);
+        palm = [dir(0.25, 0.2, 1), dir(-0.3, 0.95, 0)];
       }
     }
     // both arms over the head, the hands joined in the shape of a heart, for the crowd
@@ -1575,7 +1628,7 @@ export class Band {
   // ---- guitar and bass --------------------------------------------------------------------------
 
   private strings(m: Member, f: AudioFeatures, dt: number, beatT: number) {
-    const st = f.state, playing = f.playing;
+    const st = f.state, playing = f.playing, hb0 = this.spec.headbang ?? 0.3;
     const style = m.spec.style ?? 'still';
     const pulse = 0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2);
     m.lift = 0;
@@ -1594,10 +1647,16 @@ export class Band {
     m.animate(dt);
     m.group.updateMatrixWorld(true);
     if (playing) {
-      const hb = this.spec.headbang ?? 0.3;
+      const hb = hb0;
       const amount = st === 'drop' ? 1 : st === 'groove' ? 0.45 : st === 'build' ? 0.3 : 0.12;
       m.nod(m.mode === 'front' ? 0.16 + 0.08 * Math.sin(beatT * 0.8) : hb * 0.42 * amount * pulse);
     }
+    // the body plays, too: leaning back with a solo, down over the strings when it's heavy, the weight going from leg to leg
+    const E = m.ease, solo = playing && m === this.leader, loose = style === 'still' ? 0.4 : 1;
+    E.tip += ((!playing || clip === 'crouch' ? 0 : solo ? -0.13 - 0.05 * Math.sin((beatT * Math.PI) / 4) : st === 'drop' ? 0.05 + 0.13 * hb0 : 0.03) * loose - E.tip) * damp(4, dt);
+    if (clip !== 'crouch') m.lean(E.tip + (playing && st === 'drop' ? 0.05 * hb0 * pulse * loose : 0), 0);
+    E.sway += ((playing && !m.walking && clip === 'idle' ? loose : 0) - E.sway) * damp(3, dt);
+    if (E.sway > 0.02) m.sway(0.06 * E.sway * Math.sin((beatT * Math.PI) / 2 + m.home.x));
     this.playGuitar(m, f, dt, beatT, playing);
   }
 

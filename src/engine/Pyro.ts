@@ -16,6 +16,9 @@ const SPARKS = 260;
 const FLAMES = [-18, -13, -8.5, -3, 3, 8.5, 13, 18];
 const FLAME_P = 90;
 
+const FOUNTAINS = [-9.5, -6.8, 6.8, 9.5];
+const SPARK_P = 260;
+
 export class Pyro {
   readonly group = new THREE.Group();
   private readonly sprite = softSprite();
@@ -32,6 +35,10 @@ export class Pyro {
   private readonly shellCol: THREE.Color[] = Array.from({ length: SHELLS }, () => new THREE.Color());
   /** 0..1 warm light from the flames, read by the engine for the stage glow */
   flameGlow = 0;
+
+  private readonly sparkMat: THREE.ShaderMaterial;
+  /** a band is on stage */
+  band = false;
 
   constructor(private readonly show: Show) {
     // ---- fireworks ---------------------------------------------------------------
@@ -149,9 +156,47 @@ export class Pyro {
     fl.frustumCulled = false;
     this.group.add(fl);
     this.geos.push(flg);
+    this.sparkMat = this.sparks(show);
+  }
+
+  /** the machines at the front of the stage that throw up silver sparks */
+  private sparks(show: Show) {
+    const n = FOUNTAINS.length * SPARK_P, p = new Float32Array(n * 3), r = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      p.set([FOUNTAINS[Math.floor(i / SPARK_P)], STAGE.floorY + 0.1, STAGE.frontZ - 0.7], i * 3);
+      r.set([Math.random(), Math.random(), Math.random(), Math.random()], i * 4);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    g.setAttribute('aR', new THREE.BufferAttribute(r, 4));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uTime: show.u.uTime, uFire: { value: -100 }, uScale: { value: 1 } },
+      vertexShader: /* glsl */ `
+        attribute vec4 aR; uniform float uTime, uFire, uScale; varying float vA;
+        void main(){
+          float t = uTime - uFire - aR.x * 2.6, life = 0.75 + 0.35 * aR.y;
+          if (t < 0.0 || t > life) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vA = 0.0; return; }
+          float a = aR.z * 6.2832, out1 = 0.75 * aR.w;
+          vec3 p = position + vec3(cos(a) * out1 * t, (6.6 + 1.6 * aR.y) * t - 4.9 * t * t, sin(a) * out1 * t);
+          vA = (1.0 - t / life) * (0.5 + 0.5 * fract(aR.w * 17.0 + uTime * 9.0));
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = max(1.2, uScale * 34.0 / -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: 'varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vec3(1.0, 0.86, 0.6) * 2.6 * vA * max(0.0, 1.0 - d), 1.0); }',
+    });
+    const pts = new THREE.Points(g, mat);
+    pts.frustumCulled = false;
+    this.group.add(pts);
+    this.geos.push(g);
+    return mat;
   }
 
   setScale(s: number) {
+    this.sparkMat.uniforms.uScale.value = s;
     this.fwMat.uniforms.uScale.value = s;
     this.flameMat.uniforms.uScale.value = s;
   }
@@ -186,7 +231,10 @@ export class Pyro {
       // flames on the first eight beats of a drop, every other beat, then on each 16th beat
       if (!reduceFlashing && f.beatCount !== this.lastFlameBeat && ((since >= 0 && since < 8 && since % 2 === 0) || (since > 0 && since % 16 === 0))) {
         this.lastFlameBeat = f.beatCount;
-        this.flameMat.uniforms.uFire.value = time;
+        // a band gets the sparks: flames that close would hide them
+        if (this.band) {
+          if (time - this.sparkMat.uniforms.uFire.value > 4) this.sparkMat.uniforms.uFire.value = time;
+        } else this.flameMat.uniforms.uFire.value = time;
       }
     }
     const ft = time - this.flameMat.uniforms.uFire.value;
@@ -197,6 +245,7 @@ export class Pyro {
     this.geos.forEach((g) => g.dispose());
     this.fwMat.dispose();
     this.flameMat.dispose();
+    this.sparkMat.dispose();
     this.sprite.dispose();
   }
 }
