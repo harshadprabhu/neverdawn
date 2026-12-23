@@ -101,7 +101,7 @@ const QA: [string, string, string?][] = [
   ['Are the real artists performing?', "No. The people on stage are digital performers dressed in each artist's style, with faces that are made up. The songs are the artists' own recordings. The bands' and rappers' line-ups follow a real show or tour, such as Queen in Montreal in 1981 or Eminem in Abu Dhabi in 2024."],
   ['Can I sing along?', "Yes. Turn on Sing along in the player and the words appear in time with the song, for the songs that have timed lyrics."],
   ['Which cameras are there?', 'You can look around freely, or switch to the cinema camera, the eagle view, the front row or the booth.'],
-  ['What do I need to run it?', 'A phone, tablet or computer with an up-to-date browser. On a phone, hold it sideways. To watch on a TV, open neverdawn.live/tv in the TV\'s web browser, then tap Cast here and type the number the TV shows.'],
+  ['What do I need to run it?', 'A phone, tablet or computer with an up-to-date browser. On a phone, hold it sideways.'],
 ];
 const about: Page = {
   path: 'about', title: 'Questions and answers | Neverdawn', picture: picture('neverdawn'), alt: main.alt,

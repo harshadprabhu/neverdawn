@@ -584,20 +584,11 @@ export class FestivalEngine {
 
   private lens: LensPass | null = null;
 
-  private forTv = false;
-  /** While a TV shows this picture it has a TV's shape, whatever shape this screen has. */
-  tvPicture(on: boolean): HTMLCanvasElement {
-    this.forTv = on;
-    this.resize();
-    return this.renderer.domElement;
-  }
-
   private resize() {
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
     const q = QUALITY[this.qualityLevel];
-    const lines = this.forTv ? { low: 540, medium: 720, high: 1080, ultra: 1080 }[this.qualityLevel] : 0;
-    const w = lines ? (lines * 16) / 9 : Math.max(1, this.container.clientWidth);
-    const h = lines || Math.max(1, this.container.clientHeight);
-    const pr = lines ? 1 : Math.min(window.devicePixelRatio || 1, q.pixelRatioCap);
+    const pr = Math.min(window.devicePixelRatio || 1, q.pixelRatioCap);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -639,7 +630,7 @@ export class FestivalEngine {
     this.shoutTimers = [];
     const bpm = this.autopilot.features.bpm;
     const beat = 60 / Math.max(80, bpm || 126);
-    const dur = playShout(this.audio.ctx, kind, bpm, this.audio.speakers);
+    const dur = playShout(this.audio.ctx, kind, bpm);
     const name = (this.act?.name ?? this.performerCfg.ledText).toUpperCase();
     const say = (t: string) => { this.stage.setText(t); this.mega.setScreenText(t); };
     if (kind === 'countdown') {
@@ -677,7 +668,7 @@ export class FestivalEngine {
   celebrate() {
     // 5 shells a wave every 2.3 s keeps all 10 shells in the pool busy without cutting one short
     for (let i = 0; i < 6; i++) this.shoutTimers.push(window.setTimeout(() => this.pyro.celebrate(this.time, 5), i * 2300));
-    playShout(this.audio.ctx, 'scream', this.autopilot.features.bpm || 126, this.audio.speakers);
+    playShout(this.audio.ctx, 'scream', this.autopilot.features.bpm || 126);
     this.hype(6);
   }
 

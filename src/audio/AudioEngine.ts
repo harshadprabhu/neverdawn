@@ -75,8 +75,6 @@ export class AudioEngine {
   private set: GenerativeSet | null = null;
   private fileNode: AudioBufferSourceNode | null = null;
   private fileBuffer: AudioBuffer | null = null;
-  /** the last step before the loudspeaker */
-  readonly speakers: GainNode;
   sourceKind: SourceKind = 'generative';
   trackTitle = '';
   trackArtist = '';
@@ -130,18 +128,8 @@ export class AudioEngine {
     this.ambienceSend.gain.value = 0;
     this.width.output.connect(this.ambienceSend).connect(conv).connect(this.trim);
 
-    this.speakers = ctx.createGain();
-    this.trim.connect(this.volume).connect(this.speakers).connect(ctx.destination);
+    this.trim.connect(this.volume).connect(ctx.destination);
     this.applyPreset(this.presetId);
-  }
-
-  private tvOut: MediaStreamAudioDestinationNode | null = null;
-  /** Send what this page itself plays (crowd shouts, your own track) to a TV instead of the speakers. */
-  toTv(on: boolean): MediaStreamTrack | undefined {
-    this.speakers.disconnect();
-    if (on) this.speakers.connect((this.tvOut ??= this.ctx.createMediaStreamDestination()));
-    else this.speakers.connect(this.ctx.destination);
-    return this.tvOut?.stream.getAudioTracks()[0];
   }
 
   onChange(fn: () => void) {
