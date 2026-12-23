@@ -14,6 +14,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { AudioFeatures, SongNow } from '../audio/Analyzer';
 import type { BandMember, BandSpec, FreeArm, RapFlow, RapHand, StageWay } from '../config/bands';
 import { motionClip, type Motion } from './motions';
+import { smoothed } from './smooth';
 import { FOCUS, STAGE } from './Stage';
 import { BACKING, LEAD, RAP } from '../audio/score';
 import { Face } from './Face';
@@ -266,6 +267,8 @@ class Member {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       m.frustumCulled = false;
+      // everyone's head, and the whole of whoever stands at the front, without corners
+      if ((m as THREE.SkinnedMesh).isSkinnedMesh && ['Face', ...(spec.role === 'vocals' ? ['Clothes'] : [])].includes((m.material as THREE.Material).name)) m.geometry = smoothed(m.geometry);
       let mat = (m.material as THREE.MeshStandardMaterial).clone();
       mat.envMapIntensity = 0.8;
       mat = hdMaterial(mat);

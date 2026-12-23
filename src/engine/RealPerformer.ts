@@ -17,6 +17,7 @@ import { motionClip, type Motion } from './motions';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Booth } from './Booth';
 import { Face } from './Face';
+import { smoothed } from './smooth';
 import { STAGE } from './Stage';
 
 type Mode = DropMove | 'cheer' | 'clap' | 'point' | 'wave' | 'idle';
@@ -103,6 +104,7 @@ export class RealPerformer {
       const m = o as THREE.Mesh;
       if (m.isMesh) {
         m.frustumCulled = false;
+        if ((m as THREE.SkinnedMesh).isSkinnedMesh && (m.material as THREE.Material).name === 'Face') m.geometry = smoothed(m.geometry);
         let mat = (m.material as THREE.MeshStandardMaterial).clone();
         mat.envMapIntensity = 0.8;
         mat = hdMaterial(mat);

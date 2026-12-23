@@ -41,6 +41,7 @@ import { bandModel, type BandSpec } from '../config/bands';
 import { FOCUS } from './Stage';
 import { MIRRORED, StageFloor, mirrored } from './StageFloor';
 import { loadMotions, type Motion } from './motions';
+import { smoothed } from './smooth';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export interface EngineStats {
@@ -426,6 +427,15 @@ export class FestivalEngine {
       try {
         const [loaded, motions] = await Promise.all([Promise.all(missing.map((id) => loadGLTF(bandModel(id)))), loadMotions()]);
         this.motions = motions;
+        // the rounding of heads and shoulders (see smooth.ts) is done here, a person a frame, not all at once as they walk on
+        for (const [i, id] of missing.entries()) {
+          const front = band.members.some((m) => m.id === id && m.role === 'vocals');
+          loaded[i].scene.traverse((o) => {
+            const m = o as THREE.SkinnedMesh;
+            if (m.isSkinnedMesh && ((m.material as THREE.Material).name === 'Face' || (front && (m.material as THREE.Material).name === 'Clothes'))) smoothed(m.geometry);
+          });
+          await nextFrame();
+        }
         missing.forEach((id, i) => this.bandModels.set(id, loaded[i]));
       } catch (e) {
         console.error(e);
