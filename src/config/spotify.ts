@@ -125,11 +125,13 @@ const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
   { name: '50 Cent', genre: 'East Coast hip hop', band: BANDS['50 Cent'],
     look: { body: 'dj', accessory: 'none', accent: '#ff7a1a', palette: ['#ff7a1a', '#ff2a2a', '#ffffff'], hype: 0.8, scratch: 0 }, bpm: 92 },
 ];
-const YT_SET = SETLIST as unknown as Record<string, [string, string][]>;
+/** [video, title, the video to play instead where the first one won't] */
+const YT_SET = SETLIST as unknown as Record<string, [string, string, string?][]>;
+export const SPARE = new Map(Object.values(YT_SET).flat().flatMap(([id, , spare]) => (spare ? [[id, spare] as const] : [])));
 /** a song is a SoundCloud link or, if not, a YouTube video id */
 export const onSoundCloud = (id: string) => id.startsWith('https://soundcloud.com/');
 const songsOf = (act: string): SpotifyArtist['songs'] =>
-  SOUNDCLOUD ? ((SC_SET as unknown as Record<string, [string, string, number][]>)[act] ?? []).map(([at, title, s]): SpotifyArtist['songs'][number] => [`https://soundcloud.com/${at}`, title, s]) : (YT_SET[act] ?? []);
+  SOUNDCLOUD ? ((SC_SET as unknown as Record<string, [string, string, number][]>)[act] ?? []).map(([at, title, s]): SpotifyArtist['songs'][number] => [`https://soundcloud.com/${at}`, title, s]) : (YT_SET[act] ?? []).map(([id, title]) => [id, title]);
 export const SPOTIFY_ARTISTS: SpotifyArtist[] = ACTS.map((a) => ({ ...a, songs: songsOf(a.name) }));
 /** The scores (audio/score.ts) are filed under the YouTube video of the same song. */
 export const scoreId = (act: string, [id, title]: SpotifyArtist['songs'][number]) => (onSoundCloud(id) ? YT_SET[act]?.find(([, t]) => t === title)?.[0] : id);

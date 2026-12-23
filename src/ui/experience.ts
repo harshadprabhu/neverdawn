@@ -19,7 +19,7 @@ import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
 import { lineupCards } from './lineup';
 import { SingAlong } from './singAlong';
-import { CATEGORIES, SPOTIFY_ARTISTS, categoryOf, onSoundCloud, scoreId, watchUrl, type Category, type SpotifyArtist } from '../config/spotify';
+import { CATEGORIES, SPARE, SPOTIFY_ARTISTS, categoryOf, onSoundCloud, scoreId, watchUrl, type Category, type SpotifyArtist } from '../config/spotify';
 import { indexesIn, pickAct, saveCategory, stepAct } from './category';
 
 const STATE_LABEL: Record<string, string> = { silent: 'Waiting', calm: 'Calm', groove: 'Groove', build: 'Build-up', drop: 'Drop', breakdown: 'Breakdown' };
@@ -474,6 +474,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     },
     // labels block some videos in some countries: go to the next song, and stop trying if none will play
     onBlocked() {
+      const spare = SPARE.get(loaded);
+      if (spare) return loadSong(SPOTIFY_ARTISTS[current], spare);
       if (following) return;
       if (++blocked < 10) return step(1);
       musicReady();
@@ -498,9 +500,12 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     by.replaceChildren(Object.assign(document.createElement('a'), { href: onNow.link, target: '_blank', rel: 'noopener', textContent: `${onNow.artist} on SoundCloud` }), onNow.preview ? ' (preview)' : '');
   };
   const sing = new SingAlong($<HTMLElement>('.sing-along'), $<HTMLElement>('.pl-sing'), () => engine.autopilot.at, (m) => showToast(m));
-  const loadSong = (a: SpotifyArtist) => {
-    const [id, name] = a.songs[songIndex];
-    const book = scoreId(a.name, a.songs[songIndex]);
+  /** the video or track in the player: the song's own, or its spare */
+  let loaded = '';
+  const loadSong = (a: SpotifyArtist, id = a.songs[songIndex][0]) => {
+    const name = a.songs[songIndex][1];
+    const book = scoreId(a.name, [id, name]);
+    loaded = id;
     engine.autopilot.setPlayback(false);
     engine.autopilot.setTrack(a.bpm);
     setPlaying(false);
@@ -529,7 +534,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     if (book) void scoreFor(a.name, book).then((s) => {
       // another recording of the song, by its length: its timing wouldn't fit
       const secs = a.songs[songIndex]?.[2];
-      if (SPOTIFY_ARTISTS[current] !== a || a.songs[songIndex][0] !== id) return;
+      if (SPOTIFY_ARTISTS[current] !== a || loaded !== id) return;
       const fits = !!s && !(secs && Math.abs(secs - s.d) > 2.5);
       sing.song(fits ? s : null);
       if (!fits) return;

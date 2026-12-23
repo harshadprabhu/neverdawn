@@ -32,7 +32,7 @@ check('no beat in noise', fooled === 0, `${fooled} of 20`);
 
 // a real song: In the End. Quiet piano, the band comes in at 0:18, two voices trade lines
 const book = JSON.parse(readFileSync(new URL('../public/scores/linkin-park.json', import.meta.url), 'utf8'));
-const setlist = JSON.parse(readFileSync(new URL('../src/config/setlist.json', import.meta.url), 'utf8')) as Record<string, [string, string][]>;
+const setlist = JSON.parse(readFileSync(new URL('../src/config/setlist.json', import.meta.url), 'utf8')) as Record<string, [string, string, string?][]>;
 const s = book[setlist['Linkin Park'].find(([, t]) => /^in the end$/i.test(t))![0]];
 const parts = partsOf(s), entry = parts.find((p) => p.state === 'drop')!;
 check('the band comes in', Math.abs(entry.from - 18) < 1.5, entry.from.toFixed(1));
@@ -64,7 +64,7 @@ check('no loud lines where none stands out', loudLines(quiet, flat, 100).every((
 
 // every score file is sound: lines in order and inside the song; the words themselves are never stored
 import { readdirSync } from 'node:fs';
-const known = new Set(Object.values(setlist).flatMap((a) => a.map(([id]) => id)));
+const known = new Set(Object.values(setlist).flatMap((a) => a.flatMap(([id, , spare]) => (spare ? [id, spare] : [id]))));
 let files = 0, songs = 0, broken = 0;
 for (const f of readdirSync(new URL('../public/scores/', import.meta.url))) {
   files++;
