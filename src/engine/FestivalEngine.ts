@@ -40,6 +40,7 @@ import { Band } from './Band';
 import { bandModel, type BandSpec } from '../config/bands';
 import { FOCUS } from './Stage';
 import { MIRRORED, StageFloor, mirrored } from './StageFloor';
+import { loadMotions, type Motion } from './motions';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export interface EngineStats {
@@ -81,7 +82,7 @@ function makeEnvironment(renderer: THREE.WebGLRenderer) {
 
 /** a DJ: their body, dancing with the motion file the bands share */
 async function loadPerson(path: string): Promise<GLTF> {
-  const [person, moves] = await Promise.all([loadGLTF(path), loadGLTF(bandModel('moves'))]);
+  const [person, moves] = await Promise.all([loadGLTF(path), loadGLTF(bandModel('moves')), loadMotions()]);
   if (!person.animations.length) person.animations = moves.animations;
   return person;
 }
@@ -104,6 +105,7 @@ export class FestivalEngine {
   private band: Band | null = null;
   /** band members' models, loaded the first time their band is picked */
   private readonly bandModels = new Map<string, GLTF>();
+  private motions = new Map<string, Motion>();
   private feed: LiveFeed | null = null;
   private snow: Snow | null = null;
   private screenMessage: string | null = null;
@@ -288,7 +290,7 @@ export class FestivalEngine {
     else if (look && typeof look.body === 'string') body = this.actModels.get(look.body) ?? a.dj;
     // the act's look goes with its own model (which may also be standing in as the default DJ)
     const ownModel = look && typeof look.body === 'string' && body === this.actModels.get(look.body);
-    return new RealPerformer(body, this.performerCfg, this.booth, look && (body !== a.dj || ownModel || look.body === 'dj') ? look : null);
+    return new RealPerformer(body, this.performerCfg, this.booth, look && (body !== a.dj || ownModel || look.body === 'dj') ? look : null, this.motions);
   }
 
   private async swapPerformer() {
@@ -367,7 +369,7 @@ export class FestivalEngine {
   private async mountBand(spec: BandSpec, accent: string) {
     const req = this.actRequest;
     this.unmountBand();
-    const band = new Band(spec, this.bandModels, accent);
+    const band = new Band(spec, this.bandModels, this.motions, accent);
     // pictures to the graphics card and shaders compiled before it appears
     await this.prepare(band.group);
     if (req !== this.actRequest || this.act?.band !== spec) {
@@ -422,7 +424,8 @@ export class FestivalEngine {
       // (and the motion file every band shares)
       const missing = [...new Set(['moves', ...band.members.map((m) => m.id)])].filter((id) => !this.bandModels.has(id));
       try {
-        const loaded = await Promise.all(missing.map((id) => loadGLTF(bandModel(id))));
+        const [loaded, motions] = await Promise.all([Promise.all(missing.map((id) => loadGLTF(bandModel(id)))), loadMotions()]);
+        this.motions = motions;
         missing.forEach((id, i) => this.bandModels.set(id, loaded[i]));
       } catch (e) {
         console.error(e);
@@ -450,6 +453,7 @@ export class FestivalEngine {
     if (path && !this.actModels.has(path)) {
       try {
         this.actModels.set(path, await loadPerson(path));
+        this.motions = await loadMotions();
       } catch (e) {
         console.error(e);
         this.onError?.(`This performer could not load: ${(e as Error).message}`);

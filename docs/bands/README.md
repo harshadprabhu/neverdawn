@@ -86,6 +86,32 @@ Rebuild after changing what an act plays: edit `src/config/setlist.json`, then r
 | Nicki Minaj | "sings, raps, dances" ([KQED](https://www.kqed.org/arts/13953284/nicki-minaj-review-oakland-arena-pink-friday-2-tour)) with dancers in formation | shifts with her dancers, does their figure between lines |
 | 50 Cent | nodding and smiling at the crowd, "sauntered" ([XXL](https://www.xxlmag.com/50-cent-g-unit-official-reunion-show-review/)); jumping with the music ([Gulf News](https://gulfnews.com/amp/story/general%2Fa-big-bang-50-cent-live-in-dubai-1.219097)) | a slow walk, the deepest nod, jumps on the loud parts |
 
+## How each rock singer holds the stage
+
+| Singer | What the sources say | What ours does |
+|---|---|---|
+| Linkin Park (Chester Bennington) | stalks the stage, a "raging grimace" in the screams ([Rolling Stone](https://www.rollingstone.com/music/news/linkin-park-emote-hard-on-last-show-of-tour-with-incubus-20120911)); ran up and down it ([Spokesman-Review](https://spokesman.com/stories/2017/jul/20/from-the-archive-in-2003-show-at-spokane-arena-lin)) | an angry, heavy walk, doubled over with both hands on the mic for a scream, runs in the loud parts |
+| Imagine Dragons (Dan Reynolds) | "tore up the stage" ([NZ Herald](https://nzherald.co.nz/entertainment/review-imagine-dragons-bring-lightning-and-thunder-to-auckland-show/R2QSWM4GAEU4KVW2PCLSJ3LMQA)); "preacher, dancer, drummer and vocalist" ([The Music](https://themusic.com.au/reviews/imagine-dragons-brisbane-entertainment-centre-jess-martyn/7Aj__uHg4-I/19-05-18)) | a strong man's walk, stands square with the arms wide, the big drum |
+| Queen (Freddie Mercury) | feet planted while singing, moving in the breaks ([Wesleyan](https://musc211.wescreates.wesleyan.edu/assignment-2/radio-ga-ga)); air guitar, kicks and prancing ([Yardbarker](https://www.yardbarker.com/entertainment/articles/15_essential_queen_live_performances/s1__38717633)) | plants himself for the line, then struts or races across; arched back, fist up |
+| Coldplay (Chris Martin) | "hop, skip and jump", "puppy-like" ([AOL](https://www.aol.com/news/coldplay-review-hull-chris-martin-084425952.html)); "Dad dancing" and "impressive elevation" ([NME](https://www.nme.com/news/music/coldplay-130-1241532)) | a bouncy walk, hops along, runs in circles, jumps |
+| AC/DC (Brian Johnson) | "bow-legged, slightly hunched, face screwed up" ([NZ Herald](https://nzherald.co.nz/entertainment/acdc-still-high-voltage/3CDRMHJDMFC7Y7CLVDERNW7ICI)); prowled "like a caged cat" ([Dallas Observer](https://www.dallasobserver.com/?p=40569608)) | a bow-legged walk, bent forward, fists |
+| Metallica (James Hetfield) | leans in to the mic, a predatory posture ([Guitar World](https://www.guitarworld.com/features/metallica-chad-zaemisch-72-seasons-live-guitar-rig)) | a macho walk between the mic stands, leans into them |
+| Guns N' Roses (Axl Rose) | "sideways crab walk", "snake-hipped shimmy", dashes end to end ([LA Times](https://www.pressreader.com/usa/los-angeles-times/20160820/282351154187190)); kung-fu kicks ([Review-Journal](https://neon.reviewjournal.com/?p=596255)) | goes sideways facing the crowd, sways the hips, sprints, kicks |
+| Foo Fighters (Dave Grohl) | ran, stomped and screamed ([Boston.com](https://www.boston.com/culture/concert-reviews/2024/07/22/foo-fighters-fenway-park-boston-concert-review-setlist/)); "zipped down a catwalk" ([AJC](https://www.ajc.com/blog/music/concert-review-and-photos-foo-fighters-the-struts-christen-georgia-state-stadium-with-electrifying-rock-show/YOfo9Bn65mR5ZUeB8Z3htL)) | sings at the mic, then runs the front of the stage and is back for the next line |
+| Red Hot Chili Peppers (Anthony Kiedis) | "nimble boxer" ([Dallas News](https://dallasnews.com/arts-entertainment/music/2017/01/09/the-red-hot-chili-peppers-old-not-at-dallas-arena-show)); strutting, running in circles ([Miami New Times](https://www.miaminewtimes.com/music/concert-review-red-hot-chili-peppers-getaway-tour-at-american-airlines-arena-april-29-9314481/)); kung fu ([Milwaukee Journal Sentinel](https://www.pressreader.com/usa/milwaukee-journal-sentinel/20170630/281848643619640)) | struts, boxes on his toes, runs in circles, kicks |
+
+## How each DJ behaves
+
+| DJ | What the sources say | What ours does |
+|---|---|---|
+| Skrillex | jumps onto the booth, "arms outstretched, head tilted back" ([Variety](https://ca.news.yahoo.com/skrillex-fred-again-four-tet-230718889.html)); jumping on the table ([Star Tribune](https://www.startribune.com/skrillex-returns-to-earth-at-first-ave-lasers-and-all/231445031)) | up on the booth for drops, arms out, head back |
+| David Guetta | a heart shape with his hands (a 2022 Ultra review in search results; the page couldn't be opened to check) | makes a heart over his head |
+| Armin van Buuren | "constant dancing and grinning" ([Ibiza Spotlight](https://ibiza-spotlight.com/night/2013/06/review-state-trance-opening)) | never stops dancing |
+| Calvin Harris | marks every drop, barking (a Guardian review in search results; the page couldn't be opened to check) | shouts drops in on a microphone |
+| Peggy Gou | laid back, stoic ([Hot Press](https://www.hotpress.com/music/live-report-peggy-gou-delivers-rousing-electric-arena-sunday-closing-set-23045077)); raises her arms to dance (a Dallas review in search results; the page couldn't be opened to check) | cool, hips and arms |
+| Fred again.. | sings along, "famous finger drumming" ([Clash](https://www.clashmusic.com/live/live-report-fred-again-o2-academy-brixton-london/)), a "contagious grin" ([RUSSH](https://russh.com/?p=208797)) | plays the pads with quick hands, bobbing |
+| Martin Garrix, Tiësto, Charlotte de Witte, Avicii, Marshmello | nothing usable found | our own: each a different dance, different drops |
+
 ## Our own staging, not claimed as fact
 
 - Rap: the bands' musicians aren't named in these reviews, so they are session players (`rp-*`) that
@@ -96,7 +122,6 @@ Rebuild after changing what an act plays: edit `src/config/setlist.json`, then r
 
 - Where each player stands, how far they roam, and how hard each band nods its head.
 - How singers lean into a line, step up to the edge for it and use the free arm, and how players shift their weight.
-- The Guns N' Roses singer running the stage: widely said, but no source was found.
 - Guitar and bass colours, and the exact clothes (typical ones for each artist, Queen's from the film above).
 - Metallica played this tour in the round. Here every band plays our one front stage.
 - Linkin Park's second vocalist also played rhythm guitar at that concert; ours raps and plays keys only.

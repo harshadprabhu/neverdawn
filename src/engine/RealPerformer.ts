@@ -12,14 +12,15 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { AudioFeatures } from '../audio/Analyzer';
 import type { PerformerConfig } from '../config/performers';
-import type { ActLook } from '../config/spotify';
+import type { ActLook, DeckWay, DropMove } from '../config/spotify';
+import { motionClip, type Motion } from './motions';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Booth } from './Booth';
 import { Face } from './Face';
 import { STAGE } from './Stage';
 
-type Mode = 'decks' | 'cheer' | 'clap' | 'point' | 'wave' | 'idle';
-type DeckMove = 'jog' | 'scratch' | 'filter' | 'eqLow' | 'fader' | 'xfader' | 'up';
+type Mode = DropMove | 'cheer' | 'clap' | 'point' | 'wave' | 'idle';
+type DeckMove = 'pads' | 'jog' | 'scratch' | 'filter' | 'eqLow' | 'fader' | 'xfader' | 'up';
 
 /** hip height of the person the shared motion file was made on */
 export const HIPS = 0.895;
@@ -82,11 +83,17 @@ export class RealPerformer {
   private readonly disposables: { dispose(): void }[] = [];
 
   private readonly cfg: PerformerConfig;
+  /** how this one behaves up there; how far up on the booth they are (0..1), and the microphone some of them shout into */
+  private readonly way: DeckWay | undefined;
+  private perch = 0;
+  private readonly homeZ: number;
+  private mic: THREE.Group | null = null;
 
   /** set by the engine from the GPU, so textures stay sharp at glancing angles */
   static anisotropy = 4;
 
-  constructor(gltf: GLTF, cfg: PerformerConfig, private readonly booth: Booth, look?: ActLook | null) {
+  constructor(gltf: GLTF, cfg: PerformerConfig, private readonly booth: Booth, look?: ActLook | null, motions?: Map<string, Motion>) {
+    this.way = look?.way;
     this.cfg = look ? { ...cfg, gestures: { ...cfg.gestures, hype: look.hype, scratch: look.scratch } } : cfg;
     // each performer is its own copy, so outfits can be recoloured without touching the shared model
     const model = cloneSkinned(gltf.scene) as THREE.Group;
@@ -140,6 +147,11 @@ export class RealPerformer {
       a.setLoop(THREE.LoopRepeat, Infinity);
       this.actions[k] = a;
     }
+    for (const [k, n] of [['groove', this.way?.groove], ['bounce', this.way?.loud]] as const) {
+      const m = n ? motions?.get(n) : undefined;
+      if (m && hips) this.actions[k] = this.mixer.clipAction(motionClip(m, hips.position.y, gltf.animations.find((a) => a.name.split('|')[0] === 'Idle'))).setLoop(THREE.LoopRepeat, Infinity);
+    }
+    if (this.way?.drop.includes('mic')) this.mic = this.makeMic();
     this.actions.point ??= this.actions.wave;
     const bone = (n: string) => model.getObjectByName(n) as THREE.Bone;
     model.updateMatrixWorld(true);
@@ -152,7 +164,19 @@ export class RealPerformer {
     }
     // shorter arms stand closer to the decks
     if (this.arms.length) this.group.position.z += Math.min(0.14, Math.max(0, 0.54 - this.arms[0].a - this.arms[0].b) * 3);
+    this.homeZ = this.group.position.z;
     this.play('bounce', 0);
+  }
+
+  private makeMic() {
+    const g = new THREE.Group(), body = new THREE.MeshStandardMaterial({ color: '#101012', roughness: 0.5 }), grille = new THREE.MeshStandardMaterial({ color: '#9a9ca2', roughness: 0.35, metalness: 0.8 });
+    const stick = new THREE.CylinderGeometry(0.015, 0.011, 0.16, 12), ball = new THREE.SphereGeometry(0.026, 14, 10);
+    g.add(new THREE.Mesh(stick, body), new THREE.Mesh(ball, grille));
+    g.children[1].position.y = 0.095;
+    g.visible = false;
+    this.group.add(g);
+    this.disposables.push(body, grille, stick, ball);
+    return g;
   }
 
   /** A generic glowing accessory (visor, cap, halo, shades or LED band), fixed to the head bone. */
@@ -219,7 +243,11 @@ export class RealPerformer {
       this.moves = f.buildUp > 0.45 ? ['filter', 'up'] : ['filter', 'eqLow'];
     } else if (f.state === 'drop') {
       const since = f.beatCount - this.dropBeat;
-      if (since < 8 || r < this.cfg.gestures.hype * 0.4) this.mode = 'cheer';
+      if (since < 8 || r < this.cfg.gestures.hype * 0.4) {
+        const own = this.way?.drop;
+        this.mode = own ? own[Math.floor(hash(Math.floor(block / 2) * 1.7 + 0.3) * own.length)] : 'cheer';
+        if (this.mode === 'decks') this.moves = this.way?.pads ? ['pads', 'pads'] : ['jog', 'filter'];
+      }
       else {
         this.mode = 'decks';
         this.moves = r2 < 0.5 ? ['jog', 'up'] : ['up', 'fader'];
@@ -234,6 +262,7 @@ export class RealPerformer {
       const opts: [DeckMove, DeckMove][] = [['jog', 'eqLow'], ['scratch', 'fader'], ['fader', 'scratch'], ['xfader', 'jog'], ['eqLow', 'filter'], ['jog', 'up']];
       this.moves = opts[Math.floor(r * opts.length)];
       if (r2 < this.cfg.gestures.scratch * 0.35) this.moves = block % 2 ? ['scratch', 'eqLow'] : ['jog', 'scratch'];
+      if (this.way?.pads && r2 > 0.35) this.moves = ['pads', 'pads'];
     }
   }
 
@@ -256,7 +285,8 @@ export class RealPerformer {
     // body clip for the mode; dance clips time-stretched to the tempo
     // natural pace: groove most of the time, the bigger bounce only when a drop is on
     const base = f.state === 'drop' && f.energy > 0.8 ? 'bounce' : 'groove';
-    const clipName = this.mode === 'decks' ? base : this.mode;
+    const free = this.mode === 'booth' || this.mode === 'heart' || this.mode === 'mic' || this.mode === 'wide' || this.mode === 'pump' || this.mode === 'dance';
+    const clipName = this.mode === 'decks' || free ? base : this.mode;
     this.play(clipName);
     if (this.current && this.mode === 'idle') {
       // idle runs at its own pace (the beat clock stands still while paused)
@@ -277,15 +307,23 @@ export class RealPerformer {
     if (this.head) this.head.bone.quaternion.copy(this.head.posed);
     this.mixer.update(dt);
     if (this.head) this.head.posed.copy(this.head.bone.quaternion);
+    // a jump on the beat, and up onto the booth and down again
+    const pulse = f.playing ? Math.exp(-f.beatPhase * 5) : 0, jumpy = f.playing && f.state === 'drop' && (free || this.mode === 'cheer');
+    this.perch = THREE.MathUtils.clamp(this.perch + (dt / 0.6) * (this.mode === 'booth' ? 1 : -1), 0, 1);
+    const climb = THREE.MathUtils.smoothstep(this.perch, 0, 1);
+    this.group.position.y = STAGE.floorY + 1.04 * climb + 0.3 * Math.sin(Math.PI * this.perch) + (jumpy ? (this.way?.hop ?? 0) * Math.abs(Math.sin(Math.PI * f.beatPhase)) : 0);
+    this.group.position.z = THREE.MathUtils.lerp(this.homeZ, STAGE.boothZ + 0.1, climb);
     this.group.updateMatrixWorld(true);
     // they sing along with the words, chin up on the loud lines
     const song = f.playing && f.song?.timed ? f.song : undefined, out = song?.belt ?? 0, up = song?.up ?? 0;
     this.belt += (out - this.belt) * (1 - Math.exp(-dt * (out > this.belt ? 5 : 3)));
     this.up += (up - this.up) * (1 - Math.exp(-dt * (up > this.up ? 7 : 4)));
     this.face.update(!!song && song.voice >= 0, song, time, dt, this.belt);
-    if (this.head && this.up > 0.01) {
+    // head back up on the booth, going with the beat at the decks
+    const tip = -0.3 * this.up - 0.35 * climb + (f.playing && f.state !== 'calm' ? (this.way?.nod ?? 0) * (2 * pulse - 0.6) * (1 - climb) : 0);
+    if (this.head && Math.abs(tip) > 0.003) {
       const { bone } = this.head, parent = bone.parent!.getWorldQuaternion(_q1), world = _q2.copy(parent).multiply(bone.quaternion);
-      world.premultiply(_q3.setFromAxisAngle(_v1.set(1, 0, 0), -0.3 * this.up));
+      world.premultiply(_q3.setFromAxisAngle(_v1.set(1, 0, 0), tip));
       bone.quaternion.copy(parent.invert().multiply(world));
       bone.updateMatrixWorld(true);
     }
@@ -295,10 +333,20 @@ export class RealPerformer {
       const arm = this.arms[i];
       const ch = arm.side < 0 ? 0 : 1; // DJ's right hand → left deck (-x)
       const move = this.moves[i] ?? 'jog';
-      const wantIK = this.mode === 'decks' && move !== 'up' ? 1 : 0;
+      const wantIK = free || (this.mode === 'decks' && move !== 'up') ? 1 : 0;
       arm.weight += (wantIK - arm.weight) * (1 - Math.exp(-dt * 6));
       const t = arm.target;
-      switch (move) {
+      if (free) this.gesture(arm, i, beatT, pulse, t);
+      else switch (move) {
+        case 'pads': {
+          // finger drumming: both hands over the pads, in turn, on the sixteenths
+          t.copy(pts.filter[ch]);
+          const hit = Math.floor(beatT * 4) % 4;
+          t.x += arm.side * 0.02 + 0.03 * (hash(Math.floor(beatT * 2) + i * 7) - 0.5);
+          t.z += 0.04 * (hash(Math.floor(beatT * 4) + i * 3) - 0.5);
+          t.y += 0.05 * Math.abs(Math.sin(beatT * Math.PI * 2 + (i ? Math.PI / 2 : 0))) * (hit === 3 ? 0.4 : 1);
+          break;
+        }
         case 'jog': {
           t.copy(pts.jog[ch]);
           const a = time * 1.1 + i;
@@ -346,7 +394,7 @@ export class RealPerformer {
           t.set(s.x + arm.side * 0.15, s.y + 0.5 + 0.07 * (0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2)), s.z + 0.15);
         }
       }
-      t.y += 0.05; // wrist sits above the control
+      if (!free) t.y += 0.05; // wrist sits above the control
       const w = move === 'up' && this.mode === 'decks' ? 1 : arm.weight;
       if (w < 0.01) continue;
       // two-bone IK in world space
@@ -361,13 +409,57 @@ export class RealPerformer {
       dir.normalize();
       const cosA = THREE.MathUtils.clamp((arm.a * arm.a + d * d - arm.b * arm.b) / (2 * arm.a * d), -1, 1);
       const sinA = Math.sqrt(1 - cosA * cosA);
-      const pole = new THREE.Vector3(arm.side * 0.9, -0.7, -0.6);
+      const pole = new THREE.Vector3(arm.side * 0.9, this.mode === 'heart' ? 0.1 : -0.7, -0.6);
       const p = pole.addScaledVector(dir, -pole.dot(dir)).normalize();
       const elbow = S.clone().addScaledVector(dir, arm.a * cosA).addScaledVector(p, arm.a * sinA);
       const wrist = S.clone().addScaledVector(dir, d);
       aimBone(arm.upper, arm.fore, elbow, w);
       aimBone(arm.fore, arm.hand, wrist, w);
     }
+    this.holdMic();
+  }
+
+  /** where a hand goes away from the decks */
+  private gesture(arm: Arm, i: number, beatT: number, pulse: number, t: THREE.Vector3) {
+    const s = arm.upper.getWorldPosition(t), left = arm.side > 0;
+    const at = (x: number, y: number, z: number) => t.set(s.x + arm.side * x, s.y + y, s.z + z);
+    switch (this.mode) {
+      case 'booth':
+        at(0.5, 0.14 + 0.03 * pulse, 0.12);
+        break;
+      case 'wide':
+        at(0.42, 0.34 + 0.03 * Math.sin(beatT * Math.PI * 0.5), 0.14);
+        break;
+      case 'heart':
+        // the wrists meet over the head, the fingers bent down to the middle
+        at(-0.11, 0.42 + 0.02 * pulse, 0.12);
+        break;
+      case 'mic': {
+        const h = this.head?.bone.getWorldPosition(_v1);
+        if (left) at(0.22, 0.4 + 0.08 * pulse, 0.2);
+        else if (h) t.set(h.x - 0.07, h.y - 0.07, h.z + 0.2);
+        break;
+      }
+      case 'dance':
+        // both arms loosely up, going from side to side with the hips
+        at(0.1 + arm.side * 0.1 * Math.sin(beatT * Math.PI * 0.5), 0.36 + 0.06 * Math.sin(beatT * Math.PI + i * 2), 0.12);
+        break;
+      default: // a fist up on every beat, the other hand on the booth
+        if (left === (Math.floor(beatT / 16) % 2 === 0)) at(0.1, 0.34 + 0.16 * (0.5 + 0.5 * Math.cos(beatT * Math.PI * 2)), 0.16);
+        else at(0.12, -0.36, 0.3);
+    }
+  }
+
+  /** the microphone sits in the right hand, at the mouth */
+  private holdMic() {
+    if (!this.mic) return;
+    const arm = this.arms.find((a) => a.side < 0);
+    this.mic.visible = this.mode === 'mic' && !!arm && arm.weight > 0.5;
+    if (!this.mic.visible || !arm || !this.head) return;
+    const hand = arm.hand.getWorldPosition(_v1), mouth = this.head.bone.getWorldPosition(_v2).add(_v3.set(0, 0.03, 0.13));
+    const dir = _v4.subVectors(mouth, hand).normalize();
+    this.mic.quaternion.setFromUnitVectors(_v3.set(0, 1, 0), dir);
+    this.group.worldToLocal(this.mic.position.copy(mouth).addScaledVector(dir, -0.12));
   }
 
   dispose() {

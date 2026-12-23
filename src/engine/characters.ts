@@ -81,6 +81,13 @@ async function cachedFetch(url: string): Promise<Response> {
   }
 }
 
+/** plain data kept next to the models (cached the same way) */
+export async function modelJson<T>(url: string): Promise<T> {
+  const res = await cachedFetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return (await res.json()) as T;
+}
+
 async function fetchGLB(url: string): Promise<ArrayBuffer> {
   const res = await cachedFetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);

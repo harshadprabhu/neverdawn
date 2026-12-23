@@ -17,6 +17,24 @@ export type Accessory = 'none' | 'visor' | 'cap' | 'halo' | 'shades' | 'band';
  * on the music's genre (outfit colours, body, a generic accessory, stage colours, energy). None of
  * them copies the real artist's face, outfit, mask, helmet or any trademark stage look.
  */
+/** what a DJ does with a drop: up on the booth with the arms out, a heart with both hands, a shout into the mic, arms wide, a fist on every beat, arms up dancing, or eyes on the decks */
+export type DropMove = 'booth' | 'heart' | 'mic' | 'wide' | 'pump' | 'dance' | 'decks';
+
+/** how a DJ behaves up there (sources: docs/bands/README.md) */
+export interface DeckWay {
+  /** recordings of real movement (scripts/people/motions.py) for riding the beat and for the loud parts; without one, the usual dance */
+  groove?: string;
+  loud?: string;
+  drop: DropMove[];
+  /** plays the pads with the fingers */
+  pads?: boolean;
+  /** jumping on the drops (m), head going with the beat (radians) */
+  hop?: number;
+  nod?: number;
+  /** 0..1: a grin */
+  smile?: number;
+}
+
 export interface ActLook {
   /** 'dj' = the detailed DJ model (clothes recoloured); a number = one of the crowd bodies; a path = the act's own model */
   body: 'dj' | number | string;
@@ -29,6 +47,7 @@ export interface ActLook {
   /** 0..1 how often they leave the decks to hype the crowd; how much they scratch */
   hype: number;
   scratch: number;
+  way?: DeckWay;
 }
 
 export interface SpotifyArtist {
@@ -57,28 +76,39 @@ export interface SpotifyArtist {
  */
 const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
   { name: 'Martin Garrix', genre: 'Big room / progressive house', id: '60d24wfXkVzDSfLS6hyCjZ',
-    look: { body: 'models/bands/dj-garrix.json', accessory: 'none', accent: '#38e8ff', palette: ['#1f6bff', '#38e8ff', '#ffffff'], hype: 0.7, scratch: 0.3 }, bpm: 128 },
+    look: { body: 'models/bands/dj-garrix.json', accessory: 'none', accent: '#38e8ff', palette: ['#1f6bff', '#38e8ff', '#ffffff'], hype: 0.7, scratch: 0.3,
+      way: { drop: ['pump', 'wide', 'pump'], hop: 0.16, nod: 0.12, smile: 0.5 } }, bpm: 128 },
   { name: 'David Guetta', genre: 'EDM / dance pop', id: '1Cs0zKBU1kc0i8ypK3B9ai',
-    look: { body: 'models/bands/dj-guetta.json', accessory: 'none', accent: '#ffb02e', palette: ['#ff7a00', '#ffcf33', '#ff2fb3'], hype: 0.9, scratch: 0.2 }, bpm: 126 },
+    look: { body: 'models/bands/dj-guetta.json', accessory: 'none', accent: '#ffb02e', palette: ['#ff7a00', '#ffcf33', '#ff2fb3'], hype: 0.9, scratch: 0.2,
+      way: { groove: 's-gangly', drop: ['heart', 'pump', 'heart', 'wide'], hop: 0.06, nod: 0.07, smile: 0.7 } }, bpm: 126 },
   { name: 'Tiësto', genre: 'House / trance', id: '2o5jDhtHVPhrJdv3cEQ99Z',
-    look: { body: 'models/bands/dj-tiesto.json', accessory: 'none', accent: '#ffffff', palette: ['#c42bff', '#ff2fb3', '#38e8ff'], hype: 0.6, scratch: 0.3 }, bpm: 128 },
+    look: { body: 'models/bands/dj-tiesto.json', accessory: 'none', accent: '#ffffff', palette: ['#c42bff', '#ff2fb3', '#38e8ff'], hype: 0.6, scratch: 0.3,
+      way: { groove: 's-strong', drop: ['pump', 'dance'], nod: 0.08, smile: 0.35 } }, bpm: 128 },
   { name: 'Armin van Buuren', genre: 'Trance', id: '0SfsnGyD8FpIN4U4WCkBZ5',
-    look: { body: 'models/bands/dj-armin.json', accessory: 'none', accent: '#7fd4ff', palette: ['#1a3cff', '#18d4c8', '#d8f4ff'], hype: 0.5, scratch: 0.1 }, bpm: 138 },
+    look: { body: 'models/bands/dj-armin.json', accessory: 'none', accent: '#7fd4ff', palette: ['#1a3cff', '#18d4c8', '#d8f4ff'], hype: 0.5, scratch: 0.1,
+      way: { groove: 'g-dance1', drop: ['wide', 'wide', 'pump'], hop: 0.05, nod: 0.06, smile: 0.8 } }, bpm: 138 },
   { name: 'Charlotte de Witte', genre: 'Techno', id: '1lJhME1ZpzsEa5M0wW6Mso',
-    look: { body: 'models/bands/dj-witte.json', accessory: 'none', accent: '#ff1a2e', palette: ['#ff1a2e', '#3a0008', '#ffffff'], hype: 0.25, scratch: 0.2 }, bpm: 135 },
+    look: { body: 'models/bands/dj-witte.json', accessory: 'none', accent: '#ff1a2e', palette: ['#ff1a2e', '#3a0008', '#ffffff'], hype: 0.25, scratch: 0.2,
+      way: { groove: 's-hips', drop: ['decks', 'decks', 'dance'], nod: 0.16 } }, bpm: 135 },
   // tribute to Tim Bergling (1989-2018); the performer has his style, not his face
   { name: 'Avicii', genre: 'Progressive house', id: '1vCWHaC5f2uS3yhpwWbIA6', tribute: true, tributeTo: 'Tim Bergling, 1989–2018',
-    look: { body: 'models/bands/dj-avicii.json', accessory: 'none', accent: '#f5c26b', palette: ['#f5a623', '#3fd0c9', '#fff1d6'], hype: 0.7, scratch: 0.2 }, bpm: 128 },
+    look: { body: 'models/bands/dj-avicii.json', accessory: 'none', accent: '#f5c26b', palette: ['#f5a623', '#3fd0c9', '#fff1d6'], hype: 0.7, scratch: 0.2,
+      way: { groove: 's-gangly', drop: ['pump', 'dance'], hop: 0.08, nod: 0.1, smile: 0.3 } }, bpm: 128 },
   { name: 'Calvin Harris', genre: 'Dance pop / house', id: '7CajNmpbOovFoOoasH2HaY',
-    look: { body: 'models/bands/dj-harris.json', accessory: 'none', accent: '#ff7b54', palette: ['#ff6b4a', '#ffb36b', '#39b7ff'], hype: 0.6, scratch: 0.2 }, bpm: 126 },
+    look: { body: 'models/bands/dj-harris.json', accessory: 'none', accent: '#ff7b54', palette: ['#ff6b4a', '#ffb36b', '#39b7ff'], hype: 0.6, scratch: 0.2,
+      way: { groove: 's-strong', drop: ['mic', 'mic', 'pump'], nod: 0.07, smile: 0.2 } }, bpm: 126 },
   { name: 'Peggy Gou', genre: 'House', id: '2mLA48B366zkELXYx7hcDN',
-    look: { body: 'models/bands/dj-gou.json', accessory: 'none', accent: '#ff7ad9', palette: ['#ff5fc8', '#ffb38a', '#b48cff'], hype: 0.5, scratch: 0.3 }, bpm: 122 },
+    look: { body: 'models/bands/dj-gou.json', accessory: 'none', accent: '#ff7ad9', palette: ['#ff5fc8', '#ffb38a', '#b48cff'], hype: 0.5, scratch: 0.3,
+      way: { groove: 'g-salsa', drop: ['dance', 'dance', 'decks'], nod: 0.04 } }, bpm: 122 },
   { name: 'Fred again..', genre: 'UK electronic', id: '4oLeXFyACqeem2VImYeBFe',
-    look: { body: 'models/bands/dj-fred.json', accessory: 'none', accent: '#ffcc66', palette: ['#ffaa33', '#f2f2f2', '#6b7cff'], hype: 0.6, scratch: 0.4 }, bpm: 130 },
+    look: { body: 'models/bands/dj-fred.json', accessory: 'none', accent: '#ffcc66', palette: ['#ffaa33', '#f2f2f2', '#6b7cff'], hype: 0.6, scratch: 0.4,
+      way: { groove: 's-gangly', drop: ['decks', 'pump', 'decks'], pads: true, hop: 0.05, nod: 0.18, smile: 0.9 } }, bpm: 130 },
   { name: 'Skrillex', genre: 'Dubstep / bass', id: '5he5w2lnU9x7JFhnwcekXX',
-    look: { body: 'models/bands/dj-skrillex.json', accessory: 'none', accent: '#9dff00', palette: ['#9dff00', '#ff00b8', '#00e5ff'], hype: 1, scratch: 0.7 }, bpm: 140 },
+    look: { body: 'models/bands/dj-skrillex.json', accessory: 'none', accent: '#9dff00', palette: ['#9dff00', '#ff00b8', '#00e5ff'], hype: 1, scratch: 0.7,
+      way: { groove: 'g-goofy', loud: 'g-boxer2', drop: ['booth', 'booth', 'pump'], hop: 0.18, nod: 0.24, smile: 0.4 } }, bpm: 140 },
   { name: 'Marshmello', genre: 'Future bass / EDM', id: '64KEffDW9EtZ1y2vBYgq8T',
-    look: { body: 'models/bands/dj-mello.json', accessory: 'none', accent: '#ffb8ea', palette: ['#ff8ad8', '#7fe8ff', '#ffffff'], hype: 0.9, scratch: 0.2 }, bpm: 128 },
+    look: { body: 'models/bands/dj-mello.json', accessory: 'none', accent: '#ffb8ea', palette: ['#ff8ad8', '#7fe8ff', '#ffffff'], hype: 0.9, scratch: 0.2,
+      way: { groove: 'g-twist', drop: ['wide', 'pump', 'heart'], hop: 0.14, nod: 0.05 } }, bpm: 128 },
   // ---- live rock bands: real line-ups and stage habits, original performers (see src/config/bands.ts)
   // Linkin Park: only songs sung by Chester Bennington
   { name: 'Linkin Park', genre: 'Nu metal / alternative rock', band: BANDS['Linkin Park'], tribute: true, tributeTo: 'Chester Bennington, 1976–2017', message: 'Love you Chester',

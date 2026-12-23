@@ -16,4 +16,9 @@ for (const f of walk(src).filter((f) => f.endsWith('.glb'))) {
   manifest[rel.split(path.sep).join('/')] = crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex').slice(0, 12);
   console.log(dest, (fs.statSync(dest).size / 1e6).toFixed(2), 'MB');
 }
+// everyone's own way of moving (scripts/people/motions.py), in one file
+const motions = fs.readdirSync(path.join(src, 'motions')).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(src, 'motions', f), 'utf8')));
+const all = JSON.stringify(motions);
+fs.writeFileSync(path.join(out, 'motions.json'), all);
+manifest['motions.json'] = crypto.createHash('sha1').update(all).digest('hex').slice(0, 12);
 fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 1));
