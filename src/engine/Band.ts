@@ -15,6 +15,7 @@ import type { AudioFeatures, SongNow } from '../audio/Analyzer';
 import type { BandMember, BandSpec, FreeArm, RapFlow, RapHand, StageWay } from '../config/bands';
 import { motionClip, type Motion } from './motions';
 import { smoothed } from './smooth';
+import { around, type Spot } from './around';
 import { FOCUS, STAGE } from './Stage';
 import { BACKING, LEAD, RAP } from '../audio/score';
 import { Face } from './Face';
@@ -224,6 +225,8 @@ class Member {
   /** singing out loud, and the head going up for a long note: eased, 0..1 */
   belt = 0;
   headUp = 0;
+  /** round whatever stands in the way */
+  route: ((from: Spot, to: Spot) => Spot) | null = null;
   /** the free hand while rapping: eased in and out */
   rap = 0;
   readonly arms: { L: Arm; R: Arm };
@@ -449,9 +452,10 @@ class Member {
 
   /** walk towards `goal`, turning to face where they go, then to `faceYaw` */
   move(dt: number) {
-    const dx = this.goal.x - this.pos.x, dz = this.goal.z - this.pos.z;
-    const dist = Math.hypot(dx, dz);
-    this.walking = dist > 0.12;
+    this.walking = Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z) > 0.12;
+    const to = (this.walking && this.route?.(this.pos, this.goal)) || this.goal;
+    const dx = to.x - this.pos.x, dz = to.z - this.pos.z;
+    const dist = Math.max(1e-6, Math.hypot(dx, dz));
     let want = this.faceYaw;
     if (this.walking) {
       const step = Math.min(dist, this.pace * dt);
@@ -881,6 +885,8 @@ export class Band {
       put(rig.root, px, FLOOR, pz, spec.piano.facing);
       put(K.makeMicStand(v.sitHip + 0.75, mats), px + Math.sin(spec.piano.facing) * 0.55 + Math.cos(spec.piano.facing) * 0.45, FLOOR, pz + Math.cos(spec.piano.facing) * 0.55 - Math.sin(spec.piano.facing) * 0.45, spec.piano.facing + Math.PI);
       this.piano = { ...rig, seat: new THREE.Vector3(px, 0, pz), facing: spec.piano.facing };
+      const { seat, facing } = this.piano;
+      for (const m of this.members) m.route = (from, to) => around(from, to, seat, facing);
     }
     if (v && spec.bigDrum) {
       const [bx, bz] = spec.bigDrum;
@@ -1161,7 +1167,11 @@ export class Band {
     }
     if (this.spec.callAndResponse && !busy && (st === 'breakdown' || st === 'calm')) {
       v.mode = 'call';
-      v.goal.set(0, 0, -11.6);
+      const how = this.spec.callAndResponse;
+      if (how === 'sections') v.goal.set([-3.6, 0, 3.6, 0][Math.floor(f.beatCount / 8) % 4], 0, -11.6);
+      else if (how === 'run') v.goal.set(Math.floor(f.beatCount / 16) % 2 ? 4.2 : -4.2, 0, -11.6);
+      else if (how === 'still' || how === 'nod') v.goal.set(v.home.x, 0, Math.max(v.home.z, -12.2));
+      else v.goal.set(0, 0, -11.6);
       return;
     }
     if (this.micSpots.length) {
@@ -1456,19 +1466,61 @@ export class Band {
         // call and response: sing a line, then hold the mic out to the crowd for theirs
         const bar = Math.floor(f.beatCount / 4);
         const crowdTurn = song ? !micUp && song.since < 9 : bar % 2 === 1;
-        clip = 'idle';
-        m.faceYaw = 0;
-        if (crowdTurn) {
-          const sh = shoulder(m.arms.R);
-          rightIK = sh.addScaledVector(fwd, 0.55).addScaledVector(up, 0.25);
-          micToMouth = false;
-          const shl = shoulder(m.arms.L);
-          leftIK = shl.addScaledVector(up, 0.5).addScaledVector(m.local(1, 0, 0), 0.15);
-          this.crowdMood = 3;
-        } else {
-          micToMouth = !song || micUp;
-          const shl = shoulder(m.arms.L);
-          leftIK = shl.addScaledVector(fwd, 0.35).addScaledVector(up, 0.18).addScaledVector(m.local(1, 0, 0), 0.25);
+        const how = this.spec.callAndResponse;
+        clip = arrived ? 'idle' : m.stride;
+        m.faceYaw = how === 'sections' || how === 'run' ? m.pos.x * 0.11 : 0;
+        const slow = Math.sin((beatT * Math.PI) / 2), shR = shoulder(m.arms.R), shL = shoulder(m.arms.L);
+        // over their heads to the crowd, or only let down
+        const micOut = (reach: number, high: number) => { rightIK = shR.addScaledVector(fwd, reach).addScaledVector(up, high); };
+        micToMouth = !crowdTurn && (!song || micUp);
+        if (crowdTurn) this.crowdMood = how === 'wave' ? 4 : 3;
+        switch (how) {
+          case 'ayoh':
+            if (crowdTurn) {
+              micOut(0.24, -0.3);
+              leftIK = shL.addScaledVector(fwd, 0.44).addScaledVector(up, 0.1).addScaledVector(left, 0.3 * slow);
+            } else {
+              m.headUp += (1 - m.headUp) * damp(9, dt);
+              leftFist = true;
+              leftIK = shL.addScaledVector(up, 0.54).addScaledVector(fwd, 0.1).addScaledVector(left, 0.12);
+            }
+            break;
+          case 'wave':
+            if (crowdTurn) micOut(0.45, 0.12);
+            leftIK = shL.addScaledVector(up, 0.47).addScaledVector(fwd, 0.1).addScaledVector(left, 0.08 + 0.3 * slow);
+            break;
+          case 'hands': {
+            // from the waist to over the head, and again
+            const rise = 0.5 - 0.5 * Math.cos((beatT * Math.PI) / 2);
+            if (crowdTurn) micOut(0.3, -0.2);
+            leftIK = shL.addScaledVector(up, -0.2 + 0.68 * rise).addScaledVector(fwd, 0.36 - 0.18 * rise).addScaledVector(left, 0.18);
+            break;
+          }
+          case 'sections':
+            leftPose = 'point';
+            if (crowdTurn) micOut(0.5, 0.05);
+            leftIK = shL.addScaledVector(fwd, 0.5).addScaledVector(up, 0.12 + 0.04 * pulse).addScaledVector(left, 0.12);
+            break;
+          case 'bounce':
+            if (crowdTurn) micOut(0.4, 0.2);
+            if (arrived && crowdTurn) m.lift = 0.09 * Math.abs(Math.sin(beatT * Math.PI));
+            leftIK = shL.addScaledVector(up, 0.3 + 0.22 * pulse).addScaledVector(fwd, 0.36 - 0.12 * pulse).addScaledVector(left, 0.08);
+            break;
+          case 'run':
+            if (crowdTurn) micOut(0.42, 0.34);
+            leftIK = shL.addScaledVector(left, 0.44).addScaledVector(up, 0.24 + 0.05 * pulse).addScaledVector(fwd, 0.14);
+            break;
+          case 'nod':
+            if (crowdTurn) micOut(0.28, -0.24);
+            leftIK = shL.addScaledVector(fwd, 0.38).addScaledVector(up, -0.16 + 0.03 * pulse).addScaledVector(left, 0.2);
+            break;
+          case 'still':
+            if (crowdTurn) micOut(0.24, -0.32);
+            break;
+          default:
+            // out over the front row, the other hand asking for more
+            if (crowdTurn) micOut(0.55, 0.12);
+            leftIK = crowdTurn ? shL.addScaledVector(fwd, 0.4 - 0.12 * pulse).addScaledVector(up, 0.04 + 0.16 * pulse).addScaledVector(left, 0.14) : shL.addScaledVector(fwd, 0.35).addScaledVector(up, 0.18).addScaledVector(left, 0.25);
         }
         break;
       }

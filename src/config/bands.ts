@@ -125,6 +125,15 @@ export interface StageWay {
   loud: FreeArm[];
 }
 
+/**
+ * How a singer gets the crowd to answer (sources: docs/bands/README.md):
+ * sing: the mic held out over the front row; ayoh: head back and a fist up, then a hand sweeping over everyone;
+ * wave: an arm swung side to side for all to follow; hands: lifting everybody's hands; sections: one part of the
+ * crowd after the other; bounce: pumping the arm and jumping; run: to one end, then the other; nod: stands, nods
+ * and opens a hand; still: hardly moves, just lowers the mic
+ */
+export type CallWay = 'sing' | 'ayoh' | 'wave' | 'hands' | 'sections' | 'bounce' | 'run' | 'nod' | 'still';
+
 export interface BandSpec {
   members: BandMember[];
   /** what the show is based on */
@@ -147,8 +156,8 @@ export interface BandSpec {
   wristbands?: boolean;
   /** confetti over the crowd on the big moments */
   confetti?: boolean;
-  /** the singer leads the crowd in call and response on the quiet parts */
-  callAndResponse?: boolean;
+  /** the singer leads the crowd in call and response on the quiet parts, in their own way */
+  callAndResponse?: CallWay;
   /** long instrumental jams: on the quiet parts the players turn in to face the drummer */
   jams?: boolean;
   /** rows of round white lamps along the steps in front of the drums */
@@ -160,7 +169,7 @@ export interface BandSpec {
 export const BANDS: Record<string, BandSpec> = {
   'Linkin Park': {
     basis: 'Milton Keynes Bowl, 29 June 2008',
-    callAndResponse: true,
+    callAndResponse: 'sing',
     headbang: 0.6,
     stage: { sings: 'moving', speed: 1.5, wide: 7.5, dash: 0.3, tricks: 0.3, foot: 0.35, kneel: 0.3, lean: 1.5, arch: 0.6, soft: ['none', 'offer', 'none'], loud: ['both', 'both', 'wide'] },
     members: [
@@ -189,7 +198,7 @@ export const BANDS: Record<string, BandSpec> = {
     lamps: true,
     piano: { at: [-6.6, -14.6], facing: Math.PI / 2 },
     stickMic: true,
-    callAndResponse: true,
+    callAndResponse: 'ayoh',
     headbang: 0,
     stage: { sings: 'planted', speed: 1.35, wide: 7, dash: 0.5, tricks: 0.4, lean: 0.3, arch: 1.9, soft: ['none', 'offer', 'none'], loud: ['raise', 'fist', 'wide'] },
     members: [
@@ -293,7 +302,7 @@ export const BANDS: Record<string, BandSpec> = {
     basis: 'Etihad Park, Abu Dhabi, 7 December 2024',
     rap: true,
     flow: { walk: 'pace', speed: 1.6, wide: 5, hunch: 0.2, dip: 0.05, low: 0.03, jump: 0.14, hands: ['chop', 'point', 'chop', 'over'], change: 4, size: 1.1, fast: true, breaks: ['kneel', 'heart'] },
-    callAndResponse: true,
+    callAndResponse: 'bounce',
     headbang: 0.2,
     members: [
       { role: 'vocals', id: 'em-vox', at: [0, -12.2], mood: { grimace: 0.7, brow: -0.7 }, moves: { walk: 'w-stern' }, style: 'roam' },
@@ -309,7 +318,7 @@ export const BANDS: Record<string, BandSpec> = {
     basis: 'Magna Carter World Tour (2013–14)',
     rap: true,
     flow: { walk: 'stroll', speed: 1.05, wide: 5.5, dip: 0.018, still: true, hands: ['sweep', 'low', 'sweep', 'point'], change: 8, size: 0.85, breaks: ['brush'] },
-    callAndResponse: true,
+    callAndResponse: 'sections',
     headbang: 0.2,
     members: [
       { role: 'vocals', id: 'jz-vox', at: [0, -12.2], mood: { grimace: 0.25, lids: 0.12 }, moves: { walk: 'w-toocool', stand: 's-still' }, style: 'roam' },
@@ -338,7 +347,7 @@ export const BANDS: Record<string, BandSpec> = {
     basis: 'live shows with DJ Green Lantern and a band (2012)',
     rap: true,
     flow: { walk: 'stroll', speed: 1.3, wide: 6, dip: 0.022, still: true, hands: ['bounce', 'sweep', 'raise'], change: 8, size: 0.9 },
-    callAndResponse: true,
+    callAndResponse: 'hands',
     headbang: 0.2,
     members: [
       { role: 'vocals', id: 'ns-vox', at: [0, -12.2], mood: { grimace: 0.25, lids: 0.08 }, moves: { walk: 'w-attitude' }, style: 'roam' },
@@ -363,7 +372,7 @@ export const BANDS: Record<string, BandSpec> = {
     basis: 'live shows of 1995 with Puff Daddy, Lil’ Cease and DJ Big Kap',
     rap: true,
     flow: { walk: 'plant', speed: 0.8, wide: 0.5, dip: 0.014, nod: 1.7, still: true, hands: ['low', 'low', 'sweep'], change: 16, size: 0.7 },
-    callAndResponse: true,
+    callAndResponse: 'still',
     headbang: 0.15,
     members: [
       { role: 'vocals', id: 'bg-vox', at: [0, -12.2], mood: { grimace: 0.2, lids: 0.25 }, moves: { walk: 'w-heavy', stand: 's-strong' } },
@@ -388,7 +397,7 @@ export const BANDS: Record<string, BandSpec> = {
     basis: 'It’s All a Blur Tour (2023)',
     rap: true,
     flow: { walk: 'dash', speed: 2.8, wide: 7, dip: 0.04, jump: 0.16, hands: ['sweep', 'over', 'bounce'], change: 8, size: 1.1, breaks: ['circles'] },
-    callAndResponse: true,
+    callAndResponse: 'run',
     headbang: 0.2,
     members: [{ role: 'vocals', id: 'dr-vox', at: [0, -12.2], mood: { grimace: 0.3, smile: 0.4, closed: 0.8 }, moves: { walk: 'w-bouncy', run: 'r-run' }, style: 'runner' }],
   },
@@ -396,7 +405,7 @@ export const BANDS: Record<string, BandSpec> = {
     basis: 'live band shows in Colorado, March 2012',
     rap: true,
     flow: { walk: 'stroll', speed: 0.85, wide: 3.5, dip: 0.03, nod: 0.7, still: true, hands: ['elbows', 'elbows', 'raise', 'sweep'], change: 8, size: 0.85, breaks: ['footwork'] },
-    callAndResponse: true,
+    callAndResponse: 'wave',
     headbang: 0.15,
     members: [
       { role: 'vocals', id: 'sd-vox', at: [0, -12.2], mood: { grimace: 0.1, lids: 0.3, smile: 0.3 }, moves: { walk: 'w-gangly', stand: 's-gangly' }, style: 'roam' },
@@ -426,7 +435,7 @@ export const BANDS: Record<string, BandSpec> = {
     basis: 'The Final Lap Tour (2023)',
     rap: true,
     flow: { walk: 'stroll', speed: 1.15, wide: 4, dip: 0.03, nod: 1.8, jump: 0.1, still: true, hands: ['low', 'bounce', 'over'], change: 8, size: 1.05 },
-    callAndResponse: true,
+    callAndResponse: 'nod',
     confetti: true,
     headbang: 0.2,
     members: [

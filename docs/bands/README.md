@@ -86,6 +86,23 @@ Rebuild after changing what an act plays: edit `src/config/setlist.json`, then r
 | Nicki Minaj | "sings, raps, dances" ([KQED](https://www.kqed.org/arts/13953284/nicki-minaj-review-oakland-arena-pink-friday-2-tour)) with dancers in formation | shifts with her dancers, does their figure between lines |
 | 50 Cent | nodding and smiling at the crowd, "sauntered" ([XXL](https://www.xxlmag.com/50-cent-g-unit-official-reunion-show-review/)); jumping with the music ([Gulf News](https://gulfnews.com/amp/story/general%2Fa-big-bang-50-cent-live-in-dubai-1.219097)) | a slow walk, the deepest nod, jumps on the loud parts |
 
+## How each act gets the crowd to answer
+
+`callAndResponse` in `src/config/bands.ts`, on the quiet parts. The hand shapes are ours; "our choice" means no source was found.
+Sources marked * were read only as a search result's summary, not the page itself.
+
+| Act | What the sources say | What ours does |
+|---|---|---|
+| Queen | "aaay-o" at varying pitches, waiting for the crowd to chant it back ([History](https://www.history.com/articles/freddie-mercury-queen-live-aid-performance-1985)*); fist in the air ([uDiscover](https://www.udiscovermusic.com/stories/queen-live-aid-concert-performance/)*) | head back, fist straight up; then lets the mic down and sweeps a hand over everyone |
+| Snoop Dogg | asks fans to wave their hands from side to side, call and response ([Las Vegas Sun](https://lasvegassun.com/news/2005/jan/24/snoop-dogg-rolls-through-show-at-house-of-blues/)*) | swings an arm side to side, the crowd waves along |
+| Eminem | the crowd bounced like a trampoline ([Tone Deaf](https://tonedeaf.thebrag.com/?p=526435)*) | pumps an arm over his head and jumps with them |
+| JAY-Z | plays up to each section of the crowd (Complex, above) | walks to one part after the other, points and gives them the mic |
+| Drake | runs across the stage (The AU Review, above) | runs to one end, then the other, mic up in the air |
+| 50 Cent | nodding and smiling at the crowd (XXL, above) | stands, nods, opens a hand |
+| The Notorious B.I.G. | "barely moves" (A.V. Club, above) | stays put and only lowers the mic |
+| Nas | our choice | lifts everybody's hands |
+| Linkin Park | the crowd sings along (Road to Revolution, above); how the singer asked for it is our choice | holds the mic out over the front row |
+
 ## How each rock singer holds the stage
 
 | Singer | What the sources say | What ours does |
