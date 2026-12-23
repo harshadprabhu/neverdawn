@@ -45,7 +45,6 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Spatial (HRTF) audio and device-specific processing | 🔜 | phase 2 |
 | Join the Crowd avatars, VIP queue | 🔜 | phase 3 (needs a real-time server) |
 | Sign-in, profiles, private parties, multiplayer | 🔜 | phase 4 |
-| Casting, phone-as-remote | 🔜 | phase 5 |
 | Spotify: 10 top-artist picks in the Music panel | 🟡 | official Spotify embed player. Inside claude.ai the embed is blocked by the page rules, so it falls back to an Open in Spotify link; the in-page player needs the festival on its own website. While Spotify plays, the show runs on its own beat clock: Spotify's rules forbid analysing or syncing to its audio |
 
 ## Round 3 (Neverdawn, 21 Dec 2026)
@@ -101,8 +100,6 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | DJ dances on the beat | the DJ's dance loop is locked to the beat grid, not only to its speed |
 | Smoother crowd | near dancers blend between baked frames; far dancers blend between one pose per beat |
 | Sharper far crowd | far-crowd sprites rendered larger (up to ~2x on Low/Medium) with anti-aliased edges and no dark fringes |
-| TV link no longer hangs | opening the #tv link without a tap no longer waits forever for sound permission |
-| Cast button | without Google Cast: the TV's own web browser opens neverdawn.live/tv (tv.html, src/tv), which shows a number; typed on the phone or computer (src/ui/cast.ts), PeerJS connects the two directly. The TV gets the picture at 540 to 1080 lines and the page's own sounds, plays the song itself, and shows the words of Sing along; the show goes by the TV's music, drawn 0.1 s ahead. Next time one tap is enough. The page has to stay open and in front. A TV without a browser can only mirror the screen |
 | One show at a time | tapping Enter and then a DJ quickly no longer starts two shows |
 
 ## Homepage and entrance (21 Dec 2026, late)

@@ -17,7 +17,7 @@ clearly marked as real people, server-authoritative free VIP queue (10 slots, 30
 **Phase 4 — social**: optional Google/Apple sign-in (token verified server-side), profiles, private parties with
 codes, synced playback and avatars, reactions, basic moderation, account and data deletion.
 
-**Phase 5 — big screens**: TV layout, Google Cast / AirPlay where supported, phone as remote.
+**Phase 5 — big screens**: TV layout. (Casting was tried and taken out in December 2026.)
 
 **Phase 6 — production readiness**: cross-browser, mobile, performance, audio, multiplayer, security, accessibility
 and reconnection testing.
