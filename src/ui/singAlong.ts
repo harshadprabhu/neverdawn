@@ -34,7 +34,7 @@ export class SingAlong {
   private readonly next: HTMLElement;
 
   /** `clock`: where the song is, seconds; `say`: a short message to the visitor */
-  constructor(private readonly box: HTMLElement, private readonly button: HTMLElement, private readonly clock: () => number, private readonly say: (m: string) => void) {
+  constructor(private readonly box: HTMLElement, private readonly button: HTMLElement, private readonly clock: () => number, private readonly say: (m: string) => void, private readonly tv: (now: string, next: string, sung: number) => void) {
     this.now = box.appendChild(Object.assign(document.createElement('p'), { className: 'sa-now' }));
     this.next = box.appendChild(Object.assign(document.createElement('p'), { className: 'sa-next' }));
     button.addEventListener('click', () => this.set(!this.on));
@@ -62,6 +62,8 @@ export class SingAlong {
     this.rows = [];
     this.shown = -2;
     this.box.hidden = true;
+    this.told = '';
+    this.tv('', '', 0);
     if (!this.on || s === undefined) return;
     if (!s?.l || !s.v?.length) return tell ? this.say('No sing along for this song yet.') : undefined;
     try {
@@ -81,6 +83,18 @@ export class SingAlong {
     }
   }
 
+  /** the TV hears of a change at most ten times a second */
+  private told = '';
+  private toldAt = 0;
+  private tellTv(sung: number) {
+    const now = this.box.hidden || this.box.classList.contains('empty') ? ['', ''] : [this.now.textContent!, this.next.textContent!];
+    const all = `${now}${sung.toFixed(0)}`, t = performance.now();
+    if (all === this.told || t - this.toldAt < 100) return;
+    this.told = all;
+    this.toldAt = t;
+    this.tv(now[0], now[1], Math.round(sung));
+  }
+
   private draw = () => {
     this.raf = requestAnimationFrame(this.draw);
     const t = this.clock(), r = this.rows;
@@ -96,11 +110,14 @@ export class SingAlong {
       this.next.textContent = i < -1 ? '' : (r[i + 1]?.[2] ?? '');
       this.box.classList.toggle('empty', i < -1);
     }
+    let sung = 0;
     if (i >= 0) {
       const u = Math.max(0, Math.min(1, (t - r[i][0]) / (r[i][1] - r[i][0])));
-      this.now.style.setProperty('--sung', `${(u * 100).toFixed(1)}%`);
+      sung = u * 100;
+      this.now.style.setProperty('--sung', `${sung.toFixed(1)}%`);
       if (t > r[i][1] + 1.2 && this.now.textContent) { this.now.textContent = ''; }
     }
+    this.tellTv(sung);
   };
 
   destroy() {

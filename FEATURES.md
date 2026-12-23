@@ -102,7 +102,7 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 | Smoother crowd | near dancers blend between baked frames; far dancers blend between one pose per beat |
 | Sharper far crowd | far-crowd sprites rendered larger (up to ~2x on Low/Medium) with anti-aliased edges and no dark fringes |
 | TV link no longer hangs | opening the #tv link without a tap no longer waits forever for sound permission |
-| Cast button | opens the browser's list of TVs at once (Chrome and Edge on a computer); the TV runs a copy of the show, with the sound, that follows this page (act, song, moment, pause, view), and this page goes quiet and stays as the remote. Chrome on Android only opens that list for apps registered with Google Cast, and iPhones not at all: there it says how to mirror the screen |
+| Cast button | without Google Cast: the TV's own web browser opens neverdawn.live/tv (tv.html, src/tv), which shows a number; typed on the phone or computer (src/ui/cast.ts), PeerJS connects the two directly. The TV gets the picture at 540 to 1080 lines and the page's own sounds, plays the song itself, and shows the words of Sing along; the show goes by the TV's music, drawn 0.1 s ahead. Next time one tap is enough. The page has to stay open and in front. A TV without a browser can only mirror the screen |
 | One show at a time | tapping Enter and then a DJ quickly no longer starts two shows |
 
 ## Homepage and entrance (21 Dec 2026, late)

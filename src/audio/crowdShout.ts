@@ -107,12 +107,12 @@ function claps(ctx: AudioContext, out: AudioNode, t0: number, count: number, bea
 }
 
 /** Play a shout-out. Returns how long the moment lasts, in seconds. */
-export function playShout(ctx: AudioContext, kind: ShoutKind, bpm: number, volume = 0.9): number {
+export function playShout(ctx: AudioContext, kind: ShoutKind, bpm: number, to: AudioNode = ctx.destination, volume = 0.9): number {
   void ctx.resume();
   const out = ctx.createGain();
   out.gain.value = volume;
   const comp = ctx.createDynamicsCompressor();
-  out.connect(comp).connect(ctx.destination);
+  out.connect(comp).connect(to);
   const t0 = ctx.currentTime + 0.03;
   const beat = 60 / Math.max(80, bpm || 126);
   switch (kind) {
