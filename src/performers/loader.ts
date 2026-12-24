@@ -75,8 +75,8 @@ export async function loadOwn(id: string, quality: QualityLevel, front = true): 
     if (globalThis.crypto?.subtle && (await sha256(bytes)) !== f.sha256) { await dropModel(url, f.sha256.slice(0, 12)); throw new Error("this isn't the approved file (the checksum differs)"); }
     const g = await parseModel(bytes);
     g.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) m.envMapIntensity = 0.8; });
-    if (entry === CAST.test) g.scene.traverse(roundBody); // (the test performer wears the same coarse clothes as the stand-ins)
-    if (quality !== "low") enrichMaterials(g.scene);
+    if (entry === CAST.test) mannequin(g.scene);
+    else if (quality !== "low") enrichMaterials(g.scene);
     g.animations = []; // everyone on this stage moves with the show's own clips
     g.userData.own = new OwnPerformer(entry, g.scene);
     return g;
@@ -86,6 +86,22 @@ export async function loadOwn(id: string, quality: QualityLevel, front = true): 
   }
 }
 const sha256 = async (b: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+/** The test performer is nobody, and looks it: a plain grey shop-window figure, so no one is taken for a real person. */
+function mannequin(root: THREE.Object3D) {
+  const grey = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0, envMapIntensity: 0.8 });
+  const body = grey("#a9adb3"), clothes = grey("#5b6068");
+  root.traverse(roundBody); // (in the same coarse clothes as the stand-ins)
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isMesh) return;
+    const old = m.material as THREE.MeshStandardMaterial, worn = old.name === "Clothes";
+    m.material = worn ? clothes : body;
+    if (worn) clothes.normalMap = old.normalMap; // (the folds)
+    old.map?.dispose();
+    old.dispose();
+  });
+}
 
 /** Where the lips meet: the middle of what a pout moves, brought to the front of it. */
 export function findLips(root: THREE.Object3D, entry: Pick<CastEntry, "facialMorphs">): THREE.Vector3 {
