@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { closeLoop } from './motions';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 // Stored as JSON-wrapped GLB (see scripts/pack-models.mjs): the page host serves .json, not .glb.
@@ -201,7 +202,7 @@ export function bakeVariant(gltf: GLTF): BakedVariant {
 
   // a clip named "Dance (groove)|8" loops over exactly eight beats of its own dance
   const byName = (n: string) => gltf.animations.find((a) => a.name === n || a.name.startsWith(n + '|'));
-  const clips = CLIPS.map((n) => byName(n) ?? byName('Dance (groove)') ?? gltf.animations[0]);
+  const clips = CLIPS.map((n) => closeLoop(byName(n) ?? byName('Dance (groove)') ?? gltf.animations[0]));
   const clipBeats = clips.map((c) => +(c.name.split('|')[1] ?? 0));
   const frameStart: number[] = [];
   const frameCount: number[] = [];

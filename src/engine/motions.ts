@@ -51,3 +51,30 @@ export function loadMotions(): Promise<Map<string, Motion>> {
     return new Map();
   }));
 }
+
+const closed = new WeakSet<THREE.AnimationClip>();
+/**
+ * A clip that is played over and over has to end where it begins, or every repeat is a jump. Some of the
+ * library's don't (after "Cheer" the hands are 90 cm from where they started): the last part is led back.
+ */
+export function closeLoop(clip: THREE.AnimationClip) {
+  if (closed.has(clip)) return clip;
+  closed.add(clip);
+  const end = clip.duration, lead = Math.min(0.6, end * 0.25), from = end - lead, steps = Math.ceil(lead * 30);
+  const a = new THREE.Quaternion(), b = new THREE.Quaternion();
+  for (const t of clip.tracks) {
+    const n = t.getValueSize(), at = (t as unknown as { createInterpolant(): THREE.Interpolant }).createInterpolant(), first = Array.from(at.evaluate(0) as ArrayLike<number>), last = Array.from(at.evaluate(end) as ArrayLike<number>);
+    if (n === 4 ? a.fromArray(first).angleTo(b.fromArray(last)) < 0.01 : first.every((x, i) => Math.abs(x - last[i]) < 0.002)) continue;
+    const keep = Array.from(t.times).filter((s) => s < from).length;
+    const times = Array.from(t.times.slice(0, keep)), values = Array.from(t.values.slice(0, keep * n));
+    a.fromArray(first);
+    for (let i = 0; i <= steps; i++) {
+      const s = from + (lead * i) / steps, k = THREE.MathUtils.smoothstep(i / steps, 0, 1), v = Array.from(at.evaluate(s) as ArrayLike<number>);
+      times.push(s);
+      values.push(...(n === 4 ? b.fromArray(v).slerp(a, k).toArray() : v.map((x, c) => x + (first[c] - x) * k)));
+    }
+    t.times = new Float32Array(times);
+    t.values = new Float32Array(values);
+  }
+  return clip;
+}

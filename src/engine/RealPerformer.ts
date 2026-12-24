@@ -13,7 +13,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { AudioFeatures } from '../audio/Analyzer';
 import type { PerformerConfig } from '../config/performers';
 import type { ActLook, DeckWay, DropMove } from '../config/spotify';
-import { motionClip, type Motion } from './motions';
+import { closeLoop, motionClip, type Motion } from './motions';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Booth } from './Booth';
 import { Face, type Acting } from './Face';
@@ -146,6 +146,7 @@ export class RealPerformer {
       // "Dance (groove)|8" loops over exactly eight beats
       let clip = gltf.animations.find((a) => a.name.split('|')[0] === n);
       if (!clip) continue;
+      closeLoop(clip);
       if (Math.abs(legs - 1) > 0.004) {
         clip = clip.clone();
         for (const t of clip.tracks) if (t.name === 'Hips.position') t.values = t.values.map((v) => v * legs);
