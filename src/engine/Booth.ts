@@ -63,7 +63,7 @@ export class Booth {
     const body = new THREE.Mesh(new RoundedBoxGeometry(2.6, 1.0, 0.75, 3, 0.05), shell);
     body.position.set(0, STAGE.floorY + 0.5, cz - 0.05);
     g.add(body);
-    this.facade = makeLedMaterial(show, { cols: 104, rows: 36, aspect: 2.6 / 0.9, text: ledText, brightness: 1.1 });
+    this.facade = makeLedMaterial(show, { aspect: 2.6 / 0.9, text: ledText, brightness: 1.1 });
     this.facade.uniforms.uMix.value.set(0.2, 0.9, 0.3, 0);
     const front = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.88), this.facade);
     front.position.set(0, STAGE.floorY + 0.5, cz + 0.335);

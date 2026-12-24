@@ -160,7 +160,7 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 ## The set and the front row (22 Dec 2026)
 
 - Up to 25 of each act's best-known songs, from official YouTube uploads (`src/config/setlist.json`). When an act's last song ends, the next act comes on; songs that YouTube blocks are skipped.
-- Front row: a fifth view, from a seat at the front with the whole stage in frame (drag to look round, pinch to zoom). Cinema cuts to it as well.
+- Front: a fifth view, from a crane over the front rows. It opens on the whole stage, glides in until the performers are twice the size with all of them still in frame, and out again; it waits while someone drags or zooms. With "reduced motion" set on the device it stands still.
 
 ## Music (22 Dec 2026)
 - The 21 DJs and bands play full songs from official YouTube uploads (`src/config/setlist.json`), up to 25 each, in our own small player: song, progress as a string of stage lights, shuffle, previous, play, next. YouTube's video is hidden at the owner's request; YouTube may still play its adverts.
@@ -171,7 +171,9 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - A music video often opens with a scene before the song. The lyrics database files the record's times under the video's length too, so the words came early (In Da Club: 43 s). The builder now compares every timing with the record's and takes the one made for the video; it lists the videos where only the record's times are known. 106 of those songs now play the artist's official album audio on YouTube (their "Topic" channel), which starts where the record does; the music video stays as the spare (third entry in setlist.json) and plays if the audio is refused somewhere.
 - The voice comes in about 0.2 s after a lyric's written time (measured on 136 songs), so the lips wait for it. Long notes are held open to their end. The head goes up only on long loud notes; the rapper's free hand moves on the beat through the whole verse.
 - Lips make the sounds of the words, from a pronouncing dictionary: seven vowel shapes, glides, and the consonants an eye can read (m b p, f v, w r, s sh ch, t d n l th), before and after the vowel. Brows, cheeks, nose, eyelids and gaze move too, the skin folds with them, and each artist has a usual expression.
-- Every artist moves their own way: 40 short recordings of real people's movement (walks, runs, stances, boxing, kicks, jumps) are shared out to match what reviews say of each artist, and rock singers and DJs have their own habits on stage (docs/bands/README.md).
+- Every artist moves their own way: 79 short recordings of real people's movement (walks, runs, stances, talking with the hands, dancing, boxing, kicks, jumps). The signature ones match what reviews say of each artist (docs/bands/README.md); the rest are shared out so that no two people in an act have one in common and nobody does the same thing twice running (`src/engine/moves.ts`).
+- Bodies behave like bodies (`src/engine/life.ts`): the weight goes from leg to leg, feet stay where they stand and step after the body, the chest goes with the hands, the eyes find someone and the head follows, a breath comes before each line, and everyone is a little behind the beat by their own amount.
+- The big screens show a smooth, sharp picture instead of LED dots.
 - On a loud line the singer stops, faces the crowd, tips the head back and sings with the mouth wide. Loud is measured against the song's other lines, or it's the chorus where a record keeps one steady level.
 - DJs sing along too, chin up on the loud lines.
 - Drum strokes, fills and the bass-drum foot land on the song's beat where one could be found, harder where the record hits harder. Cameras go to the drummer or the strings when they lead.

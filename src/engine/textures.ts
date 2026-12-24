@@ -61,7 +61,8 @@ export function brushedTexture() {
 }
 
 /** White text on black, used as a mask on LED surfaces. */
-export function textMask(text: string, w = 1024, h = 256, font = '900 170px "Big Shoulders Display", "Arial Black", sans-serif') {
+/** the letters of a name, white on black: big enough to stay sharp on a screen 26 m wide (one channel, so that costs little) */
+export function textMask(text: string, w = 2048, h = 512, font = '900 340px "Big Shoulders Display", "Arial Black", sans-serif') {
   const [c, g] = canvas(w, h);
   g.fillStyle = '#000';
   g.fillRect(0, 0, w, h);
@@ -69,13 +70,14 @@ export function textMask(text: string, w = 1024, h = 256, font = '900 170px "Big
   g.font = font;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  (g as any).letterSpacing = '12px';
+  (g as any).letterSpacing = '24px';
   const tw = g.measureText(text).width;
   if (tw > w * 0.92) g.setTransform((w * 0.92) / tw, 0, 0, 1, (w / 2) * (1 - (w * 0.92) / tw), 0);
-  g.fillText(text, w / 2, h / 2 + 6);
+  g.fillText(text, w / 2, h / 2 + h / 43);
   g.setTransform(1, 0, 0, 1, 0, 0);
   const t = new THREE.CanvasTexture(c);
-  t.anisotropy = 4;
+  t.format = THREE.RedFormat;
+  t.anisotropy = 8;
   return t;
 }
 
@@ -83,23 +85,24 @@ export function textMask(text: string, w = 1024, h = 256, font = '900 170px "Big
 export function messageMask(text: string) {
   const words = text.split(' '), cut = Math.max(1, words.length - 1);
   const lines = [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
-  const [c, g] = canvas(1024, 512);
+  const [c, g] = canvas(2048, 1024);
   g.fillStyle = '#000';
-  g.fillRect(0, 0, 1024, 512);
+  g.fillRect(0, 0, 2048, 1024);
   g.fillStyle = '#fff';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   lines.forEach((l, i) => {
-    g.font = '900 230px "Big Shoulders Display", "Arial Black", sans-serif';
-    const k = Math.min(1, 940 / g.measureText(l).width);
+    g.font = '900 460px "Big Shoulders Display", "Arial Black", sans-serif';
+    const k = Math.min(1, 1880 / g.measureText(l).width);
     g.save();
-    g.translate(512, 138 + i * 240);
+    g.translate(1024, 276 + i * 480);
     g.scale(k, 1);
     g.fillText(l, 0, 0);
     g.restore();
   });
   const t = new THREE.CanvasTexture(c);
-  t.anisotropy = 4;
+  t.format = THREE.RedFormat;
+  t.anisotropy = 8;
   return t;
 }
 

@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLSL_FOG, type Show } from './show';
-import { STAGE, NO_VIDEO } from './Stage';
+import { GLSL_NAMED, STAGE, NO_VIDEO } from './Stage';
 import { messageMask, textMask } from './textures';
 import type { AudioFeatures } from '../audio/Analyzer';
 
@@ -59,7 +59,7 @@ export class MegaStage {
   // ---------------------------------------------------------------------------
   private buildGate() {
     const u = this.show.u;
-    // LED ring: pixels arranged by angle and radius
+    // the ring of light around it
     const ringMat = new THREE.ShaderMaterial({
       uniforms: { ...u, uInner: { value: GATE.inner }, uOuter: { value: GATE.outer } },
       vertexShader: /* glsl */ `
@@ -75,14 +75,7 @@ export class MegaStage {
           float a = atan(vP.y, vP.x);
           float an = a / 6.2831853 + 0.5;
           float rn = clamp((r - uInner) / (uOuter - uInner), 0.0, 1.0);
-          // LED pixel grid
-          float cols = 220.0, rows = 16.0;
-          vec2 cell = vec2(an*cols, rn*rows);
-          vec2 fc = fract(cell) - 0.5;
-          float led = smoothstep(0.5, 0.25, length(fc));
-          vec2 cid = floor(cell);
-          float can = (cid.x + 0.5) / cols;
-          float crn = (cid.y + 0.5) / rows;
+          float can = an, crn = rn;
           // rotating sweep, faster with energy
           float sweep = pow(0.5 + 0.5*sin(can*6.2831853*3.0 - uTime*(0.6 + 2.5*uEnergy)), 6.0);
           // ring of light running outward on every beat
@@ -94,7 +87,8 @@ export class MegaStage {
           vec3 dawn = vec3(1.0, 0.62, 0.25);
           float k = 0.12 + 0.9*sweep*(0.3 + uHigh) + 0.8*wave + 0.9*fill;
           vec3 c = col * k + dawn * uDrop * (0.6 + 0.8*sweep) + vec3(uFlash*0.6);
-          c *= led * 1.6;
+          // (a rounded tube of light: softer towards its two edges)
+          c *= 0.35 + 0.65*sqrt(max(0.0, 1.0 - pow(rn*2.0 - 1.0, 2.0)));
           c = applyFog(c, length(vW - cameraPosition) * 0.6);
           gl_FragColor = vec4(c, 1.0);
         }`,
@@ -119,28 +113,24 @@ export class MegaStage {
         uniform float uTime,uBass,uHigh,uBeat,uPhase,uEnergy,uDrop,uBuild,uFlash;
         uniform vec3 uColA,uColB,uColC; uniform sampler2D uVideo; uniform sampler2D uText; uniform vec3 uMode, uFit;
         varying vec2 vP;
+${GLSL_NAMED}
         void main(){
           vec2 p = vP / ${GATE.inner.toFixed(1)};
           float r = length(p);
-          vec2 g = (p*0.5 + 0.5) * 110.0;
-          vec2 cuv = (floor(g) + 0.5) / 110.0;
-          float led = smoothstep(0.52, 0.2, length(fract(g) - 0.5));
-          vec2 cp = cuv*2.0 - 1.0;
-          float rr = length(cp), a = atan(cp.y, cp.x);
+          vec2 cuv = p*0.5 + 0.5;
+          float rr = r, a = atan(p.y, p.x);
           // beat visuals: a kaleidoscope of rings and petals
           float k = abs(mod(a*3.0/3.14159 + uTime*0.08, 2.0) - 1.0);
           float rings = pow(0.5 + 0.5*sin(rr*14.0 - uTime*(2.0 + 5.0*uEnergy) - uPhase*6.2831), 4.0) * (0.35 + uBass);
           float petals = pow(0.5 + 0.5*sin(k*8.0 + rr*6.0 - uTime*1.5), 6.0) * (0.3 + uHigh);
           vec3 vis = mix(uColA, uColB, rr) * rings + uColC * petals + vec3(1.0, 0.65, 0.3) * uDrop * pow(max(1.0 - rr, 0.0), 2.0) + uColA * 0.06;
           // the name across the middle
-          vec2 tuv = vec2((cuv.x - 0.5)*uFit.x + 0.5, (cuv.y - 0.5 - uFit.z)*uFit.y + 0.5);
-          float txt = (tuv.x > 0.0 && tuv.x < 1.0 && tuv.y > 0.0 && tuv.y < 1.0) ? texture2D(uText, tuv).r : 0.0;
-          vec3 tcol = mix(uColB*0.12 + vis*0.25, vec3(1.0), txt) * (0.75 + 0.5*uBeat);
+          vec3 tcol = named(uColB*0.12 + vis*0.25, cuv, vec4(uFit, 1.0)) * 1.1;
           // live camera feed, centre crop of the portrait picture
           vec2 vuv = vec2(cuv.x, 0.5 + (cuv.y - 0.5)*0.5625);
           vec3 vid = pow(clamp(texture2D(uVideo, vuv).rgb, 0.0, 1.0), vec3(0.4545));
           vec3 col = vis*uMode.z + tcol*uMode.y + vid*uMode.x;
-          col = col * led * 1.5 + vec3(0.012, 0.012, 0.02) + vec3(uFlash*0.4);
+          col = col * 0.8 + vec3(0.006, 0.006, 0.011) + vec3(uFlash*0.4);
           col *= smoothstep(1.0, 0.985, r);
           gl_FragColor = vec4(col, 1.0);
         }`,

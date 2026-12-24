@@ -16,7 +16,7 @@ import type { BandMember, BandSpec, FreeArm, RapFlow, RapHand, StageWay } from '
 import { closeLoop, motionClip, type Motion } from './motions';
 import { roundBody } from './smooth';
 import './skinning';
-import { Life, Spring, turnBone, wander, type Now } from './life';
+import { Life, Spring, turnBone, wander, worldTurn, type Now } from './life';
 import { movesFor, type MoveSet } from './moves';
 import { around, type Spot } from './around';
 import { FOCUS, STAGE } from './Stage';
@@ -920,7 +920,8 @@ class Member {
   private readonly handsAt = [0, 1].map(() => ({ side: 1, w: 0, fwd: 0, up: 0, out: 0, vy: 0, y: 0 }));
 
   /**
-   * The life in the body (life.ts), right after the clip and before the hands and anything else: `hold` is how much of
+   * The life in the body (life.ts), right after the clip and before the hands and anything else (plant comes after it, and
+   * brings every joint's place up to date): `hold` is how much of
    * the head follows their eyes (the rest is the recording's).
    */
   live(dt: number, time: number, now: Omit<Now, 'hands'>, hold: number) {
@@ -938,8 +939,8 @@ class Member {
     this.life.step(dt, time, { ...now, hands: this.handsAt });
     // where the clip has the feet, before the hips move over them
     for (const x of this.feet) {
-      x.leg.hand.getWorldPosition(x.want);
-      x.leg.hand.getWorldQuaternion(x.wantQ);
+      x.want.setFromMatrixPosition(x.leg.hand.matrixWorld);
+      worldTurn(x.leg.hand, x.wantQ);
     }
     const right = this.local(1, 0, 0, _r), ahead = this.local(0, 0, 1, _a), { hips } = this.bone, over = this.life.shift.x;
     if (Math.abs(over) > 1e-4 || Math.abs(this.life.hips) > 1e-4) {
@@ -949,10 +950,8 @@ class Member {
       hips.position.copy(hips.parent!.worldToLocal(p));
       turnBone(hips, ahead, this.life.hips);
     }
-    this.group.updateMatrixWorld(true);
     this.life.wear({ waist: this.waist, chest: this.bone.spine2, collars: this.collars, head: this.bone.head }, right, ahead, this.ahead, this.yaw, hold);
     this.mouthParts.sees = this.life.eyes;
-    this.group.updateMatrixWorld(true);
   }
 
   /**
@@ -991,11 +990,11 @@ class Member {
       const k = THREE.MathUtils.smoothstep(x.k, 0, 1), to = x.want.clone().lerp(x.at, k), flat = x.wantQ.clone().slerp(x.q, k);
       if (x.u < 1) to.y += 0.055 * Math.sin(Math.PI * x.u) * k;
       // the knee keeps pointing where the recording has it (forward, when the leg is too straight to tell)
-      const S = x.leg.upper.getWorldPosition(new THREE.Vector3()), line = x.leg.hand.getWorldPosition(new THREE.Vector3()).sub(S).normalize(), knee = x.leg.fore.getWorldPosition(new THREE.Vector3()).sub(S);
+      x.leg.upper.updateWorldMatrix(true, true);
+      const at = (b: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld), S = at(x.leg.upper), line = at(x.leg.hand).sub(S).normalize(), knee = at(x.leg.fore).sub(S);
       knee.addScaledVector(line, -knee.dot(line)).addScaledVector(this.local((i ? -1 : 1) * 0.16, 0, 1, _v3), 0.03);
       solveArm(x.leg, to, knee, 1);
-      x.leg.upper.updateWorldMatrix(false, true);
-      x.leg.hand.quaternion.copy(x.leg.fore.getWorldQuaternion(_q1).invert().multiply(flat));
+      x.leg.hand.quaternion.copy(worldTurn(x.leg.fore, _q1).invert().multiply(flat));
     });
     this.group.updateMatrixWorld(true);
   }
@@ -2346,6 +2345,7 @@ export class Band {
     m.animate(dt);
     m.group.updateMatrixWorld(true);
     m.live(dt, time, { energy: playing ? 0.6 + 0.4 * f.energy : 0.15, stands: false, sings: false, next: 9, free: 0.9, mate: this.mateOf(m, time), work: playing ? { yaw: 0.15 * wander(time * 0.7, m.life.seed), pitch: 0.4, much: 0.4 } : undefined }, 0.75);
+    m.group.updateMatrixWorld(true);
     const beat = f.beatCount, song = f.song;
     const bar = Math.floor(beat / 4);
     const inBar = beat % 4;

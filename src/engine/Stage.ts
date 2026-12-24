@@ -48,12 +48,21 @@ export const FOCUS = {
 export const NO_VIDEO = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 NO_VIDEO.needsUpdate = true;
 
-/** LED screen material. mode weights: x tunnel, y spectrum bars, z text, w plasma */
-export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; aspect: number; text?: string; brightness?: number }) {
+/** the name on a screen: crisp white letters with a soft glow behind them. `fit`: scale across and up, and lift */
+export const GLSL_NAMED = /* glsl */ `
+      vec3 named(vec3 ground, vec2 uv, vec4 fit){
+        vec2 at = vec2((uv.x-0.5)*fit.x+0.5, (uv.y-0.5-fit.z)*fit.y+0.5);
+        float txt = texture2D(uText, at).r;
+        // (a small copy of the picture is a blurred one)
+        float halo = texture2D(uText, at, 4.5).r * 0.6 + texture2D(uText, at, 6.0).r * 0.4;
+        return mix(ground * (1.0 - 0.45*halo) + mix(uColC, vec3(1.0), 0.25) * halo * (0.3 + 0.25*uBeat), vec3(1.0 + 0.45*uBeat), txt);
+      }`;
+
+/** What a big screen shows: a smooth, sharp picture. mode weights: x tunnel, y spectrum bars, z text, w plasma */
+export function makeLedMaterial(show: Show, opts: { aspect: number; text?: string; brightness?: number }) {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       ...show.u,
-      uRes: { value: new THREE.Vector2(opts.cols, opts.rows) },
       uAspect: { value: opts.aspect },
       uMix: { value: new THREE.Vector4(0, 1, 0, 0) },
       uText: { value: textMask(opts.text ?? 'NEVERDAWN') },
@@ -70,30 +79,31 @@ export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; 
       void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: /* glsl */ `
       uniform float uTime,uBass,uMid,uHigh,uBeat,uPhase,uBeatTime,uEnergy,uDrop,uBuild,uAspect,uBright,uSeed,uFlash;
-      uniform vec3 uColA,uColB,uColC; uniform vec2 uRes; uniform vec4 uMix;
+      uniform vec3 uColA,uColB,uColC; uniform vec4 uMix;
       uniform sampler2D uSpec; uniform sampler2D uText; uniform sampler2D uVideo; uniform float uVideoMix, uFigure; uniform vec4 uFit;
       varying vec2 vUv;
-            // centrepiece for quiet passages: the act's name over geometric light (no figures or shapes of people)
-      vec3 feature(vec2 q, float t, float lift, vec2 cuv){
+${GLSL_NAMED}
+      // centrepiece for quiet passages: the act's name over geometric light (no figures or shapes of people)
+      vec3 feature(vec2 q, float t, float lift, vec2 uv){
         float r = length(q), an = atan(q.y, q.x);
         float k = 6.0;
-        float sector = abs(mod(an + t*0.08, 6.28318/k) - 3.14159/k);
-        float hexR = r * cos(sector) ;
-        float rings = smoothstep(0.012, 0.0, abs(fract(hexR*6.0 - t*0.35 - lift*0.5) - 0.5) - 0.46);
-        float sweep = pow(max(0.0, cos(an*3.0 - t*1.1)), 30.0) * smoothstep(0.6, 0.05, r);
-        float dots = smoothstep(0.35, 0.0, length(fract(q*18.0) - 0.5)) * smoothstep(0.55, 0.1, r) * (0.3 + 0.7*uHigh);
-        vec3 g = mix(uColA, uColB, smoothstep(0.0, 0.5, r)) * rings * (0.5 + 0.9*uBass) + uColC * sweep * (0.6 + 1.2*uBeat) + uColB * dots * 0.25;
-        vec2 tuv = vec2((cuv.x-0.5)*uFit.x+0.5, (cuv.y-0.5-uFit.z)*uFit.y+0.5);
-        float txt = (tuv.x>0.0 && tuv.x<1.0 && tuv.y>0.0 && tuv.y<1.0) ? texture2D(uText, tuv).r : 0.0;
-        return mix(g, vec3(1.0) * (1.0 + 0.6*uBeat), txt) * uFit.w;
+        float sector = abs(mod(an + t*0.05, 6.28318/k) - 3.14159/k);
+        float hexR = r * cos(sector);
+        // a deep, slowly drifting ground: brightest behind the name, falling away to the edges
+        float haze = sin(q.x*3.1 + t*0.21 + sin(q.y*4.3 - t*0.17)*1.4) * sin(q.y*3.7 - t*0.13 + sin(q.x*2.9 + t*0.11)*1.6);
+        vec3 deep = mix(uColB, uColA, smoothstep(0.05, 0.7, r)) * (0.1 + 0.42*exp(-r*r*4.0)) * (0.8 + 0.5*uBass) * (0.8 + 0.4*haze);
+        // hexagons of light on their way out, each a fine line with a glow around it
+        float d = abs(fract(hexR*3.2 - t*0.2 - lift*0.5) - 0.5);
+        float far = smoothstep(0.04, 0.16, r) * smoothstep(1.1, 0.2, r);
+        vec3 lines = mix(uColC, uColA, smoothstep(0.0, 0.8, r)) * (smoothstep(0.022, 0.006, d) * 0.85 + exp(-d*13.0) * 0.3) * far * (0.45 + 0.9*uBass);
+        float sweep = pow(max(0.0, cos(an*3.0 - t*0.4)), 22.0) * smoothstep(1.0, 0.0, r);
+        vec3 g = deep + lines + uColC * sweep * (0.18 + 0.5*uBeat);
+        return named(g, uv, uFit) * uFit.w;
       }
       float spec(float x){ return texture2D(uSpec, vec2(clamp(x,0.0,1.0)*0.92+0.02, 0.5)).r; }
+      float grain(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){
-        vec2 cell = floor(vUv*uRes);
-        vec2 cuv = (cell+0.5)/uRes;
-        vec2 f = fract(vUv*uRes)-0.5;
-        float led = smoothstep(0.52,0.22,length(f));
-        vec2 p = cuv*2.0-1.0; p.x *= uAspect;
+        vec2 p = vUv*2.0-1.0; p.x *= uAspect;
         float r = length(p), a = atan(p.y,p.x);
         // tunnel: rings rushing outward, pushed by the beat
         float speed = 1.5 + 3.0*uEnergy;
@@ -101,31 +111,29 @@ export function makeLedMaterial(show: Show, opts: { cols: number; rows: number; 
         rings = pow(rings, 5.0 - 3.5*uEnergy) * (0.4 + 1.2*uBass);
         float rays = pow(abs(sin(a*5.0 + uTime*0.4 + uSeed)), 22.0) * (0.2 + 1.4*uHigh);
         vec3 tunnel = mix(uColA, uColB, smoothstep(0.0,1.6,r)) * rings + uColC*rays;
-        // spectrum bars mirrored from the centre
-        float sx = abs(cuv.x-0.5)*2.0;
-        float sv = spec(sx);
-        float bar = smoothstep(sv*1.02, sv*1.02-0.04, abs(cuv.y-0.5)*2.0);
-        vec3 bars = mix(uColB, uColC, sx) * bar * (0.6+0.6*uBeat) + uColA*0.08;
-        // text from the performer's logo
-        vec2 tuv = vec2((cuv.x-0.5)*1.15+0.5, (cuv.y-0.5)*2.4+0.5);
-        float txt = (tuv.x>0.0 && tuv.x<1.0 && tuv.y>0.0 && tuv.y<1.0) ? texture2D(uText, tuv).r : 0.0;
-        vec3 text = mix(uColA*0.12, vec3(1.0), txt) * (0.5 + 0.5*sin(uTime*1.5 + cuv.x*6.0)*0.3 + 0.7*uBeat*txt);
+        // spectrum bars mirrored from the centre, on a soft glow of their own
+        float n = floor(uAspect*22.0) + 8.0, bx = vUv.x*n;
+        float sx = abs((floor(bx)+0.5)/n-0.5)*2.0;
+        float sv = spec(sx), up = abs(vUv.y-0.5)*2.0;
+        float bar = smoothstep(sv*1.02, sv*1.02-0.012, up) * smoothstep(0.5, 0.42, abs(fract(bx)-0.5));
+        vec3 tint = mix(uColB, uColC, sx);
+        vec3 bars = tint * (bar * (0.45+0.55*up/max(sv,0.05)) * (0.6+0.6*uBeat) + 0.22*exp(-max(up-sv,0.0)*7.0)) + uColA*0.08;
+        // the act's name across the screen (as large as in the centrepiece, or it would show double while one goes over into the other)
+        vec3 text = named(mix(uColA, uColB, vUv.y) * (0.16 + 0.1*sin(uTime*0.7 + vUv.x*5.0)), vUv, uFit);
         // plasma for calm passages
         float pl = sin(p.x*2.1 + uTime*0.35) + sin(p.y*3.0 - uTime*0.25) + sin((p.x+p.y)*1.7 + uTime*0.2);
         vec3 plasma = mix(uColA, uColB, 0.5+0.5*sin(pl)) * (0.35+0.4*uMid);
-        vec3 col = tunnel*uMix.x + bars*uMix.y + text*uMix.z + plasma*uMix.w;
+        vec3 col = (tunnel*uMix.x + bars*uMix.y + plasma*uMix.w) * 0.75 + text*uMix.z;
         // centrepiece: geometric light and the act's name
-        if (uFigure > 0.001) {
-          vec2 q = vec2((cuv.x-0.5)*uAspect, cuv.y-0.5);
-          col = mix(col, feature(q, uTime, max(uBuild, uDrop), cuv), uFigure);
-        }
-        // live camera feed (portrait 9:16), cropped to the screen's shape and shown through the LED pixels
-        vec2 vuv = vec2(0.5 + (cuv.x-0.5)*min(uAspect/0.5625, 1.0), cuv.y);
-        vec3 vid = pow(clamp(texture2D(uVideo, vuv).rgb, 0.0, 1.0), vec3(0.4545)) * 0.42;
+        if (uFigure > 0.001) col = mix(col, feature(vec2((vUv.x-0.5)*uAspect, vUv.y-0.5), uTime, max(uBuild, uDrop), vUv), uFigure);
+        // live camera feed (portrait 9:16), cropped to the screen's shape
+        vec2 vuv = vec2(0.5 + (vUv.x-0.5)*min(uAspect/0.5625, 1.0), vUv.y);
+        vec3 vid = pow(clamp(texture2D(uVideo, vuv).rgb, 0.0, 1.0), vec3(0.4545)) * 0.34;
         col = mix(col, vid, uVideoMix);
-        col += vec3(1.0)*uFlash*0.9;
-        col *= led * uBright * 2.4;
-        col += vec3(0.012,0.012,0.02); // unlit LED body
+        col += vec3(1.0)*uFlash*0.55;
+        col *= uBright * 1.7;
+        // the black of a screen that is on; a little grain keeps the soft colours from showing steps
+        col += vec3(0.006,0.006,0.011) + (grain(gl_FragCoord.xy + fract(uTime)*61.0) - 0.5) * 0.008;
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -230,7 +238,7 @@ export class Stage {
 
     // ---- main LED wall -------------------------------------------------------
     const wallW = 30, wallH = 13;
-    const wallMat = this.wallMat = makeLedMaterial(show, { cols: 192, rows: 84, aspect: wallW / wallH, text: ledText });
+    const wallMat = this.wallMat = makeLedMaterial(show, { aspect: wallW / wallH, text: ledText });
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(wallW, wallH), wallMat);
     wall.position.set(0, STAGE.floorY + wallH / 2 + 0.6, STAGE.wallZ);
     g.add(wall);
@@ -244,7 +252,7 @@ export class Stage {
 
     // ---- angled side screens -------------------------------------------------
     for (const side of [-1, 1]) {
-      const m = makeLedMaterial(show, { cols: 64, rows: 128, aspect: 7 / 14, text: ledText, brightness: 0.9 });
+      const m = makeLedMaterial(show, { aspect: 7 / 14, text: ledText, brightness: 0.9 });
       this.videoScreens.push(m);
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(7, 14), m);
       scr.position.set(side * 24.5, STAGE.floorY + 7.6, -16.5);
@@ -261,7 +269,7 @@ export class Stage {
 
     // ---- outer wings: tall angled LED towers that widen the stage ---------------
     for (const side of [-1, 1]) {
-      const m = makeLedMaterial(show, { cols: 64, rows: 170, aspect: 9 / 24, text: ledText, brightness: 0.85 });
+      const m = makeLedMaterial(show, { aspect: 9 / 24, text: ledText, brightness: 0.85 });
       this.videoScreens.push(m);
       m.uniforms.uSeed.value = side > 0 ? 3.3 : 7.1;
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(9, 24), m);

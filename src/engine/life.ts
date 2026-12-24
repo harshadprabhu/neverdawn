@@ -29,10 +29,16 @@ export class Spring {
 }
 
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _v = new THREE.Vector3();
+/** how something is turned in the world, from the joints themselves: bringing the matrices of everything above it up to date each time costs ten times as much */
+export function worldTurn(o: THREE.Object3D, out: THREE.Quaternion) {
+  out.copy(o.quaternion);
+  for (let p = o.parent; p; p = p.parent) out.premultiply(p.quaternion);
+  return out;
+}
 /** rotate a bone about a world-space axis (keeps its parent) */
 export function turnBone(bone: THREE.Object3D, axis: THREE.Vector3, angle: number) {
   if (Math.abs(angle) < 1e-4) return;
-  const parentQ = bone.parent!.getWorldQuaternion(_q1);
+  const parentQ = worldTurn(bone.parent!, _q1);
   const world = _q2.copy(parentQ).multiply(bone.quaternion);
   world.premultiply(_q3.setFromAxisAngle(axis, angle));
   bone.quaternion.copy(parentQ.invert().multiply(world));
@@ -166,15 +172,13 @@ export class Life {
     turnBone(b.waist, ahead, this.tilt.x * 0.5 - this.hip.x * 1.35);
     turnBone(b.waist, right, this.bow.x * 0.5);
     turnBone(b.waist, up, (this.turn.x + this.chest.x) * 0.5);
-    b.waist.updateWorldMatrix(true, true);
     turnBone(b.chest, ahead, this.tilt.x * 0.5);
     turnBone(b.chest, right, this.bow.x * 0.5 - 0.035 * this.air.x);
     turnBone(b.chest, up, (this.turn.x + this.chest.x) * 0.5);
     turnBone(b.collars[0], ahead, 0.035 * this.air.x);
     turnBone(b.collars[1], ahead, -0.035 * this.air.x);
-    b.chest.updateWorldMatrix(true, true);
     // the head: most of the way to where they look, from wherever the clip has it
-    const is = _v.copy(face).applyQuaternion(b.head.getWorldQuaternion(_q3)).normalize();
+    const is = _v.copy(face).applyQuaternion(worldTurn(b.head, _q3)).normalize();
     let yaw = Math.atan2(is.x, is.z) - turned;
     yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
     const pitch = -Math.asin(THREE.MathUtils.clamp(is.y, -1, 1));

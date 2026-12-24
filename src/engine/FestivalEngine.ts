@@ -778,10 +778,11 @@ export class FestivalEngine {
       this.band.update(dt, f, this.time);
       if (this.crowd instanceof RealCrowd) this.crowd.override = this.band.crowdMood;
     } else this.performer.update(dt, f, this.time);
+    this.lighting.wide = this.rig.mode === 'front';
     this.lighting.update(dt, f, this.time);
     // from high up the haze thins, or the crowd would drown in it
     this.show.u.uFogDensity.value = 0.0095 * (1 - 0.6 * THREE.MathUtils.smoothstep(this.camera.position.y, 18, 80));
-    this.stage.wallLight = this.band ? 0.34 + 0.2 * f.energy + 0.12 * f.beatPulse * f.energy : 0.6;
+    this.stage.wallLight = this.band ? 0.48 + 0.16 * f.energy + 0.1 * f.beatPulse * f.energy : 0.62;
     this.pyro.band = !!this.band;
     this.floor.update(this.band?.standing ?? [], this.band ? this.lighting.star : null, this.lighting.spot);
     this.particles.update(f, this.time);

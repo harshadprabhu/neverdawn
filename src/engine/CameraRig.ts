@@ -68,8 +68,13 @@ const STAR = { head: new THREE.Vector3(), hands: new THREE.Vector3() };
  * A band's shots stay with whoever leads the song (FOCUS follows them round the stage), with a wide
  * view between them now and then. The first is the one each new leader gets.
  */
-/** the front view: right at the edge of the stage (a phone held upright stays further back, to see them all) */
-const BARRIER = new THREE.Vector3(0.4, 3.0, -6.7);
+/**
+ * The front view: the whole stage, from a crane over the front rows that is always a little on the move. It opens on
+ * everything, arches and screens and all, glides in until the performers are twice the size with everybody still in
+ * the picture, and out again. [height, z, field of view, height it looks at] at the far end and at the near one.
+ */
+const CRANE = { band: [[4.7, 3, 62, 6.2], [3.3, -2.4, 56, 4.5]], dj: [[4.7, 3, 62, 6.6], [3.5, -4.6, 52, 5]], tall: [[4.6, 4, 62, 5.6], [3.6, 0.2, 60, 4.6]] };
+const STILL = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const BAND_SHOTS: Shot[] = [
   // from the pit, waist up, walking with them
@@ -132,6 +137,10 @@ export class CameraRig {
   private readonly fromLook = new THREE.Vector3();
   private readonly lookNow = new THREE.Vector3(0, 4, -18);
   private fov = 60;
+  /** the front view's way: seconds along it, whether it's moving (0 while someone steers), and where on the stage it leans to */
+  private glide = 0;
+  private calm = 1;
+  private lean = 0;
   private readonly keys = new Set<string>();
   private readonly cleanup: (() => void)[] = [];
   onInteract: (() => void) | null = null;
@@ -250,9 +259,11 @@ export class CameraRig {
       this.eDist = this.eDistTarget = tall ? 185 : 150;
       this.eTarget.set(0, tall ? 8 : 0, tall ? 0 : 2);
     } else if (m === 'free' || m === 'front') {
-      this.yaw = m === 'front' ? 0.04 : 0;
-      this.pitch = m === 'front' ? 0.14 : 0.12;
+      // (in front these are how far someone has turned from where the crane looks)
+      this.yaw = 0;
+      this.pitch = m === 'front' ? 0 : 0.12;
       this.zoomTarget = 0;
+      this.glide = this.lean = 0;
     }
   }
 
@@ -337,21 +348,38 @@ export class CameraRig {
         this.pos.y += Math.sin(time * 1.7) * 0.03 + f.bass * 0.02;
         this.pos.x += Math.sin(time * 1.1) * 0.03;
       }
+    } else if (this.mode === 'front') {
+      const tall = this.camera.aspect < 1, [far, near] = CRANE[tall ? 'tall' : FOCUS.band ? 'band' : 'dj'], tele = Math.max(0, -this.zoom), out = Math.max(0, this.zoom);
+      // it waits while someone steers, and goes on a moment after they let go
+      const free = !STILL && this.pointers.size === 0 && !this.keys.size && performance.now() - this.lastTouch > 1200;
+      this.calm += ((free ? 1 : 0) - this.calm) * (1 - Math.exp(-dt * (free ? 0.8 : 6)));
+      this.glide += dt * this.calm;
+      this.lean += ((FOCUS.band ? THREE.MathUtils.clamp(FOCUS.head.x, -7, 7) : 0) - this.lean) * (1 - Math.exp(-dt * 0.45 * this.calm));
+      const g = this.glide, w = (a: number, b: number) => Math.sin(g * a) * 0.6 + Math.sin(g * b + 1.3) * 0.4, less = 1 - 0.85 * tele;
+      const p = 0.5 - 0.5 * Math.cos((g * Math.PI) / 23), at = (i: number) => THREE.MathUtils.lerp(far[i], near[i], p);
+      this.pos.set((tall ? 2.2 : 3) * Math.sin((g * Math.PI * 2) / 61) * less + 0.1 * this.lean + 0.02 * w(1.1, 2.7), at(0) + 0.015 * w(1.4, 3.1), at(1));
+      const to = new THREE.Vector3((tall ? 0.42 : 0.14) * this.lean, at(3), -17).sub(this.pos);
+      const yaw = Math.atan2(-to.x, -to.z) + this.yaw + 0.002 * w(0.8, 2.1), pitch = THREE.MathUtils.clamp(Math.atan2(to.y, Math.hypot(to.x, to.z)) + this.pitch + 0.0015 * w(1.2, 2.5), -1.45, 1.35);
+      const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+      this.pos.x += Math.sin(yaw) * out * 9;
+      this.pos.z += Math.cos(yaw) * out * 9;
+      this.pos.y += out * 3;
+      this.look.copy(this.pos).addScaledVector(dir, 10);
+      // leaning in as the drop hits
+      targetFov = THREE.MathUtils.lerp(at(2) * (1 - 0.05 * f.dropPulse * this.calm), 20, tele) + out * 5;
     } else {
-      const front = this.mode === 'front';
-      const pivot = front ? (this.camera.aspect < 1 ? STAGE.frontSeat : BARRIER) : this.mode === 'booth' ? new THREE.Vector3(0, STAGE.floorY + 1.95, STAGE.djZ - 1.4) : new THREE.Vector3(STAGE.userSpot.x, 1.68, STAGE.userSpot.z);
+      const pivot = this.mode === 'booth' ? new THREE.Vector3(0, STAGE.floorY + 1.95, STAGE.djZ - 1.4) : new THREE.Vector3(STAGE.userSpot.x, 1.68, STAGE.userSpot.z);
       const dir = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
       const out = Math.max(0, this.zoom);
-      const back = out * (this.mode === 'booth' ? 3 : front ? 9 : 22);
-      const rise = out * (this.mode === 'booth' ? 1.5 : front ? 3 : 28);
+      const back = out * (this.mode === 'booth' ? 3 : 22);
+      const rise = out * (this.mode === 'booth' ? 1.5 : 28);
       const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
       this.pos.copy(pivot).addScaledVector(flat, -back).add(new THREE.Vector3(0, rise, 0));
       // subtle bob with the beat so you feel part of the crowd
       if (this.mode === 'free') this.pos.y += -0.025 * f.energy * (0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2));
       this.pos.y = Math.max(0.5, this.pos.y);
       this.look.copy(this.pos).addScaledVector(dir, 10);
-      const wide = !front ? 60 : this.camera.aspect < 1 ? (FOCUS.band ? 64 : 50) : FOCUS.band ? 50 : 44;
-      targetFov = this.zoom < 0 ? THREE.MathUtils.lerp(wide, 20, -this.zoom) : wide + out * 5;
+      targetFov = this.zoom < 0 ? THREE.MathUtils.lerp(60, 20, -this.zoom) : 60 + out * 5;
     }
     this.lastDrop = f.dropPulse;
 

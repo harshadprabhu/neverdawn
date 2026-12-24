@@ -9,6 +9,7 @@
  * Clips are time-stretched so their loops land on the detected beat.
  */
 import * as THREE from 'three';
+import { worldTurn } from './life';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { AudioFeatures } from '../audio/Analyzer';
 import type { PerformerConfig } from '../config/performers';
@@ -55,14 +56,15 @@ const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THRE
 
 /** rotate `bone` (in world space) so that the direction from it to `child` points at `goal` */
 export function aimBone(bone: THREE.Object3D, child: THREE.Object3D, goal: THREE.Vector3, weight: number) {
-  const p = bone.getWorldPosition(_v1);
+  // (asking for the child's place brings the bone's up to date as well)
   const c = child.getWorldPosition(_v2);
+  const p = _v1.setFromMatrixPosition(bone.matrixWorld);
   const from = _v3.subVectors(c, p).normalize();
   const to = _v4.subVectors(goal, p).normalize();
   const delta = _q1.setFromUnitVectors(from, to);
-  const world = bone.getWorldQuaternion(_q2);
+  const world = worldTurn(bone, _q2);
   const target = delta.multiply(world); // new world rotation
-  const parentWorld = bone.parent!.getWorldQuaternion(_q3);
+  const parentWorld = worldTurn(bone.parent!, _q3);
   const local = parentWorld.invert().multiply(target);
   bone.quaternion.slerp(local, weight);
   bone.updateMatrixWorld(true);

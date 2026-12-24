@@ -140,6 +140,7 @@ Sources marked * were read only as a search result's summary, not the page itsel
 - Each artist's usual expression (`mood`): from the sources above for Linkin Park, AC/DC, 50 Cent, Fred again.., Armin van Buuren and Peggy Gou, our choice for the rest. Whose recorded walk or kick
   stands in for whom is our choice too: the recordings are of other people, picked to match the descriptions.
 - Where each player stands, how far they roam, and how hard each band nods its head.
+- How everyone without a described habit stands, rides the beat and gestures: recordings of other people, shared out by the kind of music and the instrument.
 - How singers lean into a line, step up to the edge for it and use the free arm, and how players shift their weight.
 - Guitar and bass colours, and the exact clothes (typical ones for each artist, Queen's from the film above).
 - Metallica played this tour in the round. Here every band plays our one front stage.

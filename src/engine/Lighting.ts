@@ -93,6 +93,9 @@ export class Lighting {
   readonly star = new THREE.Vector3(0, STAGE.floorY + 1.5, -15);
   /** how bright the follow spot is now, 0 to 1 (the floor shows its pool) */
   spot = 0;
+  /** the picture shows the whole stage: more light from the front, so that the ones who don't lead are seen from there too */
+  wide = false;
+  private wash = 0;
 
   constructor(private readonly show: Show, beamCount: number, laserCount: number, shadows = false) {
     // ---- real lights (few, so mobile GPUs cope) --------------------------------
@@ -353,7 +356,8 @@ export class Lighting {
       // (behind a band these are the coloured edge on their shoulders, not a flood)
       l.intensity = (25 + 110 * f.bass * (0.4 + e) + 120 * flash) * (this.bandOn ? 0.4 : 1);
     }
-    this.keyLight.intensity = this.bandOn ? (52 + 26 * e) + 18 * f.beatPulse * e : 150 + 120 * f.beatPulse * e;
+    this.wash += ((this.wide ? 1 : 0) - this.wash) * (1 - Math.exp(-dt * 1.5));
+    this.keyLight.intensity = this.bandOn ? ((52 + 26 * e) + 18 * f.beatPulse * e) * (1 + 1.5 * this.wash) : (150 + 120 * f.beatPulse * e) * (1 + 0.5 * this.wash);
     this.hemi.intensity = (this.bandOn ? 1.05 + 0.45 * e : 0.45) + (this.bandOn ? 0.3 : 0.6) * flash;
     // the operator keeps the spot on whoever leads: quickly, not instantly
     this.star.lerp(FOCUS.head, 1 - Math.exp(-dt * 5));
