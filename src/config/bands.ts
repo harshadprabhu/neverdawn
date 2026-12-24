@@ -32,6 +32,8 @@ export interface BandMember {
   guitar?: boolean;
   /** plays the guitar the other way round */
   lefty?: boolean;
+  /** the sleeves of this body are painted as bare skin (hands.ts draws them in to an arm's size) */
+  bareArms?: boolean;
   /** guitar or bass finish */
   finish?: string;
   /**
@@ -238,7 +240,7 @@ export const BANDS: Record<string, BandSpec> = {
     headbang: 0.8,
     stage: { sings: 'moving', speed: 1.05, wide: 5, hunch: 0.16, lean: 1.1, arch: 0.4, soft: ['none', 'fist', 'none'], loud: ['fist', 'fist', 'both'] },
     members: [
-      { role: 'vocals', id: 'ac-vox', at: [0.8, -12.2], mood: { grimace: 1, brow: -0.6, lids: 0.12 }, moves: { walk: 'w-bowlegs', stand: 's-strong' }, style: 'roam' },
+      { role: 'vocals', id: 'ac-vox', bareArms: true, at: [0.8, -12.2], mood: { grimace: 1, brow: -0.6, lids: 0.12 }, moves: { walk: 'w-bowlegs', stand: 's-strong' }, style: 'roam' },
       { role: 'guitar', id: 'ac-lead', at: [-2.6, -13.0], mood: { grimace: 1 }, finish: '#6a1010', style: 'runner' },
       { role: 'guitar', id: 'ac-rhy', at: [-5.6, -17.3], finish: '#1a1410', style: 'still', backing: true },
       { role: 'bass', id: 'ac-bass', at: [5.6, -17.3], finish: '#141416', style: 'still', backing: true },
@@ -252,8 +254,8 @@ export const BANDS: Record<string, BandSpec> = {
     stage: { sings: 'planted', speed: 1.1, wide: 5.5, lean: 1.8, arch: 0.4, soft: ['none'], loud: ['none'] },
     members: [
       { role: 'vocals', id: 'mt-vox', at: [0, -12.0], mood: { grimace: 0.9, brow: -0.7 }, moves: { walk: 'w-macho', stand: 's-strong' }, guitar: true, finish: '#0b0b0d', style: 'roam' },
-      { role: 'guitar', id: 'mt-lead', at: [-4.4, -13.8], moves: { walk: 'w-shoulders', stand: 's-gangly' }, finish: '#141418', style: 'roam' },
-      { role: 'bass', id: 'mt-bass', at: [4.4, -13.8], finish: '#101012', style: 'low' },
+      { role: 'guitar', id: 'mt-lead', bareArms: true, at: [-4.4, -13.8], moves: { walk: 'w-shoulders', stand: 's-gangly' }, finish: '#141418', style: 'roam' },
+      { role: 'bass', id: 'mt-bass', bareArms: true, at: [4.4, -13.8], finish: '#101012', style: 'low' },
       { role: 'drums', id: 'mt-drums', at: [0, -20.1] },
     ],
   },
@@ -321,8 +323,8 @@ export const BANDS: Record<string, BandSpec> = {
     callAndResponse: 'sections',
     headbang: 0.2,
     members: [
-      { role: 'vocals', id: 'jz-vox', at: [0, -12.2], mood: { grimace: 0.25, lids: 0.12 }, moves: { walk: 'w-toocool', stand: 's-still' }, style: 'roam' },
-      { role: 'keys', id: 'jz-keys', at: [-6.4, -16.6] },
+      { role: 'vocals', id: 'jz-vox', bareArms: true, at: [0, -12.2], mood: { grimace: 0.25, lids: 0.12 }, moves: { walk: 'w-toocool', stand: 's-still' }, style: 'roam' },
+      { role: 'keys', id: 'jz-keys', bareArms: true, at: [-6.4, -16.6] },
       { role: 'dj', id: 'rp-dj', at: [6.6, -17.6] },
       { role: 'guitar', id: 'rp-gtr', at: [-3.6, -15.4], finish: '#101013', style: 'still' },
       { role: 'drums', id: 'rp-drums1', at: [0, -20.1] },
@@ -378,7 +380,7 @@ export const BANDS: Record<string, BandSpec> = {
       { role: 'vocals', id: 'bg-vox', at: [0, -12.2], mood: { grimace: 0.2, lids: 0.25 }, moves: { walk: 'w-heavy', stand: 's-strong' } },
       { role: 'hype', id: 'bg-puff', at: [3.0, -13.2] },
       { role: 'hype', id: 'bg-cease', at: [-3.0, -13.6] },
-      { role: 'dj', id: 'bg-dj', at: [0, -17.6] },
+      { role: 'dj', id: 'bg-dj', bareArms: true, at: [0, -17.6] },
     ],
   },
   'Lil Wayne': {
@@ -439,7 +441,7 @@ export const BANDS: Record<string, BandSpec> = {
     confetti: true,
     headbang: 0.2,
     members: [
-      { role: 'vocals', id: 'fc-vox', at: [0, -12.2], mood: { grimace: 0.25, smile: 0.75 }, moves: { walk: 'w-cool', stand: 's-strong' }, style: 'roam' },
+      { role: 'vocals', id: 'fc-vox', bareArms: true, at: [0, -12.2], mood: { grimace: 0.25, smile: 0.75 }, moves: { walk: 'w-cool', stand: 's-strong' }, style: 'roam' },
       { role: 'hype', id: 'fc-hype1', at: [-3.0, -13.4] },
       { role: 'hype', id: 'fc-hype2', at: [3.0, -13.6] },
       { role: 'dj', id: 'rp-dj', at: [6.6, -17.6] },

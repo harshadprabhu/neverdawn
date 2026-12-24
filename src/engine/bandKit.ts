@@ -304,22 +304,32 @@ export function makeHandMic(mats: KitMaterials, stick = false) {
   return g;
 }
 
-/** A guitar strap: a flat band through `path`, facing out from the body (`out` at each point). */
-export function makeStrap(path: THREE.Vector3[], out: THREE.Vector3[], mats: KitMaterials) {
+/**
+ * A guitar strap: a flat band through `path`, facing out from the body (`out` at each point). It goes with the chest, and
+ * with whatever carries the guitar as far as `held` says (0..1 at each point); all of it in world space, as they are now.
+ */
+export function makeStrap(path: THREE.Vector3[], out: THREE.Vector3[], held: number[], guitar: THREE.Bone, chest: THREE.Bone, mats: KitMaterials) {
   const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
   const n = 40, half = 0.024;
-  const pos: number[] = [], idx: number[] = [];
+  const pos: number[] = [], idx: number[] = [], bones: number[] = [], shares: number[] = [];
   const outAt = new THREE.CatmullRomCurve3(out, false, 'centripetal');
   for (let i = 0; i <= n; i++) {
-    const t = i / n, p = curve.getPoint(t), side = curve.getTangent(t).cross(outAt.getPoint(t)).normalize().multiplyScalar(half);
+    const t = i / n, p = curve.getPoint(t), side = curve.getTangent(t).cross(outAt.getPoint(t)).normalize().multiplyScalar(half * (0.35 + 0.65 * THREE.MathUtils.smoothstep(Math.min(t, 1 - t), 0, 0.07)));
     pos.push(p.x - side.x, p.y - side.y, p.z - side.z, p.x + side.x, p.y + side.y, p.z + side.z);
     if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    const at = t * (held.length - 1), k = Math.min(held.length - 2, Math.floor(at)), w = held[k] + (held[k + 1] - held[k]) * (at - k);
+    for (let e = 0; e < 2; e++) { bones.push(0, 1, 0, 0); shares.push(w, 1 - w, 0, 0); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bones, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(shares, 4));
   g.setIndex(idx);
   g.computeVertexNormals();
-  return mesh(g, mats.strap);
+  const strap = new THREE.SkinnedMesh(g, mats.strap);
+  strap.frustumCulled = false;
+  strap.bind(new THREE.Skeleton([guitar, chest]), new THREE.Matrix4());
+  return strap;
 }
 
 /** Straight mic stand with a mic angled back towards the singer (who stands at -Z). Mic tip at (0, h, 0). */

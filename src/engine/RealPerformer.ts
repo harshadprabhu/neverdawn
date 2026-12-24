@@ -22,6 +22,7 @@ import type { Booth } from './Booth';
 import { Face, type Acting } from './Face';
 import { ownOf } from '../performers/loader';
 import { roundBody } from './smooth';
+import { addTwistBones, easeElbow, forearmOf, limitWrist, measureHand, setFingers, TURNS, turnHand, twistForearm, type Forearm, type HandPose, type HandShape } from './hands';
 import './skinning';
 import { STAGE } from './Stage';
 
@@ -40,7 +41,7 @@ function hash(n: number) {
   return s - Math.floor(s);
 }
 
-interface Arm {
+interface Arm extends HandShape {
   upper: THREE.Bone;
   fore: THREE.Bone;
   hand: THREE.Bone;
@@ -49,6 +50,15 @@ interface Arm {
   side: number; // world x side: -1 = DJ's right (DJ faces +z)
   target: THREE.Vector3;
   weight: number;
+  /** how far the hand is the arm's own work this frame, how far the elbow has gone round for the wrist's sake (hands.ts) */
+  w: number;
+  swivel: number;
+  forearm: Forearm;
+  /** which way the hand is turned, eased (world), and how the clip has the arm */
+  turned: THREE.Quaternion | null;
+  posed: [THREE.Object3D, THREE.Quaternion][];
+  /** what it's doing: the fingers, and from the wrist to what touches the gear (hand's own axes) */
+  on: { pose: HandPose; vary?: (finger: number) => number; reach: THREE.Vector3 };
 }
 
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
@@ -136,6 +146,7 @@ export class RealPerformer {
         this.disposables.push(mat);
       }
     });
+    if (!own) addTwistBones(model);
     // crowd bodies come in different heights: stand them all at about 1.8 m so the hands reach the decks
     this.group.updateMatrixWorld(true);
     if (look && typeof look.body === 'number') {
@@ -157,6 +168,12 @@ export class RealPerformer {
       this.alive = { waist, chest, collars: [left, right], head, hips: middle, face: new THREE.Vector3(0, 0, 1).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()).invert()), posed: [waist, chest, left, right].map((b) => [b, b.quaternion.clone()]) };
       this.face.sees = this.life.eyes;
     }
+    // hands are measured as they rest, before any clip plays
+    model.updateMatrixWorld(true);
+    const hands = (['Right', 'Left'] as const).map((pre) => {
+      const fore = model.getObjectByName(`${pre}ForeArm`), hand = model.getObjectByName(`${pre}Hand`) as THREE.Bone | undefined, side = pre === 'Left' ? 1 : -1;
+      return fore && hand ? { ...measureHand(hand, pre, side), forearm: forearmOf(fore, hand, side) } : null;
+    });
     this.mixer = new THREE.AnimationMixer(model);
     // (the motion file the bands share: a body with longer or shorter legs scales how high the hips ride)
     const hips = model.getObjectByName('Hips'), legs = hips && (own || model.getObjectByName('Face_LEye')) ? hips.position.y / HIPS : 1;
@@ -184,12 +201,12 @@ export class RealPerformer {
     this.actions.point ??= this.actions.wave;
     const bone = (n: string) => model.getObjectByName(n) as THREE.Bone;
     model.updateMatrixWorld(true);
-    for (const [side, pre] of [[-1, 'Right'], [1, 'Left']] as const) {
+    for (const [side, pre, shape] of [[-1, 'Right', hands[0]], [1, 'Left', hands[1]]] as const) {
       const upper = bone(`${pre}Arm`), fore = bone(`${pre}ForeArm`), hand = bone(`${pre}Hand`);
-      if (!upper || !fore || !hand) continue;
+      if (!upper || !fore || !hand || !shape) continue;
       const a = upper.getWorldPosition(new THREE.Vector3()).distanceTo(fore.getWorldPosition(new THREE.Vector3()));
       const b = fore.getWorldPosition(new THREE.Vector3()).distanceTo(hand.getWorldPosition(new THREE.Vector3()));
-      this.arms.push({ upper, fore, hand, a, b, side, target: new THREE.Vector3(), weight: 0 });
+      this.arms.push({ upper, fore, hand, a, b, side, target: new THREE.Vector3(), weight: 0, w: 0, swivel: 0, turned: null, on: { pose: 'relax', reach: new THREE.Vector3() }, posed: [upper, fore, hand].map((x) => [x, x.quaternion.clone()]), ...shape });
     }
     // shorter arms stand closer to the decks
     if (this.arms.length) this.group.position.z += Math.min(0.14, Math.max(0, 0.54 - this.arms[0].a - this.arms[0].b) * 3);
@@ -336,7 +353,9 @@ export class RealPerformer {
     // three.js doesn't rewrite a joint that hasn't moved in the clip: last frame's tilt comes off first
     if (this.head) this.head.bone.quaternion.copy(this.head.posed);
     for (const [b, q] of this.alive?.posed ?? []) b.quaternion.copy(q);
+    for (const arm of this.arms) for (const [b, q] of arm.posed) b.quaternion.copy(q);
     this.mixer.update(dt);
+    for (const arm of this.arms) for (const [b, q] of arm.posed) q.copy(b.quaternion);
     if (this.head) this.head.posed.copy(this.head.bone.quaternion);
     for (const [b, q] of this.alive?.posed ?? []) q.copy(b.quaternion);
     // a jump on the beat, and up onto the booth and down again
@@ -433,9 +452,12 @@ export class RealPerformer {
           t.set(s.x + arm.side * 0.15, s.y + 0.5 + 0.07 * (0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2)), s.z + 0.15);
         }
       }
-      if (!free) t.y += 0.05; // wrist sits above the control
-      const w = move === 'up' && this.mode === 'decks' ? 1 : arm.weight;
-      if (w < 0.01) continue;
+      const w = arm.w = move === 'up' && this.mode === 'decks' ? 1 : arm.weight;
+      if (w < 0.01) {
+        arm.turned = null;
+        continue;
+      }
+      this.planHand(arm, i, free ? this.mode : move, beatT, time, dt, t);
       // two-bone IK in world space
       const S = arm.upper.getWorldPosition(new THREE.Vector3());
       const dir = t.clone().sub(S);
@@ -454,6 +476,12 @@ export class RealPerformer {
       const wrist = S.clone().addScaledVector(dir, d);
       aimBone(arm.upper, arm.fore, elbow, w);
       aimBone(arm.fore, arm.hand, wrist, w);
+      this.shapeHand(arm, time, dt);
+    }
+    for (const arm of this.arms) {
+      // (with the clip's own arms up, open hands)
+      if (arm.w < 0.01) setFingers(arm, this.mode === 'cheer' || this.mode === 'wave' || this.mode === 'clap' ? 'flat' : 'relax', dt, time);
+      twistForearm(arm.forearm, arm.hand, dt);
     }
     this.holdMic();
     // where the hands got to: the chest goes with them
@@ -466,6 +494,76 @@ export class RealPerformer {
       if (dt > 0) h.vy += (THREE.MathUtils.clamp((w.y - h.y) / dt, -4, 4) - h.vy) * (1 - Math.exp(-20 * dt));
       h.y = w.y;
     });
+  }
+
+  /** what the hand is like there: flat on a platter, a knob between finger and thumb, open to the crowd. `t`: what the fingers are to touch; it becomes the place of the wrist */
+  private planHand(arm: Arm, i: number, doing: string, beatT: number, time: number, dt: number, t: THREE.Vector3) {
+    const s = arm.side, F = _v3.set(-0.12 * s, -0.3, 0.95), P = _v4.set(0, -0.95, -0.3), on = arm.on;
+    on.pose = 'relax';
+    on.vary = undefined;
+    let touch: THREE.Vector3 | null = null;
+    switch (doing) {
+      case 'jog': case 'scratch':
+        F.set(-0.15 * s, -0.3, 0.95);
+        on.pose = 'flat';
+        touch = arm.touch.flat;
+        break;
+      case 'filter': case 'eqLow': case 'xfader': case 'fader':
+        // (the wrist turns the knob)
+        F.set(-0.18 * s + (doing === 'fader' ? 0 : 0.18 * Math.sin(time * 1.4 + i * 2)), -0.45, 0.88);
+        P.set(-0.25 * s, -0.85, -0.45);
+        on.pose = 'pinch';
+        touch = arm.touch.pinch;
+        break;
+      case 'pads': {
+        const n = Math.floor(beatT * 4) + i;
+        F.set(-0.1 * s, -0.42, 0.9);
+        on.vary = (x) => (x === n % 3 ? 0 : 0.6);
+        touch = arm.touch.flat;
+        break;
+      }
+      case 'heart':
+        F.set(-0.75 * s, -0.55, 0);
+        P.set(0, -0.4, 1);
+        break;
+      case 'mic':
+        if (s < 0) {
+          // the fist round the mic, its thumb towards the mouth
+          const A = this.head!.bone.getWorldPosition(_v1).add(_v2.set(0, 0.03, 0.13)).sub(t).normalize();
+          F.copy(t).sub(_v2.setFromMatrixPosition(arm.fore.matrixWorld)).normalize();
+          P.crossVectors(F, A).multiplyScalar(s);
+          F.crossVectors(A, P).multiplyScalar(s);
+          on.pose = 'fist';
+          break;
+        }
+      // falls through
+      default:
+        if (t.y > arm.upper.getWorldPosition(_v1).y + 0.12) {
+          // up in the air, palm to the crowd; now and then a finger to the sky, or a fist
+          const pick = hash(Math.floor(beatT / 16) * 1.9 + i + this.life.seed), wide = doing === 'wide' || doing === 'booth';
+          F.set((wide ? 0.5 : 0.08) * s, 1, 0.15);
+          P.set(0, -0.15, 1);
+          on.pose = wide || doing === 'dance' || pick < 0.5 ? 'flat' : pick < 0.75 ? 'point' : 'fist';
+        }
+    }
+    turnHand(arm, F, P);
+    const is = arm.hand.getWorldQuaternion(new THREE.Quaternion());
+    if (arm.turned) arm.turned.rotateTowards(is, Math.min(TURNS * dt, arm.turned.angleTo(is) * (1 - Math.exp(-20 * dt))));
+    else arm.turned = is;
+    // the fingertips reach it, not the wrist
+    on.reach.lerp(touch ? _v1.copy(touch).multiply(arm.hand.getWorldScale(_v2)) : _v1.set(0, 0, 0), arm.w < 0.05 ? 1 : 1 - Math.exp(-14 * dt));
+    t.sub(_v1.copy(on.reach).applyQuaternion(arm.turned));
+  }
+
+  /** ... and the hand like that at the end of the arm */
+  private shapeHand(arm: Arm, time: number, dt: number) {
+    // as far as the arm is there
+    const clip = arm.hand.parent!.getWorldQuaternion(_q1).multiply(arm.posed[2][1]).slerp(arm.turned!, THREE.MathUtils.smoothstep(arm.w, 0.1, 0.9));
+    arm.hand.quaternion.copy(arm.hand.parent!.getWorldQuaternion(_q2).invert().multiply(clip));
+    easeElbow(arm, arm, _v1.set(1, 0, 0), dt);
+    limitWrist(arm.fore, arm.hand, arm);
+    arm.hand.updateWorldMatrix(true, true);
+    setFingers(arm, arm.on.pose, dt, time, arm.on.vary, 'flat');
   }
 
   /** where a hand goes away from the decks */

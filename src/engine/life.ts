@@ -40,8 +40,9 @@ export function turnBone(bone: THREE.Object3D, axis: THREE.Vector3, angle: numbe
   if (Math.abs(angle) < 1e-4) return;
   const parentQ = worldTurn(bone.parent!, _q1);
   const world = _q2.copy(parentQ).multiply(bone.quaternion);
-  world.premultiply(_q3.setFromAxisAngle(axis, angle));
-  bone.quaternion.copy(parentQ.invert().multiply(world));
+  // (an axis a little longer or shorter than one would leave a joint that is no longer a pure turn: everything after it goes askew)
+  world.premultiply(_q3.setFromAxisAngle(axis, angle).normalize());
+  bone.quaternion.copy(parentQ.invert().multiply(world)).normalize();
 }
 
 /** a hand's place from its shoulder, in arm's lengths (forward, up, out), how far it is the hand's own work (not the clip's), and how fast it goes up (m/s) */

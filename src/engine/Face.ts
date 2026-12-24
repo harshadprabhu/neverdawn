@@ -35,6 +35,10 @@ export interface Mood {
 const VOWELS: Record<number, [open: number, wide: number, round: number]> = {
   [VOWEL.A]: [1, 0.12, 0], [VOWEL.E]: [0.64, 0.55, 0], [VOWEL.I]: [0.34, 0.95, 0], [VOWEL.O]: [0.72, 0, 0.62], [VOWEL.U]: [0.3, 0, 1], [VOWEL.R]: [0.36, 0, 0.5], [VOWEL.WEAK]: [0.36, 0.15, 0.05],
 };
+/** what crosses a face by itself every few seconds: brows, feeling, a smile, effort, lips pressed together, eyes narrowed (each of them short) */
+const MIENS: { brow?: number; soul?: number; smile?: number; strain?: number; press?: number; lids?: number }[] = [
+  {}, { brow: 0.75 }, { smile: 0.6, lids: 0.12 }, { strain: 0.34, press: 0.25 }, { soul: 0.6 }, { press: 0.7, brow: -0.2 }, { smile: 0.35, brow: 0.5 }, { lids: 0.3, strain: 0.12 },
+];
 const REST = { open: 0, wide: 0, round: 0, shut: 0, bite: 0, teeth: 0, tongue: 0 };
 type Mouth = typeof REST;
 const CONSONANTS: Record<number, Partial<Mouth>> = {
@@ -77,7 +81,10 @@ export abstract class Acting {
   /** the two halves of a face never move quite alike */
   protected readonly lop: number;
   private blinkAt: number;
+  private squint = 0;
   private n = 0;
+  /** the expression they have for the moment (MIENS), until when */
+  private readonly mien = { is: 0, until: 0 };
 
   constructor(protected readonly seed: number, private readonly usual: Mood = {}) {
     this.blinkAt = hash(seed) * 3;
@@ -103,6 +110,15 @@ export abstract class Acting {
     else if (singing) to.open = 0.15 + 0.8 * Math.max(0, Math.abs(Math.sin(time * 9.3 + Math.sin(time * 2.1) * 2)) * (0.55 + 0.45 * Math.sin(time * 1.7 + 1)));
     // a breath, just before the line
     else if (song?.timed && song.next < 0.45) to.open = 0.26 * smooth(0.45 - song.next, 0, 0.3);
+    // nobody's face is empty between two lines, or the same for long
+    const now = this.mien;
+    if (time > now.until || now.until - time > 8) {
+      const i = Math.floor(hash(time * 3.1 + n * 1.9) * (MIENS.length - 1));
+      now.is = i >= now.is ? i + 1 : i;
+      now.until = time + 1 + 3.2 * hash(time * 1.7 + n);
+    }
+    const has = MIENS[now.is], much = singing ? 0.45 : 1;
+    if (!singing && !to.open) to.shut = (has.press ?? 0) * (1 - effort);
     const l = this.lip, k = damp(38, dt);
     for (const x of Object.keys(l) as (keyof Mouth)[]) l[x] += (to[x] - l[x]) * k;
 
@@ -111,10 +127,11 @@ export abstract class Acting {
     const drift = (r: number, i: number) => driftOf(n, time, r, i);
     const accent = singing && song && song.shape >= 0 && song.shape % 7 !== VOWEL.WEAK ? song.loud * (1 - smooth(song.through, 0.1, 0.8)) : 0;
     const want = {
-      strain: Math.max(belt * hard * 1.25 * (1 - 0.7 * up), effort) * (0.85 + 0.15 * drift(2.3, 1)),
-      soul: Math.max(up, singing ? 0.25 * (1 - belt) : 0) * (1 - 0.5 * hard) + 0.15 * drift(0.7, 2),
-      smile: (u.smile ?? 0) * (singing ? 0.35 : 1) * (1 - effort) * (0.75 + 0.25 * drift(0.5, 3)),
-      brow: (u.brow ?? 0) + 0.35 * accent + 0.25 * drift(0.9, 4),
+      strain: Math.max(belt * hard * 1.25 * (1 - 0.7 * up), effort, (has.strain ?? 0) * much) * (0.85 + 0.15 * drift(2.3, 1)),
+      soul: Math.max(up, singing ? 0.25 * (1 - belt) : 0) * (1 - 0.5 * hard) + 0.15 * drift(0.7, 2) + 0.7 * (has.soul ?? 0) * much * (1 - effort),
+      // (someone who usually frowns hardly smiles)
+      smile: ((u.smile ?? 0) * (0.75 + 0.25 * drift(0.5, 3)) + (has.smile ?? 0) * (0.35 + 0.65 * (u.smile ?? 0)) * THREE.MathUtils.clamp(1 + 1.4 * (u.brow ?? 0), 0.15, 1)) * (singing ? 0.35 : 1) * (1 - effort),
+      brow: (u.brow ?? 0) + 0.5 * accent + 0.25 * drift(0.9, 4) + (has.brow ?? 0) * much * (1 - effort),
       shut: Math.min(1, Math.max(up * (u.closed ?? 0.7) * 1.2, effort * (0.5 + 0.5 * Math.sign(drift(0.6, 6))) * 0.9)),
     };
     for (const x of Object.keys(m) as (keyof typeof m)[]) m[x] += (want[x] - m[x]) * damp(x === 'brow' ? 12 : 7, dt);
@@ -136,8 +153,9 @@ export abstract class Acting {
     g.x += (g.toX - g.x) * damp(30, dt);
     g.y += (g.toY - g.y) * damp(30, dt);
     if (time - this.blinkAt > 1.8 + 3.4 * hash(Math.floor(this.blinkAt * 9.1) * 1.3 + n) || time < this.blinkAt - 5) this.blinkAt = time;
+    this.squint += ((has.lids ?? 0) * much - this.squint) * damp(6, dt);
     const t = time - this.blinkAt, blink = t >= 0 && t < 0.17 ? Math.sin((t / 0.17) * Math.PI) : 0;
-    const narrow = Math.min(1, 0.4 * m.strain + 0.2 * m.smile + (u.lids ?? 0) - 0.12 * Math.max(0, m.brow));
+    const narrow = Math.min(1, 0.4 * m.strain + 0.2 * m.smile + (u.lids ?? 0) + this.squint - 0.12 * Math.max(0, m.brow));
     this.show({ singing, song, time, dt, belt, blink, narrow });
   }
 }
