@@ -174,6 +174,7 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - Every artist moves their own way: 79 short recordings of real people's movement (walks, runs, stances, talking with the hands, dancing, boxing, kicks, jumps). The signature ones match what reviews say of each artist (docs/bands/README.md); the rest are shared out so that no two people in an act have one in common and nobody does the same thing twice running (`src/engine/moves.ts`).
 - Bodies behave like bodies (`src/engine/life.ts`): the weight goes from leg to leg, feet stay where they stand and step after the body, the chest goes with the hands, the eyes find someone and the head follows, a breath comes before each line, and everyone is a little behind the beat by their own amount.
 - The big screens show a smooth, sharp picture instead of LED dots.
+- Sing along: each word turns yellow as it is sung, in reading order, also when a line takes two rows. A line starts at its written time; the words inside it go by the syllables, together with the singer's lips.
 - On a loud line the singer stops, faces the crowd, tips the head back and sings with the mouth wide. Loud is measured against the song's other lines, or it's the chorus where a record keeps one steady level.
 - DJs sing along too, chin up on the loud lines.
 - Drum strokes, fills and the bass-drum foot land on the song's beat where one could be found, harder where the record hits harder. Cameras go to the drummer or the strings when they lead.

@@ -240,6 +240,30 @@ export function pickLines(hits: LyricsHit[], title: string, artist: string, seco
   return { v: steadyVoices(best.flatMap(([s, e, w]) => [Math.round(s * 10), Math.round((e - s) * 10), w]), c), c, m: best.map((x) => x[4]).join(' '), ...(l ? { l } : {}), ...(sure ? {} : { sure: false as const }) };
 }
 
+/** a song's usual time for a syllable, seconds */
+export function paceOf(s: Score): number {
+  const each = (s.v && s.m ? s.m.split(' ') : []).map((m, i) => s.v![i * 3 + 1] / 10 / (m.length + 1)).sort((a, b) => a - b);
+  return each[Math.floor(each.length / 2)] ?? 0.3;
+}
+/** when each syllable of a sung line starts, seconds into the line, and the line's end: they go at the song's pace, and the last one takes the time that's left */
+export function syllableTimes(mouth: string, len: number, pace: number): number[] {
+  const n = mouth.length, step = n > 1 ? Math.min(len / (n + 1), pace * 1.15) : len;
+  // an unstressed syllable goes by quicker than the one beside it; all of them together take as long as before
+  const long = Array.from(mouth, (c) => (mouthCode(c) % 7 === VOWEL.WEAK ? 0.7 : 1.15)), even = n / long.reduce((a, b) => a + b, 0);
+  const at = [0];
+  for (let k = 0; k < n - 1; k++) at.push(at[k] + long[k] * even * step);
+  return [...at, len];
+}
+/** the words of a sung line and when each is sung, seconds into the line: as the singer's mouth goes through it */
+export function wordTimes(text: string, mouth: string, len: number, pace: number): [word: string, start: number, end: number][] {
+  const words = text.split(/\s+/).filter(Boolean), at = syllableTimes(mouth || LETTERS[0], len, pace), last = at.length - 1;
+  // (the mouth may count a word's syllables a little differently from its spelling)
+  const counts = words.map((w) => mouthShapes(w).length), all = counts.reduce((a, b) => a + b, 0) || 1;
+  const when = (n: number) => { const x = (n / all) * last, k = Math.min(last - 1, Math.floor(x)); return at[k] + (at[k + 1] - at[k]) * (x - k); };
+  let n = 0;
+  return words.map((w, i) => { const from = when(n); n += counts[i]; return [w, from, when(n)]; });
+}
+
 export const packLevels = (levels: number[]) => levels.map((x) => String(Math.max(0, Math.min(99, Math.round(x)))).padStart(2, '0')).join('');
 export const unpackLevels = (w: string) => Array.from({ length: w.length >> 1 }, (_, i) => +w.slice(i * 2, i * 2 + 2) / 99);
 

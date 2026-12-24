@@ -6,7 +6,7 @@
  * the 16- and 32-bar phrases dance music is built on, with a big burst at every drop phrase.
  */
 import type { AudioFeatures, MusicState, SongNow } from './Analyzer';
-import { VOWEL, beatAt, loudLines, mouthCode, partsOf, unpackLevels, RAP, WRITTEN_EARLY, type Part, type Score } from './score';
+import { beatAt, loudLines, mouthCode, paceOf, partsOf, syllableTimes, unpackLevels, RAP, WRITTEN_EARLY, type Part, type Score } from './score';
 
 const PLAN: [MusicState, number][] = [
   ['groove', 32],
@@ -95,8 +95,7 @@ export class AutoPilot {
     }
     this.mouths = s.m?.split(' ') ?? [];
     this.belts = s.v ? loudLines(s.v, this.levels, s.d, this.mouths) : [];
-    const each = this.mouths.map((m, i) => s.v![i * 3 + 1] / 10 / (m.length + 1)).sort((a, b) => a - b);
-    this.pace = each[Math.floor(each.length / 2)] ?? 0.3;
+    this.pace = paceOf(s);
     const n = Math.floor(this.beats());
     this.lastBeat = this.features.beatCount = n;
   }
@@ -110,17 +109,15 @@ export class AutoPilot {
     return a ? +(a[Math.round((beat / this.fold) * 2)] ?? 0) / 9 : 0.5;
   };
 
-  /** which syllable of a sung line it is, how far through, and how long it's held: they go at the song's pace, and the last one takes the time that's left */
+  /** which syllable of a sung line it is, how far through, and how long it's held */
   private syllable(line: number, at: number, len: number): [number, number, number] {
     const m = this.mouths[line];
     if (!m) return [-1, 0, 0];
-    const step = m.length > 1 ? Math.min(len / (m.length + 1), this.pace * 1.15) : len, code = Array.from(m, mouthCode);
-    // an unstressed syllable goes by quicker than the one beside it; all of them together take as long as before
-    const long = code.map((c) => (c % 7 === VOWEL.WEAK ? 0.7 : 1.15)), even = m.length / long.reduce((a, b) => a + b, 0);
-    let k = 0, from = 0;
-    while (k < m.length - 1 && at >= from + long[k] * even * step) from += long[k++] * even * step;
-    const hold = k === m.length - 1 ? len - from : long[k] * even * step;
-    return [code[k], Math.min(1, (at - from) / hold), hold];
+    const times = syllableTimes(m, len, this.pace);
+    let k = 0;
+    while (k < m.length - 1 && at >= times[k + 1]) k++;
+    const hold = times[k + 1] - times[k];
+    return [mouthCode(m[k]), Math.min(1, (at - times[k]) / hold), hold];
   }
 
   /** the song's loudness now, against its own quietest and loudest */

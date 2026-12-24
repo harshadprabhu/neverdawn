@@ -1,7 +1,7 @@
 // the show follows the song: section, singer, solos and beat from a track's score
 import { readFileSync } from 'node:fs';
 import { AutoPilot, VOICE_LATE } from '../src/audio/AutoPilot';
-import { beatGrid, loudLines, partsOf, pickLines, releasedAt, sungLines, unpackLevels, BACKING, LEAD, RAP, steadyVoices, CODA, ONSET, VOWEL, mouthCode, mouthShapes } from '../src/audio/score';
+import { beatGrid, loudLines, partsOf, pickLines, releasedAt, sungLines, unpackLevels, BACKING, LEAD, RAP, steadyVoices, CODA, ONSET, VOWEL, mouthCode, mouthShapes, paceOf, syllableTimes, wordTimes } from '../src/audio/score';
 
 let bad = 0;
 const check = (what: string, ok: boolean, note = '') => { console.log(`score: ${what} ${ok ? 'PASS' : 'FAIL'} ${note}`); if (!ok) bad++; };
@@ -86,6 +86,11 @@ check('score files', songs > 250 && files === 32 && broken === 0, `${songs} song
 {
   const line = (kinds: string) => Array.from(kinds).flatMap((k, i) => [i * 20, 18, 'LRb'.indexOf(k)]), as = (v: number[]) => v.filter((_, i) => i % 3 === 2).map((k) => 'LRb'[k]).join('');
   check('a verse keeps one voice', as(steadyVoices(line('RRRLRRLRLLLLLL'), [150, 280])) === 'RRRRRRRRLLLLLL' && as(steadyVoices(line('LLLLRLLLLbLL'), [])) === 'LLLLLLLLLbLL');
+  // sing along: the words light up one after another, from the line's start to its end, with the singer's lips
+  const words = 'one winter evening, under the (quiet) 24 stars - again', mouth = mouthShapes(words), w = wordTimes(words, mouth, 4, 0.3);
+  check('words follow one another through the line', w.map((x) => x[0]).join(' ') === words && w[0][1] === 0 && Math.abs(w[w.length - 1][2] - 4) < 1e-9 && w.every((x, i) => x[2] >= x[1] && (i === 0 || Math.abs(x[1] - w[i - 1][2]) < 1e-9)), w.map((x) => x[1].toFixed(1)).join(' '));
+  const plain = 'one winter evening under the stars', t = syllableTimes(mouthShapes(plain), 3, 0.3), p1 = wordTimes(plain, mouthShapes(plain), 3, 0.3);
+  check('a word starts on its own syllable', [0, 1, 3].every((syllable, i) => Math.abs(p1[i][1] - t[syllable]) < 1e-9) && paceOf(s) > 0.1 && paceOf(s) < 1);
   // the head goes up for held loud notes, never on the quiet lines
   const p = new AutoPilot(); p.setTrack(120); p.setPlayback(true, 0); p.setScore(s);
   let quietUp = 0, high = 0;

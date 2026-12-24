@@ -289,7 +289,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .sing-along.empty { opacity: 0; }
 .experience:has(.music-panel:not([hidden])) .sing-along { opacity: 0; }
 .sing-along p { margin: 0; text-wrap: balance; }
-.sa-now { --sung: 0%; font: 800 clamp(24px, 3.3vw, 40px)/1.08 var(--poster); color: transparent; background: linear-gradient(90deg, #ffb35c var(--sung), #fff calc(var(--sung) + 4%)); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 3px rgba(0,0,0,0.95)) drop-shadow(0 2px 10px rgba(0,0,0,0.8)); }
+.sa-now { font: 800 clamp(24px, 3.3vw, 40px)/1.08 var(--poster); filter: drop-shadow(0 0 3px rgba(0,0,0,0.95)) drop-shadow(0 2px 10px rgba(0,0,0,0.8)); }
+.sa-now span { --sung: 0%; display: inline-block; max-width: 100%; color: transparent; background: linear-gradient(90deg, #ffb35c calc(var(--sung) * 1.25 - 25%), #fff calc(var(--sung) * 1.25)); -webkit-background-clip: text; background-clip: text; }
 .sa-next { font: 600 clamp(14px, 1.5vw, 18px)/1.25 var(--display); color: rgba(255,255,255,0.78); text-shadow: 0 0 4px #000, 0 1px 8px #000; }
 .sa-now:empty { display: none; }
 .experience.phone .sing-along { width: calc(100% - 132px); }
