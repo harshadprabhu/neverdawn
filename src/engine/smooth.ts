@@ -36,7 +36,7 @@ export function smoothed(g: THREE.BufferGeometry): THREE.BufferGeometry {
     const l = Math.hypot(bend[i * 3], bend[i * 3 + 1], bend[i * 3 + 2]);
     for (let c = 0; c < 3; c++) bend[i * 3 + c] = l > 0.3 ? bend[i * 3 + c] / l : 0;
   }
-  const middle = new Map<number, number>(), sum = new Map<number, number>();
+  const middle = new Map<number, number>(), bone = new Array<number>(8).fill(0), share = new Array<number>(8).fill(0);
   const mid = (a: number, b: number) => {
     const key = a < b ? a * n + b : b * n + a, old = middle.get(key);
     if (old !== undefined) return old;
@@ -48,10 +48,19 @@ export function smoothed(g: THREE.BufferGeometry): THREE.BufferGeometry {
     N.push(v.x, v.y, v.z);
     U.push((U[a * 2] + U[b * 2]) / 2, (U[a * 2 + 1] + U[b * 2 + 1]) / 2);
     for (const e of extra) for (let c = 0; c < e.size; c++) e.data.push((e.data[a * e.size + c] + e.data[b * e.size + c]) / 2);
-    sum.clear();
-    for (const p of [a, b]) for (let c = 0; c < 4; c++) if (W[p * 4 + c] > 0) sum.set(J[p * 4 + c], (sum.get(J[p * 4 + c]) ?? 0) + W[p * 4 + c]);
-    const top = [...sum].sort((x, y) => y[1] - x[1]).slice(0, 4), all = top.reduce((s, x) => s + x[1], 0) || 1;
-    for (let c = 0; c < 4; c++) { J.push(top[c]?.[0] ?? 0); W.push((top[c]?.[1] ?? 0) / all); }
+    // the four bones that hold the two points most
+    let held = 0;
+    for (let k = 0; k < 8; k++) {
+      const from = (k < 4 ? a : b) * 4 + (k & 3), w = W[from], j = J[from];
+      if (!(w > 0)) continue;
+      let i = 0;
+      while (i < held && bone[i] !== j) i++;
+      if (i === held) { bone[held] = j; share[held++] = w; } else share[i] += w;
+    }
+    for (let i = 1; i < held; i++) for (let k = i; k > 0 && share[k] > share[k - 1]; k--) { const w = share[k], j = bone[k]; share[k] = share[k - 1]; bone[k] = bone[k - 1]; share[k - 1] = w; bone[k - 1] = j; }
+    let all = 0;
+    for (let c = 0; c < 4 && c < held; c++) all += share[c];
+    for (let c = 0; c < 4; c++) { J.push(c < held ? bone[c] : 0); W.push(c < held ? share[c] / (all || 1) : 0); }
     middle.set(key, m);
     return m;
   };
@@ -70,4 +79,10 @@ export function smoothed(g: THREE.BufferGeometry): THREE.BufferGeometry {
   r.setIndex(out);
   done.set(g, r);
   return r;
+}
+
+/** the head and the whole body of someone on stage, without corners */
+export function roundBody(o: THREE.Object3D) {
+  const m = o as THREE.SkinnedMesh;
+  if (m.isSkinnedMesh && ['Face', 'Clothes'].includes((m.material as THREE.Material).name)) m.geometry = smoothed(m.geometry);
 }

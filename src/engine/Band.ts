@@ -14,7 +14,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { AudioFeatures, SongNow } from '../audio/Analyzer';
 import type { BandMember, BandSpec, FreeArm, RapFlow, RapHand, StageWay } from '../config/bands';
 import { closeLoop, motionClip, type Motion } from './motions';
-import { smoothed } from './smooth';
+import { roundBody } from './smooth';
+import './skinning';
 import { around, type Spot } from './around';
 import { FOCUS, STAGE } from './Stage';
 import { BACKING, LEAD, RAP } from '../audio/score';
@@ -317,8 +318,7 @@ class Member {
       const m = o as THREE.Mesh;
       if (!m.isMesh || own) return;
       m.frustumCulled = false;
-      // everyone's head, and the whole of whoever stands at the front, without corners
-      if ((m as THREE.SkinnedMesh).isSkinnedMesh && ['Face', ...(spec.role === 'vocals' ? ['Clothes'] : [])].includes((m.material as THREE.Material).name)) m.geometry = smoothed(m.geometry);
+      roundBody(m);
       let mat = (m.material as THREE.MeshStandardMaterial).clone();
       mat.envMapIntensity = 0.8;
       mat = hdMaterial(mat);
@@ -550,11 +550,11 @@ class Member {
     return this.local(0.85 * arm.side, 0, 0.53, new THREE.Vector3()).normalize();
   }
 
-  /** an arm that goes up takes the shoulder with it: with the hand over the head the collarbone has risen some 8 cm */
+  /** an arm that goes up takes the shoulder with it: with the hand over the head the shoulder has risen some 11 cm */
   private shoulderUp(arm: Arm, to: THREE.Vector3, dt: number) {
     if (arm.collar === arm.upper) return;
     const from = arm.upper.getWorldPosition(new THREE.Vector3()), high = Math.acos(THREE.MathUtils.clamp((from.y - to.y) / Math.max(0.05, from.distanceTo(to)), -1, 1));
-    arm.lift += (0.55 * THREE.MathUtils.smoothstep(high, 1.7, 2.75) * arm.w - arm.lift) * damp(10, dt);
+    arm.lift += (0.75 * THREE.MathUtils.smoothstep(high, 1.5, 2.7) * arm.w - arm.lift) * damp(10, dt);
     turnBone(arm.collar, this.local(0, 0, 1, from), arm.lift * arm.side);
     arm.collar.updateWorldMatrix(true, true);
   }

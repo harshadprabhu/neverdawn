@@ -9,6 +9,7 @@ import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { QualityLevel } from "../config/quality";
 import { dropModel, modelBytes, parseModel } from "../engine/characters";
 import type { Mood } from "../engine/Face";
+import { roundBody } from "../engine/smooth";
 import { MorphFace } from "./MorphFace";
 import { enrichMaterials } from "./materials";
 import { nearest, profileFor } from "./profiles";
@@ -74,6 +75,7 @@ export async function loadOwn(id: string, quality: QualityLevel, front = true): 
     if (globalThis.crypto?.subtle && (await sha256(bytes)) !== f.sha256) { await dropModel(url, f.sha256.slice(0, 12)); throw new Error("this isn't the approved file (the checksum differs)"); }
     const g = await parseModel(bytes);
     g.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.isMeshStandardMaterial) m.envMapIntensity = 0.8; });
+    if (entry === CAST.test) g.scene.traverse(roundBody); // (the test performer wears the same coarse clothes as the stand-ins)
     if (quality !== "low") enrichMaterials(g.scene);
     g.animations = []; // everyone on this stage moves with the show's own clips
     g.userData.own = new OwnPerformer(entry, g.scene);

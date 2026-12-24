@@ -62,3 +62,11 @@ check('the hands meet (cm)', near < 0.09, (near * 100).toFixed(1));
 check('the free palm faces the other hand', facing > 0.5, facing.toFixed(2));
 check('the mic stands up in the fist', upright > 0.8, upright.toFixed(2));
 check('the shoulders come up with the arms (cm from the neck; hanging they are 9 below)', rise > -0.03, (rise * 100).toFixed(1));
+
+// ---- bodies keep their volume where they bend (skinning.ts rewrites pieces of three.js: a new version of it must not undo that silently)
+const C = THREE.ShaderChunk as Record<string, string>, ends = (s: string) => (s.match(/#if/g) ?? []).length === (s.match(/#endif/g) ?? []).length;
+check('three.js bends bodies our way', /void addBone\(/.test(C.skinning_pars_vertex) && /addBone\( boneMatW, skinWeight.w/.test(C.skinbase_vertex) && /turned\( boneTurn/.test(C.skinnormal_vertex) && /turned\( boneTurn/.test(C.skinning_vertex));
+check('and the pieces are whole', ['skinning_pars_vertex', 'skinbase_vertex', 'skinnormal_vertex', 'skinning_vertex'].every((k) => ends(C[k])));
+let coarse = 0;
+for (const m of band.members) m.model.traverse((o) => { const x = o as THREE.SkinnedMesh; if (x.isSkinnedMesh && (x.material as THREE.Material).name === 'Clothes' && x.geometry.attributes.position.count < 6000) coarse++; });
+check('nobody’s clothes keep their corners', coarse === 0, coarse);

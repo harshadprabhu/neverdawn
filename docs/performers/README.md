@@ -25,6 +25,7 @@ Links to shop pages, STL files, busts and photos can't be used: it has to be fin
 | Mouth shapes | optional: the artist's own shapes for speech, in `visemes` |
 | Sides | Left is the performer's own left (+X) |
 | Parts | separate meshes for skin, `eye_L`, `eye_R`, mouth, hair, beard and clothes. The skin's material name contains `skin` |
+| Raised arms | the arms go straight up over the head, and the collarbones rise with them. Look at that pose before sending: no fold on the shoulder, none under the arm. Neverdawn bends bodies 60 % with dual quaternions and 40 % linearly; there are no helper bones |
 | Skin textures | colour, normal, roughness |
 | Movement | none needed: the show moves everyone |
 
