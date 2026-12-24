@@ -550,11 +550,11 @@ class Member {
     return this.local(0.85 * arm.side, 0, 0.53, new THREE.Vector3()).normalize();
   }
 
-  /** an arm that goes up takes the shoulder with it: with the hand over the head the shoulder has risen some 11 cm */
+  /** an arm that goes up takes the shoulder with it: with the hand over the head the shoulder has risen some 10 cm */
   private shoulderUp(arm: Arm, to: THREE.Vector3, dt: number) {
     if (arm.collar === arm.upper) return;
     const from = arm.upper.getWorldPosition(new THREE.Vector3()), high = Math.acos(THREE.MathUtils.clamp((from.y - to.y) / Math.max(0.05, from.distanceTo(to)), -1, 1));
-    arm.lift += (0.75 * THREE.MathUtils.smoothstep(high, 1.5, 2.7) * arm.w - arm.lift) * damp(10, dt);
+    arm.lift += (0.65 * THREE.MathUtils.smoothstep(high, 1.5, 2.7) * arm.w - arm.lift) * damp(10, dt);
     turnBone(arm.collar, this.local(0, 0, 1, from), arm.lift * arm.side);
     arm.collar.updateWorldMatrix(true, true);
   }

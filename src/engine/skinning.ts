@@ -8,7 +8,7 @@ import * as THREE from 'three';
  * three.js's own skinning, shadows included, for everyone on stage.
  * (Bones may be scaled, but evenly: ours are.)
  */
-const ROUND = 0.6;
+const ROUND = 0.35;
 const C = THREE.ShaderChunk as Record<string, string>;
 C.skinning_pars_vertex = C.skinning_pars_vertex.replace(/#endif\s*$/, `
 	vec4 turnOf( const in mat3 m ) {
