@@ -41,6 +41,7 @@ import { bandModel, type BandSpec } from '../config/bands';
 import { FOCUS } from './Stage';
 import { MIRRORED, StageFloor, mirrored } from './StageFloor';
 import { loadMotions, type Motion } from './motions';
+import { deckMoves, motionNames, movesFor } from './moves';
 import { loadOwn, ownOf } from '../performers/loader';
 import { roundBody } from './smooth';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -82,10 +83,13 @@ function makeEnvironment(renderer: THREE.WebGLRenderer) {
   return rt;
 }
 
+/** the recordings a DJ needs */
+const deckNames = (look: ActLook) => [...new Set([...deckMoves(look.accent, look.way?.groove), ...(look.way?.loud ? [look.way.loud] : [])].map((n) => n.replace('~', '')))];
+
 /** a DJ: their body, dancing with the motion file the bands share */
-async function loadPerson(path: string, quality: QualityLevel): Promise<GLTF> {
+async function loadPerson(path: string, quality: QualityLevel, motions: string[]): Promise<GLTF> {
   const id = path.split('/').pop()!.replace(/\.\w+$/, '');
-  const [person, moves] = await Promise.all([loadOwn(id, quality).then((own) => own ?? loadGLTF(path)), loadGLTF(bandModel('moves')), loadMotions()]);
+  const [person, moves] = await Promise.all([loadOwn(id, quality).then((own) => own ?? loadGLTF(path)), loadGLTF(bandModel('moves')), loadMotions(motions)]);
   if (!person.animations.length) person.animations = moves.animations;
   return person;
 }
@@ -424,11 +428,11 @@ export class FestivalEngine {
       this.stage.setText(text, !!act.message);
       this.mega.setScreenText(text, !!act.message);
       // only this band's members download (once; the browser keeps them)
-      // (and the motion file every band shares)
+      // (and what they do: the clips every band shares, and the recordings of these people's own moves)
       this.keepOwn(band.members.map((m) => m.id));
       const missing = [...new Set(['moves', ...band.members.map((m) => m.id)])].filter((id) => !this.bandModels.has(id));
       try {
-        const [loaded, motions] = await Promise.all([Promise.all(missing.map(async (id) => (await loadOwn(id, this.qualityLevel, band.members.some((m) => m.id === id && (m.role === 'vocals' || m.role === 'mc')))) ?? loadGLTF(bandModel(id)))), loadMotions()]);
+        const [loaded, motions] = await Promise.all([Promise.all(missing.map(async (id) => (await loadOwn(id, this.qualityLevel, band.members.some((m) => m.id === id && (m.role === 'vocals' || m.role === 'mc')))) ?? loadGLTF(bandModel(id)))), loadMotions(motionNames(movesFor(band)))]);
         this.motions = motions;
         // the rounding of heads and shoulders (see smooth.ts) is done here, a person a frame, not all at once as they walk on
         for (const i of missing.keys()) {
@@ -462,8 +466,8 @@ export class FestivalEngine {
     this.keepOwn(path ? [path] : []);
     if (path && !this.actModels.has(path)) {
       try {
-        this.actModels.set(path, await loadPerson(path, this.qualityLevel));
-        this.motions = await loadMotions();
+        this.actModels.set(path, await loadPerson(path, this.qualityLevel, deckNames(act!.look)));
+        this.motions = await loadMotions(deckNames(act!.look));
       } catch (e) {
         console.error(e);
         this.onError?.(`This performer could not load: ${(e as Error).message}`);
@@ -514,7 +518,7 @@ export class FestivalEngine {
     const files = [actBody ?? DJ_FILE, ...CROWD_FILES.slice(0, QUALITY[this.qualityLevel].crowdModels)];
     let done = 0;
     const tick = () => onProgress?.(++done, files.length);
-    const [dj, ...crowd] = await Promise.all(files.map((f, i) => (i || !actBody ? loadGLTF(f) : loadPerson(f, this.qualityLevel)).then((g) => (tick(), g))));
+    const [dj, ...crowd] = await Promise.all(files.map((f, i) => (i || !actBody ? loadGLTF(f) : loadPerson(f, this.qualityLevel, deckNames(this.act!.look))).then((g) => (tick(), g))));
     const gone = () => !this.running && !this.wanted && !this.raf; // disposed meanwhile
     if (gone()) return;
     // Getting the realistic crowd ready is a few seconds of work in all. Done in one go it froze

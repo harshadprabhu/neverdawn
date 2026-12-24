@@ -25,6 +25,21 @@ CLIPS = {
     'g-dance2': ('113_04', 'loop', 4), 'g-twist': ('141_12', 'loop', 2.5), 'g-salsa': ('60_01', 'loop', 4), 'g-goofy': ('120_05', 'loop', 4),
     'o-kick': ('143_24', 'once', 2.2), 'o-frontkick': ('144_05', 'once', 2.2), 'o-hop': ('143_31', 'once', 3), 'o-rain': ('142_20', 'once', 3),
     'o-jump': ('118_10', 'once', 2.4), 'o-twistjump': ('141_06', 'once', 2.4),
+    # standing about: nobody stands the way the next one does
+    's-shift': ('139_02', 'loop', 7), 's-idle1': ('140_06', 'loop', 8, [20, 29.6]), 's-idle2': ('140_06', 'loop', 9, [6, 18]), 's-idle3': ('140_07', 'loop', 7),
+    's-wait2': ('40_10', 'loop', 6, [42, 51.5]), 's-wait3': ('40_11', 'loop', 6, [0.5, 9]), 's-wait4': ('40_11', 'loop', 7, [17, 27]),
+    's-quiet': ('77_02', 'loop', 7, [7, 15.4]),
+    # talking with the hands: telling, arguing, showing the way, delighted
+    't-tell': ('18_08', 'loop', 8.2, [7, 17.2]), 't-tell2': ('19_08', 'loop', 6, [9, 17.2]), 't-tell3': ('19_08', 'loop', 6, [3.5, 11.5]),
+    't-argue': ('18_11', 'loop', 6.4, [8.5, 15.8]), 't-argue2': ('19_11', 'loop', 7, [6.5, 15.8]), 't-argue3': ('18_10', 'loop', 6, [0.2, 7.5]), 't-argue4': ('19_10', 'loop', 6, [0.2, 7.5]),
+    't-direct': ('14_25', 'loop', 7.8, [23, 32.5]), 't-direct2': ('14_25', 'loop', 7.6, [5, 14.5]), 't-direct3': ('13_27', 'loop', 6.6, [3.5, 12]),
+    't-happy': ('79_69', 'loop', 11, [0.5, 13.4]), 't-signals': ('15_05', 'loop', 11, [49, 63]), 't-conduct': ('120_04', 'loop', 8, [16, 26]),
+    # riding the beat
+    'g-salsa2': ('60_15', 'loop', 6, [21, 28.5]), 'g-salsa4': ('61_15', 'loop', 6, [21, 28.5]), 'g-salsa5': ('60_03', 'loop', 6, [18, 26]), 'g-salsa6': ('61_03', 'loop', 7, [0.2, 9]), 'g-salsa7': ('61_08', 'loop', 6, [0.1, 7.5]),
+    'g-box3': ('14_02', 'loop', 6.6, [0.5, 9]), 'g-box5': ('13_18', 'loop', 7, [0.2, 9]), 'g-box6': ('14_01', 'loop', 6.2, [38, 46.4]),
+    'g-club1': ('15_05', 'loop', 5, [118, 130]), 'g-club3': ('15_05', 'loop', 5, [150, 162]), 'g-club4': ('15_05', 'loop', 5, [166, 186]),
+    # the body of someone playing
+    'p-keys': ('80_70', 'loop', 10, [12, 25]), 'p-keys2': ('79_19', 'loop', 10),
 }
 HOST = 'https://huggingface.co/datasets/codepawl/cmu-mocap-glb/resolve/main/'
 MAP = {'Hips': 'root', 'Spine': 'lowerback', 'Spine1': 'upperback', 'Spine2': 'thorax', 'Neck': 'lowerneck', 'Head': 'head'}

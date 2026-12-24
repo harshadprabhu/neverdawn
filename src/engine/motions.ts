@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { modelJson } from './characters';
+import skeleton from '../performers/skeleton.json';
 
 export interface Motion {
   name: string;
@@ -25,15 +26,51 @@ const shorts = (s: string) => {
   return new Int16Array(b.buffer);
 };
 
-/** `legs`: hip height against the body it was recorded for; `idle`: gives the joints a recording doesn't have (the fingers) */
-export function motionClip(m: Motion, hips: number, idle?: THREE.AnimationClip) {
-  const n = m.bones.length, q = shorts(m.q), p = shorts(m.p), legs = hips / m.hips;
+const read = new WeakMap<Motion, { q: Float32Array; p: Float32Array }>();
+function numbers(m: Motion) {
+  let r = read.get(m);
+  if (!r) read.set(m, (r = { q: Float32Array.from(shorts(m.q), (x) => x / 32767), p: Float32Array.from(shorts(m.p), (x) => x / 1000) }));
+  return r;
+}
+
+const swap = (b: string) => (b.startsWith('Left') ? `Right${b.slice(4)}` : b.startsWith('Right') ? `Left${b.slice(5)}` : b);
+const REST = skeleton as unknown as Record<string, [string, number, number, number, number]>;
+/** how a joint is turned at rest, seen from outside the body */
+const restOf = (b: string) => new THREE.Quaternion(...(REST[b].slice(1) as [number, number, number, number])).normalize();
+/** the same movement seen in a mirror: what the left side did, the right side does */
+function inMirror(m: Motion, q: Float32Array) {
+  const n = m.bones.length, out = new Float32Array(q.length), rest = m.bones.map(restOf), at = new Map(m.bones.map((b, i) => [b, i]));
+  const is = m.bones.map(() => new THREE.Quaternion()), was = m.bones.map(() => new THREE.Quaternion()), a = new THREE.Quaternion();
+  const up = m.bones.map((b) => at.get(REST[b][0]) ?? -1), other = m.bones.map((b) => at.get(swap(b))!), back = rest.map((r) => r.clone().invert());
+  // (the hips hang on nothing, and every other joint of a recording has its parent in it, earlier in the list)
+  const above = new THREE.Quaternion();
+  for (let t = 0; t < m.times.length; t++) {
+    for (let i = 0; i < n; i++) {
+      a.fromArray(q, (t * n + i) * 4);
+      is[i].copy(up[i] < 0 ? above : is[up[i]]).multiply(a);
+    }
+    for (let i = 0; i < n; i++) {
+      // how far that joint has turned from rest, reflected, on this side's joint
+      a.copy(is[other[i]]).multiply(back[other[i]]);
+      was[i].set(a.x, -a.y, -a.z, a.w).multiply(rest[i]);
+      a.copy(up[i] < 0 ? above : was[up[i]]).invert().multiply(was[i]);
+      const k = (t * n + i) * 4;
+      if (t && a.x * out[k - n * 4] + a.y * out[k - n * 4 + 1] + a.z * out[k - n * 4 + 2] + a.w * out[k - n * 4 + 3] < 0) a.set(-a.x, -a.y, -a.z, -a.w);
+      a.toArray(out, k);
+    }
+  }
+  return out;
+}
+
+/** `hips`: how high theirs are; `idle`: gives the joints a recording doesn't have (the fingers); `mirror`: left and right changed over */
+export function motionClip(m: Motion, hips: number, idle?: THREE.AnimationClip, mirror = false) {
+  const n = m.bones.length, { q: as, p } = numbers(m), q = mirror ? inMirror(m, as) : as, legs = hips / m.hips;
   const tracks: THREE.KeyframeTrack[] = m.bones.map((b, i) => {
     const v = new Float32Array(m.times.length * 4);
-    for (let t = 0; t < m.times.length; t++) for (let c = 0; c < 4; c++) v[t * 4 + c] = q[(t * n + i) * 4 + c] / 32767;
+    for (let t = 0; t < m.times.length; t++) for (let c = 0; c < 4; c++) v[t * 4 + c] = q[(t * n + i) * 4 + c];
     return new THREE.QuaternionKeyframeTrack(`${b}.quaternion`, m.times, v);
   });
-  tracks.push(new THREE.VectorKeyframeTrack('Hips.position', m.times, Float32Array.from(p, (x) => (x / 1000) * legs)));
+  tracks.push(new THREE.VectorKeyframeTrack('Hips.position', m.times, p.map((x, i) => x * legs * (mirror && i % 3 === 0 ? -1 : 1))));
   const have = new Set(tracks.map((t) => t.name));
   for (const t of idle?.tracks ?? []) {
     if (have.has(t.name) || /Toe|position/.test(t.name)) continue;
@@ -42,14 +79,14 @@ export function motionClip(m: Motion, hips: number, idle?: THREE.AnimationClip) 
   return new THREE.AnimationClip(m.name, m.seconds, tracks);
 }
 
-let all: Promise<Map<string, Motion>> | null = null;
-/** the recordings, fetched once; without them everyone moves the usual way */
-export function loadMotions(): Promise<Map<string, Motion>> {
-  return (all ??= modelJson<Motion[]>('models/motions.json').then((list) => new Map(list.map((m) => [m.name, m])), (e) => {
-    console.warn(e);
-    all = null;
-    return new Map();
+const all = new Map<string, Motion>(), asked = new Map<string, Promise<void>>();
+/** the recordings by these names, each fetched once; whoever's are missing moves the usual way */
+export async function loadMotions(names: string[]): Promise<Map<string, Motion>> {
+  await Promise.all(names.map((n) => {
+    if (!asked.has(n)) asked.set(n, modelJson<Motion>(`models/motions/${n}.json`).then((m) => void all.set(n, m), (e) => { console.warn(e); asked.delete(n); }));
+    return asked.get(n);
   }));
+  return all;
 }
 
 const closed = new WeakSet<THREE.AnimationClip>();

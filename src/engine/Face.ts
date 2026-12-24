@@ -72,6 +72,8 @@ export abstract class Acting {
   /** effort (brows down, eyes narrowed, nose up), feeling (brows up in the middle, eyes shut), smile, brows up: eased */
   protected readonly mood = { strain: 0, soul: 0, smile: 0, brow: 0, shut: 0 };
   protected readonly gaze = { x: 0, y: 0, toX: 0, toY: 0, until: 0 };
+  /** where the body's own eyes go (life.ts): the eyes lead, the head comes after; without it they look about by themselves */
+  sees: { x: number; y: number; moved: number } | null = null;
   /** the two halves of a face never move quite alike */
   protected readonly lop: number;
   private blinkAt: number;
@@ -119,7 +121,12 @@ export abstract class Acting {
 
     // the eyes jump from face to face in the crowd, now and then a blink goes with it
     const g = this.gaze;
-    if (time > g.until || g.until - time > 4) {
+    if (this.sees) {
+      // (never quite still, even on one face)
+      g.toX = this.sees.x + 0.025 * Math.sign(Math.sin(time * 5.1 + n));
+      g.toY = this.sees.y + 0.015 * Math.sign(Math.sin(time * 3.7 + n * 2));
+      if (time - this.sees.moved < dt * 1.5 && hash(time * 7.7 + n) < 0.45 && time - this.blinkAt > 0.8) this.blinkAt = time;
+    } else if (time > g.until || g.until - time > 4) {
       const i = ++this.n + n * 13;
       g.toX = (hash(i) * 2 - 1) * 0.26;
       g.toY = 0.05 - 0.24 * hash(i + 0.3);
@@ -128,7 +135,7 @@ export abstract class Acting {
     }
     g.x += (g.toX - g.x) * damp(30, dt);
     g.y += (g.toY - g.y) * damp(30, dt);
-    if (time - this.blinkAt > 1.8 + 3.4 * hash(this.n * 1.3 + n) || time < this.blinkAt - 5) this.blinkAt = time;
+    if (time - this.blinkAt > 1.8 + 3.4 * hash(Math.floor(this.blinkAt * 9.1) * 1.3 + n) || time < this.blinkAt - 5) this.blinkAt = time;
     const t = time - this.blinkAt, blink = t >= 0 && t < 0.17 ? Math.sin((t / 0.17) * Math.PI) : 0;
     const narrow = Math.min(1, 0.4 * m.strain + 0.2 * m.smile + (u.lids ?? 0) - 0.12 * Math.max(0, m.brow));
     this.show({ singing, song, time, dt, belt, blink, narrow });
