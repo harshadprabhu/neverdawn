@@ -102,5 +102,8 @@ export function deckMoves(who: string, first?: string): string[] {
   return [...(first ? [first] : []), ...shuffled(pool.filter((x) => x !== first).flatMap((x) => [x, `~${x}`]), who).slice(0, 3)];
 }
 
+/** what the long recordings (mover.ts) don't have: a howl from the knees, a jump, a kick */
+export const extraNames = (sets: MoveSet[]) => [...new Set(sets.flatMap((s) => [s.howl, ...(s.tricks ?? [])]).filter((n): n is string => !!n).map((n) => n.replace('~', '')))];
+
 /** the recordings to fetch for them */
 export const motionNames = (sets: MoveSet[]) => [...new Set(sets.flatMap((s) => [s.walk, s.run, s.howl, s.crab, ...(s.tricks ?? []), ...s.stand, ...s.groove, ...s.loud, ...s.talk]).filter((n): n is string => !!n).map((n) => n.replace('~', '')))];

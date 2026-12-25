@@ -307,14 +307,31 @@ export function makeHandMic(mats: KitMaterials, stick = false) {
 /**
  * A guitar strap: a flat band through `path`, facing out from the body (`out` at each point). It goes with the chest, and
  * with whatever carries the guitar as far as `held` says (0..1 at each point); all of it in world space, as they are now.
+ * With `body` (points on what they wear) it lies on that, instead of where a body would usually be.
  */
-export function makeStrap(path: THREE.Vector3[], out: THREE.Vector3[], held: number[], guitar: THREE.Bone, chest: THREE.Bone, mats: KitMaterials) {
+export function makeStrap(path: THREE.Vector3[], out: THREE.Vector3[], held: number[], guitar: THREE.Bone, chest: THREE.Bone, mats: KitMaterials, body?: Float32Array) {
   const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
   const n = 40, half = 0.024;
   const pos: number[] = [], idx: number[] = [], bones: number[] = [], shares: number[] = [];
   const outAt = new THREE.CatmullRomCurve3(out, false, 'centripetal');
+  const lay: number[] = [];
+  if (body) {
+    for (let i = 0; i <= n; i++) {
+      const p = curve.getPoint(i / n), o = outAt.getPoint(i / n).normalize();
+      let far = -Infinity;
+      for (let j = 0; j < body.length; j += 3) {
+        const x = body[j] - p.x, y = body[j + 1] - p.y, z = body[j + 2] - p.z, along = x * o.x + y * o.y + z * o.z;
+        if (along > far && along > -0.2 && along < 0.12 && x * x + y * y + z * z - along * along < 0.0016) far = along;
+      }
+      const on = THREE.MathUtils.smoothstep(Math.min(i, n - i) / n, 0.02, 0.12);
+      lay.push(far > -1 ? (far + 0.011) * on : 0);
+    }
+    for (let k = 0; k < 3; k++) for (let i = 1; i < n; i++) lay[i] = Math.max(lay[i], (lay[i - 1] + lay[i + 1]) / 2);
+  }
   for (let i = 0; i <= n; i++) {
-    const t = i / n, p = curve.getPoint(t), side = curve.getTangent(t).cross(outAt.getPoint(t)).normalize().multiplyScalar(half * (0.35 + 0.65 * THREE.MathUtils.smoothstep(Math.min(t, 1 - t), 0, 0.07)));
+    const t = i / n, p = curve.getPoint(t);
+    if (lay.length) p.addScaledVector(outAt.getPoint(t).normalize(), lay[i]);
+    const side = curve.getTangent(t).cross(outAt.getPoint(t)).normalize().multiplyScalar(half * (0.35 + 0.65 * THREE.MathUtils.smoothstep(Math.min(t, 1 - t), 0, 0.07)));
     pos.push(p.x - side.x, p.y - side.y, p.z - side.z, p.x + side.x, p.y + side.y, p.z + side.z);
     if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     const at = t * (held.length - 1), k = Math.min(held.length - 2, Math.floor(at)), w = held[k] + (held[k + 1] - held[k]) * (at - k);

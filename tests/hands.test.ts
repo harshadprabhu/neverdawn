@@ -1,4 +1,6 @@
 // raised arms, the clap over the head, and hands that never jump: the real bodies and clips, without a picture
+import { allTakes } from './takes';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import * as THREE from 'three';
 import { BANDS } from '../src/config/bands';
 import { closeLoop } from '../src/engine/motions';
@@ -29,6 +31,7 @@ check('every clip that repeats was looked at', moves.animations.length >= 10, mo
 const spec = { ...BANDS.Eminem, members: BANDS.Eminem.members.filter((m) => m.id !== 'em-dj') };
 const models = new Map([['moves', moves], ...(await Promise.all(spec.members.map(async (m) => [m.id, await load(m.id)] as const)))]);
 const band = new Band(spec, models, new Map(), '#fff');
+band.give(allTakes());
 const f = { bass: 0.5, lowMid: 0.5, mid: 0.5, high: 0.5, level: 0.6, beat: false, beatPulse: 0, beatPhase: 0, beatCount: 0, bpm: 90, energy: 0.7, dropPulse: 0, buildUp: 0, state: 'groove', playing: true, spectrum: new Uint8Array(64) } as AudioFeatures;
 const states = ['groove', 'build', 'drop', 'groove', 'breakdown', 'build', 'drop', 'calm'] as const, last = new Map<string, THREE.Vector3>();
 let jump = 0, who = '', near = 9, facing = 1, upright = 1, rise = -9, claps = 0;
@@ -68,5 +71,10 @@ const C = THREE.ShaderChunk as Record<string, string>, ends = (s: string) => (s.
 check('three.js bends bodies our way', /void addBone\(/.test(C.skinning_pars_vertex) && /addBone\( boneMatW, skinWeight.w/.test(C.skinbase_vertex) && /turned\( boneTurn/.test(C.skinnormal_vertex) && /turned\( boneTurn/.test(C.skinning_vertex));
 check('and the pieces are whole', ['skinning_pars_vertex', 'skinbase_vertex', 'skinnormal_vertex', 'skinning_vertex'].every((k) => ends(C[k])));
 let coarse = 0;
-for (const m of band.members) m.model.traverse((o) => { const x = o as THREE.SkinnedMesh; if (x.isSkinnedMesh && (x.material as THREE.Material).name === 'Clothes' && x.geometry.attributes.position.count < 6000) coarse++; });
+// (our own people's clothes have their folds in a picture, and need fewer points for the outline)
+for (const m of band.members) m.model.traverse((o) => { const x = o as THREE.SkinnedMesh; if (x.isSkinnedMesh && (x.material as THREE.Material).name === 'Clothes' && x.geometry.attributes.position.count < (m.human ? 2400 : 6000)) coarse++; });
 check('nobody’s clothes keep their corners', coarse === 0, coarse);
+// everyone has a light copy for phones, and it is lighter
+const size = (f: string) => (existsSync(f) ? statSync(f).size : Infinity), dir = 'assets-src/models/bands';
+const all = readdirSync(dir).filter((f) => f.endsWith('.glb') && f !== 'moves.glb'), heavy = all.filter((f) => size(`${dir}/lite/${f}`) > 0.8 * size(`${dir}/${f}`));
+check('everyone has a light copy for phones', all.length > 80 && !heavy.length, heavy);

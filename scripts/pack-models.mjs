@@ -18,11 +18,14 @@ for (const f of walk(src).filter((f) => f.endsWith('.glb'))) {
 }
 // everyone's own way of moving (scripts/people/motions.py): a file each, so an act only fetches what its people do
 fs.rmSync(path.join(out, 'motions.json'), { force: true });
-fs.rmSync(path.join(out, 'motions'), { recursive: true, force: true });
-fs.mkdirSync(path.join(out, 'motions'));
-for (const f of fs.readdirSync(path.join(src, 'motions')).filter((f) => f.endsWith('.json')).sort()) {
-  const bytes = fs.readFileSync(path.join(src, 'motions', f));
-  fs.writeFileSync(path.join(out, 'motions', f), bytes);
-  manifest[`motions/${f}`] = crypto.createHash('sha1').update(bytes).digest('hex').slice(0, 12);
+// and the long ones they go through instead of loops (scripts/people/library.py)
+for (const kind of ['motions', 'takes']) {
+  fs.rmSync(path.join(out, kind), { recursive: true, force: true });
+  fs.mkdirSync(path.join(out, kind));
+  for (const f of fs.readdirSync(path.join(src, kind)).filter((f) => f.endsWith('.json')).sort()) {
+    const bytes = fs.readFileSync(path.join(src, kind, f));
+    fs.writeFileSync(path.join(out, kind, f), bytes);
+    manifest[`${kind}/${f}`] = crypto.createHash('sha1').update(bytes).digest('hex').slice(0, 12);
+  }
 }
 fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 1));

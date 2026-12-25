@@ -1,14 +1,24 @@
 # Performers: what each show is based on
 
-The people on stage are original characters: photo-textured people from Microsoft Rocketbox (MIT
-licence). The recipes here (`<id>.json`, the DJs' `dj-<name>.json`) choose a person near each artist's age
-and build, and give them that artist's hair, beard, hat, glasses and stage clothes, as widely known. The
-faces are not the artists', and no tattoos or logos are copied. Queen wear what they wore in the
-Montreal film of 1981: https://youtu.be/_uVb7Ju8VQk
+The people on stage are original characters, built in Blender from MakeHuman (CC0). `scripts/people/human/cast.py`
+gives each of them an age and a build near the artist's, and that artist's hair, beard, hat, glasses and stage
+clothes, as widely known. The faces are not the artists' (they come from random numbers), and no tattoos or logos
+are copied. Queen wear what they wore in the Montreal film of 1981: https://youtu.be/_uVb7Ju8VQk
 What is real is the line-up (who sings, who plays what) and how the band performs.
 
-Rebuild a character with `bash scripts/build-bands.sh <id>` (its header says what it needs), then
-`node scripts/pack-models.mjs`. All of them share one motion file, `moves`.
+Rebuild a character with `bash scripts/build-people.sh <id>` (its header says what it needs), then
+`node scripts/pack-models.mjs`. Each comes twice: `bands/<id>` and a light copy for phones, `bands/lite/<id>`.
+
+## How they move, and why
+
+Every performer has a brain of their own (`src/engine/brain.ts`): what they feel like doing next depends on their
+temperament, how hot the song is, how out of breath they are, which part of the crowd they haven't been to and what
+they did lately. DJs have one that knows about mixing, build-ups and drops. No two are the same, and nobody follows a list.
+The bodies then follow long recordings of real people (`src/engine/mover.ts`, `assets-src/models/takes`): the engine
+looks, several times a second, for the moment in them that best continues what the body is doing towards where it wants to
+go, and joins it up without a jump. Dances run on the beat. Who has which recordings: `src/engine/repertoire.ts`.
+Making the recordings ready: `scripts/people/library.py`. Sitting, drumming and a few short poses are still the older
+clips in `moves`.
 
 ## Following the song
 

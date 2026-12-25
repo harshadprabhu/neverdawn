@@ -2,7 +2,7 @@
  * Live rock bands and rap acts. Each line-up and stage habit follows how they really play live, on the
  * tour or show named in `basis` (sources in docs/bands/README.md): who sings, who plays what,
  * and the stage pieces reviewers describe. Every person on stage has the
- * musician's hair, beard, build, age and kind of clothes (recipes in docs/bands/*.json), but a face
+ * musician's hair, beard, build, age and kind of clothes (recipes in scripts/people/human/cast.py), but a face
  * of their own: never the real one, nor tattoos.
  */
 import type { Mood } from '../engine/Face';
@@ -24,7 +24,7 @@ export type BandRole =
 
 export interface BandMember {
   role: BandRole;
-  /** the recipe and model name: docs/bands/<id>.json, models/bands/<id>.json */
+  /** the recipe and model name: scripts/people/human/cast.py, models/bands/<id>.json */
   id: string;
   /** where they stand on the stage floor: x across (audience right is +x), z (the back is more negative) */
   at: [number, number];
@@ -452,4 +452,5 @@ export const BANDS: Record<string, BandSpec> = {
   },
 };
 
-export const bandModel = (id: string) => `models/bands/${id}.json`;
+/** `light`: the copy for phones, half as heavy (moves, which has no body to speak of, comes in one kind) */
+export const bandModel = (id: string, light = false) => `models/bands/${light && id !== 'moves' ? 'lite/' : ''}${id}.json`;

@@ -14,11 +14,15 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { AudioFeatures, SongNow } from '../audio/Analyzer';
 import type { BandMember, BandSpec, FreeArm, RapFlow, RapHand, StageWay } from '../config/bands';
 import { closeLoop, motionClip, type Motion } from './motions';
+import { dressHuman, faceOf } from './human';
 import { roundBody } from './smooth';
-import { addTwistBones, easeElbow, forearmOf, frame, limitWrist, link, measureHand, setFingers as poseFingers, TURNS, turnHand, twistForearm, type Forearm, type HandPose, type HandShape } from './hands';
+import { addTwistBones, easeElbow, looseElbow, forearmOf, frame, limitWrist, link, measureHand, setFingers as poseFingers, TURNS, turnHand, twistForearm, type Forearm, type HandPose, type HandShape } from './hands';
 import './skinning';
 import { Life, Spring, turnBone, wander, worldTurn, type Now } from './life';
 import { movesFor, type MoveSet } from './moves';
+import { Mover, Seam, type Act, type Repertoire, type Take } from './mover';
+import { repertoires, withTakes } from './repertoire';
+import { Brain, type Mate, type Plan, type Senses } from './brain';
 import { around, type Spot } from './around';
 import { FOCUS, STAGE } from './Stage';
 import { BACKING, LEAD, RAP } from '../audio/score';
@@ -39,6 +43,8 @@ const CLIP_NAMES: Partial<Record<Clip, string>> = {
 const WALK_SPEED = 1.35, RUN_SPEED = 2.9;
 /** hip height of the body the motion file was made on */
 /** dance and gesture clips loop on the beat grid; idle, walk, run, sit and crouch go at their own pace */
+/** what the recordings can carry them through (the rest is still a clip: sitting, kneeling, a trick) */
+const ACT: Partial<Record<Clip, Act>> = { idle: 'stand', groove: 'groove', bounce: 'loud', talk: 'talk', walk: 'go', run: 'go', crab: 'go' };
 const BEAT_LOCKED = new Set<Clip>(['groove', 'bounce', 'cheer', 'wave']);
 
 function hash(n: number) {
@@ -193,6 +199,9 @@ const MIC_LEAN = 0.3, MIC_BALL = 0.1;
 /** a drumstick points on from the forearm more than a mic does; held a hand's width from its end */
 const STICK_LEAN = 0.65, STICK_GRIP = 0.1;
 
+/** spots on a triangle: its middle, the middles of its sides, and in from its corners */
+const BETWEEN = [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7]];
+
 class Member {
   readonly group = new THREE.Group();
   readonly model: THREE.Object3D;
@@ -208,6 +217,12 @@ class Member {
   headUp = 0;
   /** round whatever stands in the way */
   route: ((from: Spot, to: Spot) => Spot) | null = null;
+  /** who they are walking round, and on which side */
+  past: { of: object; side: number } | null = null;
+  /** the way round whoever is in the way */
+  dodge: ((to: Spot) => Spot) | null = null;
+  private nearest = 99;
+  private tired = 0;
   /** the free hand while rapping: eased in and out */
   rap = 0;
   readonly arms: { L: Arm; R: Arm };
@@ -259,18 +274,37 @@ class Member {
   lineAt = 0;
   tells = false;
   private onLine = false;
+  /** what they want, and why (brain.ts); the drummer and whoever stands at keys or decks has their hands full */
+  brain: Brain | null = null;
+  plan: Plan | null = null;
+  /** the show has a place for them now */
+  set = true;
+  /** who they have their eyes on */
+  watching: string | null = null;
+  /** long recordings to go through instead of loops, once they have come (mover.ts) */
+  mover: Mover | null = null;
+  private seam: Seam | null = null;
+  private carried: THREE.Object3D[] = [];
+  /** the mover has the body this frame, and had it in the last one */
+  rides = false;
+  private rode = false;
+  private beatNow = 0;
+  private bpmNow = 0;
+  /** has to get to the very spot (a fixed mic, a piano) */
+  exact = false;
   /** how fast they are going (m/s) */
   going = 0;
   private readonly lastGoal = new THREE.Vector3();
 
   constructor(gltf: GLTF, moves: THREE.AnimationClip[], motions: Map<string, Motion>, readonly spec: BandMember, private readonly does?: MoveSet) {
+    const human = (this.human = dressHuman(gltf, RealPerformer.anisotropy));
     this.model = cloneSkinned(gltf.scene);
     this.group.add(this.model);
     // an artist's own model stays exactly as it was approved
     const own = ownOf(gltf);
     this.model.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (!m.isMesh || own) return;
+      if (!m.isMesh || own || human) return;
       m.frustumCulled = false;
       roundBody(m);
       let mat = (m.material as THREE.MeshStandardMaterial).clone();
@@ -283,7 +317,7 @@ class Member {
       m.material = mat;
       this.disposables.push(mat);
     });
-    if (!own) addTwistBones(this.model, spec.bareArms);
+    if (!own) addTwistBones(this.model, !human && spec.bareArms);
     this.mixer = new THREE.AnimationMixer(this.model);
     this.model.updateMatrixWorld(true);
     const b = (n: string) => this.model.getObjectByName(n) as THREE.Bone;
@@ -296,12 +330,13 @@ class Member {
     const seed = spec.at[0] * 3.7 + spec.at[1];
     this.life = new Life(seed);
     this.ahead.applyQuaternion(b('Head').getWorldQuaternion(new THREE.Quaternion()).invert());
-    const worn = own?.wear(this.model, seed, spec.mood, RealPerformer.anisotropy);
-    if (worn) this.disposables.push(worn);
+    const theirs = own?.wear(this.model, seed, spec.mood, RealPerformer.anisotropy), worn = theirs ?? (human ? faceOf(gltf, this.model, seed, spec.mood) : undefined);
+    if (theirs) this.disposables.push(theirs);
     this.mouthParts = worn?.face ?? new Face(this.model, seed, spec.mood);
     this.lips = worn?.lips ?? this.model.getObjectByName('Face_MUpperLip') ?? null;
     // one motion file for everyone: a body with longer or shorter legs scales how high the hips ride
-    const legs = this.bone.hips.position.y / HIPS;
+    this.standing = this.bone.hips.position.y;
+    const legs = this.standing / HIPS;
     moves.forEach(closeLoop);
     const clips = Math.abs(legs - 1) < 0.004 ? moves : moves.map((c) => {
       const out = c.clone();
@@ -346,7 +381,8 @@ class Member {
     this.ankle = Math.max(0.05, at[2].y - this.group.getWorldPosition(new THREE.Vector3()).y);
     this.kickLeg = { upper: b('RightUpLeg'), fore: b('RightLeg'), hand: b('RightFoot'), a: at[0].distanceTo(at[1]), b: at[1].distanceTo(at[2]) };
     this.leg = { upper: hip, fore: knee, hand: ankle, a: at[0].distanceTo(at[1]), b: at[1].distanceTo(at[2]) };
-    this.feet = [this.leg, this.kickLeg].map((leg) => ({ leg, k: 0, at: new THREE.Vector3(), q: new THREE.Quaternion(), from: new THREE.Vector3(), fromQ: new THREE.Quaternion(), u: 1, want: new THREE.Vector3(), wantQ: new THREE.Quaternion() }));
+    this.feet = [this.leg, this.kickLeg].map((leg) => ({ leg, k: 0, at: new THREE.Vector3(), q: new THREE.Quaternion(), from: new THREE.Vector3(), fromQ: new THREE.Quaternion(), u: 1, want: new THREE.Vector3(), wantQ: new THREE.Quaternion(), toe: new THREE.Vector3(), off: new THREE.Vector3(), spot: new THREE.Vector3(), was: new THREE.Vector3(), up: 0, held: false, late: false }));
+    this.toes = [b('LeftToeBase'), b('RightToeBase')];
     this.home = new THREE.Vector3(spec.at[0], 0, spec.at[1]);
     this.pos = this.home.clone();
     this.goal = this.home.clone();
@@ -459,6 +495,8 @@ class Member {
     const h = Object.assign(this.hears, f), beatT = Math.max(0, f.beatCount + f.beatPhase - (f.playing ? this.life.behind(time, f.bpm || 120) * tight : 0));
     h.beatCount = Math.floor(beatT);
     h.beatPhase = beatT - h.beatCount;
+    this.beatNow = beatT;
+    this.bpmNow = f.playing ? f.bpm || 0 : 0;
     const phrase = Math.floor((beatT + 16 * hash(this.life.seed * 2.9)) / 16);
     if (phrase !== this.phrase) {
       this.phrase = phrase;
@@ -472,8 +510,8 @@ class Member {
       this.line++;
       this.lineAt = beatT;
       const list = this.sets.talk;
-      this.tells = !!list?.length && this.pick('tells', [true, false], this.line);
-      if (this.tells) this.actions.talk = list![this.line % list!.length];
+      this.tells = (!!list?.length || !!this.mover?.has.talk.length) && this.pick('tells', [true, false], this.line);
+      if (this.tells && list?.length) this.actions.talk = list![this.line % list!.length];
     }
     this.onLine = singing;
   }
@@ -496,7 +534,7 @@ class Member {
   /** dance clips loop over a whole number of beats, locked to the beat grid */
   sync(f: AudioFeatures, dt: number) {
     const a = this.cur;
-    if (!a) return;
+    if (!a || this.rides) return;
     if (this.clip === 'walk' || this.clip === 'run') {
       a.timeScale = this.walking ? Math.max(0.5, this.going / (this.clip === 'run' ? this.runSpeed : this.walkSpeed)) : 1;
       return;
@@ -518,9 +556,73 @@ class Member {
     a.time = Math.max(0, want - dt * a.timeScale);
   }
 
+  /** the recordings are here: from now on they move with these */
+  give(has: Repertoire) {
+    let s = Math.floor(Math.abs(this.life.seed) * 7919) + 17;
+    this.mover = new Mover(has, this.bone.hips.parent ? this.standing : 1, () => ((s = (s * 16807) % 2147483647) / 2147483647));
+    this.carried = this.mover.bones.map((n) => this.model.getObjectByName(n)!);
+    this.seam = new Seam(this.carried.length);
+    this.mover.x = this.pos.x;
+    this.mover.z = this.pos.z;
+    this.mover.yaw = this.yaw;
+  }
+  /** one of our own people, built in Blender (human.ts) */
+  readonly human: boolean;
+  /** points on what they wear (and on their skin), from the hips to the neck, where they are now */
+  trunk() {
+    const out: number[] = [], low = this.bone.hips.getWorldPosition(new THREE.Vector3()).y - 0.05, high = this.bone.head.getWorldPosition(new THREE.Vector3()).y - 0.02, v = new THREE.Vector3();
+    this.model.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh || (mesh.name !== 'Clothes' && mesh.name !== 'Skin')) return;
+      const n = mesh.geometry.attributes.position.count, at = new Float32Array(n * 3), idx = mesh.geometry.index!;
+      const add = (x: number, y: number, z: number) => { if (y > low && y < high) out.push(x, y, z); };
+      for (let i = 0; i < n; i++) {
+        mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).toArray(at, i * 3);
+        add(v.x, v.y, v.z);
+      }
+      // (between points far apart, as on the light copies, there is cloth as well)
+      for (let i = 0; i < idx.count; i += 3) {
+        const t = [idx.getX(i) * 3, idx.getX(i + 1) * 3, idx.getX(i + 2) * 3];
+        if (t.every((k, e) => Math.hypot(at[k] - at[t[(e + 1) % 3]], at[k + 1] - at[t[(e + 1) % 3] + 1], at[k + 2] - at[t[(e + 1) % 3] + 2]) < 0.03)) continue;
+        for (const w of BETWEEN) add(...([0, 1, 2].map((c) => at[t[0] + c] * w[0] + at[t[1] + c] * w[1] + at[t[2] + c] * w[2]) as [number, number, number]));
+      }
+    });
+    return new Float32Array(out);
+  }
+  /** how high the hips are in the resting pose */
+  private standing = HIPS;
+
+  /** the recording carries them: over the floor, round, and to a stop */
+  private ride(dt: number) {
+    const mv = this.mover!, left = Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z), fast = Math.hypot(mv.v.x, mv.v.z);
+    this.walking = this.walking ? left > (this.exact ? 0.07 : 0.16 + 0.24 * fast) : left > (this.exact ? 0.14 : 0.42);
+    // no headway for a while: they leave it, and are fine where they are
+    if (!this.walking || left < this.nearest - 0.08 || this.goal.distanceToSquared(this.lastGoal) > 0.1) { this.nearest = this.walking ? left : 99; this.tired = 0; }
+    else if ((this.tired += dt) > (this.exact ? 4 : 1.8)) { this.tired = 0; if (!this.exact) this.goal.set(this.pos.x, this.goal.y, this.pos.z); }
+    const by = (this.walking && this.route?.(this.pos, this.goal)) || this.goal, to = this.walking && this.dodge ? this.dodge(by) : by;
+    mv.x = this.pos.x;
+    mv.z = this.pos.z;
+    mv.yaw = this.yaw;
+    mv.update(dt, { act: this.walking ? 'go' : ACT[this.clip] ?? 'stand', to, left, pace: this.speed, face: this.faceYaw, strafe: this.strafe, exact: this.exact, beat: this.beatNow, bpm: this.bpmNow });
+    this.pos.set(mv.x, this.pos.y, mv.z);
+    this.yaw = mv.yaw;
+    this.going = this.walking ? Math.hypot(mv.v.x, mv.v.z) : 0;
+    this.lastGoal.copy(this.goal);
+  }
+
   /** walk towards `goal`, turning to face where they go, then to `faceYaw` */
   move(dt: number) {
-    this.walking = Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z) > 0.12;
+    this.rides = !!this.mover && this.clip in ACT;
+    if (this.rides) {
+      this.ride(dt);
+      this.group.position.set(this.pos.x, this.baseY + this.lift, this.pos.z);
+      this.group.rotation.y = this.yaw;
+      this.model.position.y -= this.model.position.y * damp(8, dt);
+      this.model.position.z -= this.model.position.z * damp(5, dt);
+      return;
+    }
+    // (whoever is there stays put: no getting up from a crouch for a hand's breadth)
+    this.walking = Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z) > (!this.mover ? 0.12 : this.exact ? (this.walking ? 0.07 : 0.14) : this.walking ? 0.16 : 0.45);
     const to = (this.walking && this.route?.(this.pos, this.goal)) || this.goal;
     const dx = to.x - this.pos.x, dz = to.z - this.pos.z;
     const dist = Math.max(1e-6, Math.hypot(dx, dz));
@@ -632,6 +734,7 @@ class Member {
     }
     this.shoulderUp(arm, arm.smooth, dt);
     solveArm(arm, arm.smooth, this.local(pole[0] * arm.side, pole[1], pole[2], _v2), arm.w, this.side(arm));
+    looseElbow(arm, dt);
     if (rate <= 40) {
       arm.trail.lerp(_v.copy(arm.speed), damp(14, dt));
       this.flop(arm);
@@ -697,11 +800,13 @@ class Member {
     }
   }
 
+  get hasTricks() { return !!(this.actions.trick0 ?? this.actions.trick1); }
+
   /** one of their tricks, if they have any: done once, on the spot */
   startTrick(pick: number) {
     const has = (['trick0', 'trick1'] as Clip[]).filter((c) => this.actions[c]);
     if (!has.length || this.trick) return;
-    this.trick = has[Math.floor(pick * has.length) % has.length];
+    this.trick = has[Math.floor(Math.abs(pick) * has.length) % has.length];
     this.trickLeft = this.actions[this.trick]!.getClip().duration - 0.15;
   }
 
@@ -858,6 +963,16 @@ class Member {
       });
       this.hipsClip.copy(hips.position);
     }
+    if (this.rides) {
+      const mv = this.mover!;
+      this.carried.forEach((b, i) => b.quaternion.fromArray(mv.pose, i * 4));
+      hips.position.set(mv.hips.x, mv.hips.y, mv.hips.z);
+      this.seam!.apply(this.carried, hips, mv.cut || !this.rode, dt, mv.act === 'go' ? 0.1 : 0.17);
+      // (up from a crouch or a seat: the feet are wherever they are now)
+      if (!this.rode) for (const x of this.feet) { x.held = x.late = false; x.off.set(0, 0, 0); }
+      this.rode = true;
+      return;
+    }
     for (const [b, q] of this.posed) b.quaternion.copy(q);
     hips.position.copy(this.hipsClip);
     this.mixer.update(dt);
@@ -873,9 +988,12 @@ class Member {
     });
     if (k) hips.position.lerp(was!.hips, k);
     this.hipsNow.copy(hips.position);
+    this.seam?.apply(this.carried, hips, this.rode, dt, 0.17);
+    this.rode = false;
   }
 
-  private readonly feet: { leg: Limb; k: number; at: THREE.Vector3; q: THREE.Quaternion; from: THREE.Vector3; fromQ: THREE.Quaternion; u: number; want: THREE.Vector3; wantQ: THREE.Quaternion }[];
+  private readonly feet: { leg: Limb; k: number; at: THREE.Vector3; q: THREE.Quaternion; from: THREE.Vector3; fromQ: THREE.Quaternion; u: number; want: THREE.Vector3; wantQ: THREE.Quaternion; toe: THREE.Vector3; off: THREE.Vector3; spot: THREE.Vector3; was: THREE.Vector3; up: number; held: boolean; late: boolean }[];
+  private readonly toes: (THREE.Object3D | undefined)[];
   private readonly handsAt = [0, 1].map(() => ({ side: 1, w: 0, fwd: 0, up: 0, out: 0, vy: 0, y: 0 }));
 
   /**
@@ -895,12 +1013,14 @@ class Member {
       if (dt > 0) h.vy += (THREE.MathUtils.clamp((arm.wrist.y - h.y) / dt, -4, 4) - h.vy) * damp(20, dt);
       h.y = arm.wrist.y;
     });
-    this.life.step(dt, time, { ...now, hands: this.handsAt });
     // where the clip has the feet, before the hips move over them
-    for (const x of this.feet) {
+    if (this.rides) now = { ...now, stands: false };
+    for (const [i, x] of this.feet.entries()) {
+      x.toe.setFromMatrixPosition((this.toes[i] ?? x.leg.hand).matrixWorld);
       x.want.setFromMatrixPosition(x.leg.hand.matrixWorld);
       worldTurn(x.leg.hand, x.wantQ);
     }
+    this.life.step(dt, time, { ...now, hands: this.handsAt });
     const right = this.local(1, 0, 0, _r), ahead = this.local(0, 0, 1, _a), { hips } = this.bone, over = this.life.shift.x;
     if (Math.abs(over) > 1e-4 || Math.abs(this.life.hips) > 1e-4) {
       const p = hips.getWorldPosition(_v).addScaledVector(right, over);
@@ -918,6 +1038,7 @@ class Member {
    * far from one, it steps after it, one foot at a time. `d`: how far the body is let down (the knees bend).
    */
   plant(d: number, on: boolean, dt: number) {
+    if (this.rides) return this.grip(d, dt);
     const floor = this.baseY + this.ankle;
     let going = this.feet.some((x) => x.u < 1);
     const off = this.feet.map((x) => (x.k > 0.5 ? Math.max(Math.hypot(x.want.x - x.at.x, x.want.z - x.at.z) / 0.075, x.wantQ.angleTo(x.q) / 0.38) : 0));
@@ -948,14 +1069,49 @@ class Member {
       if (x.k <= 0 && d < 0.004) return;
       const k = THREE.MathUtils.smoothstep(x.k, 0, 1), to = x.want.clone().lerp(x.at, k), flat = x.wantQ.clone().slerp(x.q, k);
       if (x.u < 1) to.y += 0.055 * Math.sin(Math.PI * x.u) * k;
-      // the knee keeps pointing where the recording has it (forward, when the leg is too straight to tell)
-      x.leg.upper.updateWorldMatrix(true, true);
-      const at = (b: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld), S = at(x.leg.upper), line = at(x.leg.hand).sub(S).normalize(), knee = at(x.leg.fore).sub(S);
-      knee.addScaledVector(line, -knee.dot(line)).addScaledVector(this.local((i ? -1 : 1) * 0.16, 0, 1, _v3), 0.03);
-      solveArm(x.leg, to, knee, 1);
-      x.leg.hand.quaternion.copy(worldTurn(x.leg.fore, _q1).invert().multiply(flat));
+      this.setLeg(x.leg, to, flat, i);
     });
     this.group.updateMatrixWorld(true);
+  }
+
+  /** a foot the recording has on the floor stays on that very spot, by the toes, until it is lifted again */
+  private grip(d: number, dt: number) {
+    const mv = this.mover!, let_ = Math.exp(-12 * dt);
+    this.feet.forEach((x, i) => {
+      x.want.y += d;
+      const down = mv.down[i] && this.lift < 0.02;
+      // (after a step to catch up it is put down again once it's about there)
+      // (nor while it is still on its way there: from one recording into the next, the new one's foot may be down already)
+      const v = dt > 0 ? Math.hypot(x.toe.x - x.was.x, x.toe.z - x.was.z) / dt : 0;
+      x.was.copy(x.toe);
+      if (down && !x.held && v < 0.45 && x.off.length() < (x.late ? 0.03 : 0.2)) {
+        x.held = true;
+        x.late = false;
+        x.spot.set(x.toe.x + x.off.x, 0, x.toe.z + x.off.z);
+      } else if (!down) x.held = x.late = false;
+      if (x.held) {
+        x.off.set(x.spot.x - x.toe.x, 0, x.spot.z - x.toe.z);
+        // (too far from under them: they step after it)
+        if (x.off.length() > 0.2) { x.held = false; x.late = true; x.off.setLength(0.2); }
+      } else x.off.multiplyScalar(let_);
+      const far = x.off.length();
+      if (far < 0.002 && d < 0.004 && x.up < 0.002) return;
+      const to = _v2.copy(x.want).add(x.off).clone();
+      // a foot that has to get somewhere else is picked up for it
+      x.up += ((!x.held && mv.down[i] ? 0.045 * Math.min(1, Math.max(v / 1.5, far / 0.1)) : 0) - x.up) * (1 - Math.exp(-22 * dt));
+      to.y += x.up;
+      this.setLeg(x.leg, to, x.wantQ, i);
+    });
+    this.group.updateMatrixWorld(true);
+  }
+
+  /** the ankle there, the foot turned like that; the knee keeps pointing where the recording has it (forward, when the leg is too straight to tell) */
+  private setLeg(leg: Limb, to: THREE.Vector3, flat: THREE.Quaternion, i: number) {
+    leg.upper.updateWorldMatrix(true, true);
+    const at = (b: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld), S = at(leg.upper), line = at(leg.hand).sub(S).normalize(), knee = at(leg.fore).sub(S);
+    knee.addScaledVector(line, -knee.dot(line)).addScaledVector(this.local((i ? -1 : 1) * 0.16, 0, 1, _v3), 0.03);
+    solveArm(leg, to, knee, 1);
+    leg.hand.quaternion.copy(worldTurn(leg.fore, _q1).invert().multiply(flat));
   }
 
   /** leaned over by `a` radians from the waist, eyes still on the crowd; the chest and head turned by `twist` */
@@ -1131,6 +1287,7 @@ export class Band {
       this.group.add(m.group);
     }
     this.vocalist = this.members.find((m) => m.spec.role === 'vocals') ?? null;
+    for (const m of this.members) if (/vocals|mc|hype|guitar|bass/.test(m.spec.role)) m.brain = new Brain(m.spec, spec, m === this.vocalist);
     this.buildGear();
   }
 
@@ -1176,6 +1333,7 @@ export class Band {
         const spot = new THREE.Vector3(x, 0, z + 0.62);
         put(stand, spot.x, FLOOR, spot.z, Math.PI);
         this.backingSpots.set(m, spot);
+        this.things.push({ x: spot.x, z: spot.z, r: 0.14 });
       }
       if (r === 'keys' || r === 'mc') {
         const rig = K.makeKeyboard(0.98, mats);
@@ -1204,10 +1362,12 @@ export class Band {
         // a monitor wedge at the front member's feet, facing them
         const wx = x + fwd.x * 0.9, wz = z + 0.95;
         put(K.makeWedge(mats), wx, FLOOR, wz, 0);
+        this.things.push({ x: wx, z: wz, r: 0.38 });
         if (r === 'vocals' && !m.spec.guitar) this.wedge = new THREE.Vector3(wx, FLOOR + 0.34, wz);
       }
       m.move(0);
     }
+    for (const m of this.members) m.dodge = (to) => this.dodge(m, to);
     const v = this.vocalist;
     if (v && spec.throne) {
       this.throne = new THREE.Vector3(v.spec.at[0], 0, v.spec.at[1]);
@@ -1240,6 +1400,7 @@ export class Band {
       const spots: [number, number][] = spec.mics ?? (v.spec.guitar ? [v.spec.at] : []);
       for (const [x, z] of spots) {
         put(K.makeMicStand(v.headH + 0.02, mats), x, FLOOR, z + 0.42, Math.PI);
+        this.things.push({ x, z: z + 0.42, r: 0.14 });
         this.micSpots.push(new THREE.Vector3(x, 0, z));
       }
     }
@@ -1285,7 +1446,7 @@ export class Band {
       [p(g.horn), from(chest, 0.1, 0.02, 0.165), from(neck, 0.105, -0.055, 0.1), from(neck, 0.115, 0.005, -0.015), from(neck, 0.07, -0.07, -0.125), from(chest, -0.02, 0.02, -0.17), from(chest, -0.13, -0.16, -0.14), from(m.bone.hips, -0.2, 0.12, -0.03), p(g.tail)],
       [fwd, fwd, _up.clone().add(fwd), _up, fwd.clone().negate().add(_up), fwd.clone().negate(), fwd.clone().negate().addScaledVector(right, 0.6 * sg), right.clone().multiplyScalar(sg), right.clone().multiplyScalar(sg)].map((v) => v.clone()),
       // (both its ends are on the guitar)
-      [1, 0.25, 0, 0, 0, 0, 0.4, 1, 1], m.bone.spine, m.bone.spine2, this.mats,
+      [1, 0.25, 0, 0, 0, 0, 0.4, 1, 1], m.bone.spine, m.bone.spine2, this.mats, m.human ? m.trunk() : undefined,
     );
     this.group.add(strap);
     m.bone.spine.attach(holder);
@@ -1319,12 +1480,14 @@ export class Band {
       this.leader = lead;
       this.leadFor = 0;
       FOCUS.turn++;
-      for (const m of this.members) this.decide(m, f, block);
     }
 
     for (const [i, m] of this.members.entries()) {
       (this.standing[i] ??= new THREE.Vector3()).copy(m.group.position);
-      if (changed) this.decide(m, f, block);
+      // (a walk back to a stand is timed as they go)
+      if (changed || m.exact || !m.set) m.set = this.staged(m, f, block);
+      if (!m.set && m.brain) this.mind(m, f, dt, time);
+      else m.plan = null;
       if (m.walking) this.stepAround(m, dt);
       // (the players are tighter than the rest, and the drummer is the beat)
       const role = m.spec.role, h = m.hear(f, time, role === 'drums' ? 0 : role === 'guitar' || role === 'bass' || role === 'keys' || role === 'dancer' ? 0.4 : 1), beatT = h.beatCount + h.beatPhase;
@@ -1366,7 +1529,7 @@ export class Band {
   /** somebody on the stage worth a glance, for a while: whoever leads, or one of the others in turn */
   private mateOf(m: Member, time: number) {
     const n = this.members.length, k = Math.floor(time / 6 + hash(m.life.seed) * 5);
-    const o = this.leader && this.leader !== m && k % 3 ? this.leader : this.members[Math.floor(hash(k * 1.7 + m.life.seed) * n) % n];
+    const o = m.watching ? this.members.find((x) => x.spec.id === m.watching) : this.leader && this.leader !== m && k % 3 ? this.leader : this.members[Math.floor(hash(k * 1.7 + m.life.seed) * n) % n];
     if (!o || o === m) return undefined;
     const dx = o.pos.x - m.pos.x, dz = o.pos.z - m.pos.z, yaw = angleTo(m.yaw, Math.atan2(dx, dz));
     return Math.abs(yaw) < 1.7 ? { yaw, pitch: -Math.atan2(o.baseY - m.baseY, Math.hypot(dx, dz)) * 0.8 } : undefined;
@@ -1393,273 +1556,185 @@ export class Band {
     return line === LEAD || (line === RAP && !this.members.some((o) => o.spec.role === 'mc'));
   }
 
+  /** the long recordings have come: everybody who has some goes on with those */
+  give(takes: Map<string, Take>) {
+    repertoires(this.spec).forEach((names, i) => {
+      const has = withTakes(names, takes), m = this.members[i];
+      if (has && !m.mover) m.give(has);
+    });
+    const movers = this.members.map((m) => m.mover).filter((x): x is Mover => !!x), first = this.members.find((m) => m.spec.role === 'dancer')?.mover;
+    for (const m of this.members) if (m.mover) {
+      m.mover.others = movers;
+      // (dancers do the same steps together: that is the show)
+      if (m.spec.role === 'dancer' && m.mover !== first) m.mover.follows = first ?? null;
+    }
+  }
+
   /** walking players go round each other, not through */
   private stepAround(m: Member, dt: number) {
     for (const o of this.members) {
       if (o === m || Math.abs(o.baseY - m.baseY) > 0.1) continue;
+      // somebody already stands where they were going: they stop beside them (at a mic of their own, the other one makes room)
+      const at = o.walking ? o.goal : o.pos, gx = m.goal.x - at.x, gz = m.goal.z - at.z, g = Math.hypot(gx, gz);
+      const first = !o.walking || o.exact || o.goal.distanceToSquared(o.pos) < m.goal.distanceToSquared(m.pos);
+      if (g < 0.85 && first && !m.exact) {
+        const fx = m.pos.x - at.x, fz = m.pos.z - at.z, f = Math.hypot(fx, fz) || 1;
+        m.goal.set(at.x + (fx / f) * 1.0, m.goal.y, Math.min(-11.2, at.z + (fz / f) * 1.0));
+      } else if (g < 0.8 && m.exact && !o.exact && o.brain && !o.walking) o.goal.set(m.goal.x + (Math.sign(o.pos.x - m.goal.x) || 1) * 1.25, o.goal.y, o.pos.z);
+      // shoulder to shoulder at the very closest
       const dx = m.pos.x - o.pos.x, dz = m.pos.z - o.pos.z, d = Math.hypot(dx, dz);
-      if (d > 1.1 || d < 1e-3) continue;
-      // pass on the crowd's side, where there's room
-      m.pos.x += (dx / d) * (1.1 - d) * damp(6, dt);
-      m.pos.z += ((dz / d) * 0.5 + 0.9) * (1.1 - d) * damp(6, dt);
-      // and never closer than this, however fast they run
-      const close = Math.max(0, 0.85 - d);
-      m.pos.x += (dx / d) * close;
-      m.pos.z += (dz / d) * close;
+      if (d > 0.62 || d < 1e-3) continue;
+      m.pos.x += (dx / d) * (0.62 - d) * damp(7, dt);
+      m.pos.z += (dz / d) * (0.62 - d) * damp(7, dt);
     }
     m.pos.z = Math.min(m.pos.z, -11.2);
   }
 
-  /** what each member does for the next four beats */
-  private decide(m: Member, f: AudioFeatures, block: number) {
-    const r = hash(block * 1.7 + m.spec.at[0] * 3.1);
-    const st = f.state;
-    const playing = f.playing;
-    const style = m.spec.style ?? 'still';
-    const home = m.home;
-    const sinceHit = f.beatCount - this.dropBeat;
-    m.faceYaw = Math.atan2(-m.home.x * 0.12, 1);
-    if (m.spec.role === 'keys' || m.spec.role === 'mc') m.faceYaw = Math.atan2(-m.home.x * 0.25, 1);
-    if (m.spec.role === 'drums' || m.spec.role === 'dj' || m.spec.role === 'keys') return;
-    if (m.spec.role === 'dancer') {
+  /** things on the floor nobody walks through: the monitors, the mic stands */
+  private readonly things: { x: number; z: number; r: number }[] = [];
+
+  /** on the way to `to`: round whoever (or whatever) is in the way, on the side with more room, and on that side till they are past */
+  private dodge(m: Member, to: Spot): Spot {
+    const tx = to.x - m.pos.x, tz = to.z - m.pos.z, far = Math.hypot(tx, tz);
+    if (far < 0.35) return to;
+    let near = Math.min(2.1, far), hit: object | null = null, hx = 0, hz = 0, off = 0, wide = 0;
+    const look = (o: object, x: number, z: number, room: number) => {
+      const ox = x - m.pos.x, oz = z - m.pos.z, along = (ox * tx + oz * tz) / far, side = (ox * tz - oz * tx) / far;
+      if (along < 0.02 || along > near || Math.abs(side) > room) return;
+      near = along; hit = o; hx = x; hz = z; off = side; wide = room;
+    };
+    for (const o of this.members) if (o !== m && Math.abs(o.baseY - m.baseY) < 0.1) look(o, o.pos.x + (o.mover && o.walking ? o.mover.v.x * 0.35 : 0), o.pos.z + (o.mover && o.walking ? o.mover.v.z * 0.35 : 0), 0.8);
+    for (const o of this.things) if (Math.hypot(o.x - to.x, o.z - to.z) > o.r + 0.55) look(o, o.x, o.z, o.r + 0.3);
+    if (!hit) { m.past = null; return to; }
+    const nx = tz / far, nz = -tx / far;
+    // (head on: the crowd's side, as long as there is stage left)
+    const crowd = nz > 0 ? 1 : -1, side = m.past?.of === hit ? m.past.side : Math.abs(off) > 0.2 ? -Math.sign(off) : hz + nz * crowd * wide > -11.3 ? -crowd : crowd;
+    m.past = { of: hit, side };
+    return { x: hx + nx * side * (wide + 0.2), z: Math.min(-11.25, hz + nz * side * (wide + 0.2)) };
+  }
+
+  /** which of the mic stands the singer is at */
+  private micNow = 0;
+  /**
+   * What the show itself asks of someone, whatever they feel like: the throne, the piano, the mic stand a guitar-playing
+   * singer has to be at, the dancers' formation. True when it does; otherwise they decide for themselves (brain.ts).
+   */
+  private staged(m: Member, f: AudioFeatures, block: number): boolean {
+    const st = f.state, playing = f.playing, home = m.home, role = m.spec.role;
+    m.exact = false;
+    if (role === 'drums' || role === 'dj' || role === 'keys') {
+      m.faceYaw = Math.atan2(-home.x * (role === 'keys' ? 0.25 : 0.12), 1);
+      return true;
+    }
+    if (role === 'dancer') {
       // the formation shifts together every two bars, and closes in behind the front on the loud parts
       m.speed = 1.5;
       m.faceYaw = 0;
       if (!playing) m.goal.copy(m.pos);
       else m.goal.set(home.x * (st === 'drop' ? 0.86 : 1) + [0, 0.7, 0, -0.7][Math.floor(block / 2) % 4], 0, home.z + (st === 'drop' ? 0.5 : 0));
-      return;
+      return true;
     }
-    if (m.spec.role === 'hype') {
-      // their own side of the stage, a step behind the rapper; up to the edge when it goes off
-      m.mode = 'roam';
-      m.speed = 1.5;
-      m.faceYaw = Math.atan2(-m.pos.x * 0.08, 1);
-      if (!playing) m.goal.copy(m.pos);
-      else if (r < 0.5) m.goal.set(home.x + (hash(block * 5.3 + home.x) * 2 - 0.8) * 1.5 * Math.sign(home.x), 0, st === 'drop' || sinceHit < 8 ? -12.1 : home.z + (hash(block + home.x) - 0.5) * 0.8);
-      return;
-    }
-    if (m.spec.role === 'guitar' || m.spec.role === 'bass') {
-      m.speed = style === 'runner' ? 2.8 : 1.4;
-      m.mode = 'play';
-      if (!playing) {
-        m.goal.copy(m.pos);
-        return;
-      }
-      if (m === this.leader) {
-        // their break: out to the front of the stage, facing the crowd
-        m.mode = 'front';
-        m.speed = Math.max(m.speed, 1.9);
-        m.faceYaw = 0;
-        const k = style === 'still' ? 0.55 : 0.2;
-        m.goal.set(home.x * k + (style === 'runner' ? (hash(block * 3.7) - 0.5) * 6 : 0), 0, -11.9);
-        return;
-      }
-      if (this.spec.jams && st === 'breakdown') {
-        m.goal.copy(home);
-        m.faceYaw = Math.atan2(0 - home.x, -20 - home.z);
-        m.mode = 'jam';
-      } else if (m.spec.backing && st === 'drop') {
-        const spot = this.backingSpots.get(m)!;
-        m.goal.set(spot.x, 0, spot.z - 0.42);
-      } else if (style === 'runner' && (st === 'groove' || st === 'drop')) {
-        if (r < 0.75) m.goal.set(-7.5 + 15 * hash(block * 9.1 + 2), 0, -13.3 + 1.8 * hash(block * 3.3 + 1));
-        m.mode = st === 'drop' && r < 0.3 ? 'duck' : 'play';
-        if (m.mode === 'duck') m.speed = 0.9;
-      } else if (style === 'roam' && st === 'drop' && r < 0.5) {
-        m.goal.set(home.x + (hash(block + 5) - 0.5) * 4, 0, home.z + (hash(block + 7) - 0.5) * 1.6);
-      } else if (style === 'roam' || style === 'runner' || m.spec.backing) {
-        if (st !== 'drop' || r > 0.7) m.goal.copy(home);
-      }
-      return;
-    }
-    // singers
-    const v = m;
-    v.mode = 'roam';
-    v.speed = style === 'runner' ? 2.6 : 1.4;
-    const sinceDrop = f.beatCount - this.dropBeat;
+    if (role === 'guitar' || role === 'bass' || role === 'hype') return false;
+    const v = m, song = f.song?.timed ? f.song : null;
     if (!playing) {
       v.goal.copy(v.pos);
-      v.mode = this.throne && m === this.vocalist ? 'throne' : v.mode;
-      return;
+      v.mode = this.throne && m === this.vocalist ? 'throne' : 'roam';
+      return true;
     }
-    if (m.spec.role === 'mc') {
-      const atFront = f.song?.timed ? m === this.leader || (f.song.turn === RAP && f.song.next < 4) : (st === 'groove' || st === 'drop') && (r < 0.75 || sinceDrop < 8);
-      v.mode = atFront ? 'roam' : 'keys';
-      if (atFront) v.goal.set(-2.8 + (hash(block + 3) - 0.5) * 2.5, 0, -12.5 + (hash(block + 4) - 0.5) * 0.8);
-      else v.goal.copy(home);
-      return;
+    if (role === 'mc') {
+      const sinceDrop = f.beatCount - this.dropBeat, atFront = song ? m === this.leader || (song.turn === RAP && song.next < 4) : (st === 'groove' || st === 'drop') && (hash(block * 1.7 + m.spec.at[0] * 3.1) < 0.75 || sinceDrop < 8);
+      if (atFront) return false;
+      v.mode = 'keys';
+      v.speed = 1.4;
+      v.exact = true;
+      v.faceYaw = Math.atan2(-home.x * 0.25, 1);
+      v.goal.copy(home);
+      return true;
     }
     if (this.throne) {
       v.mode = 'throne';
       v.goal.copy(this.throne);
-      return;
+      return true;
     }
-    if (this.bigDrum && st === 'drop' && !(f.song?.timed && (f.song.voice >= 0 || f.song.next < 5))) {
+    v.speed = 1.4;
+    if (this.bigDrum && st === 'drop' && !(song && (song.voice >= 0 || song.next < 5))) {
       v.mode = 'bigdrum';
+      v.exact = true;
       v.goal.copy(this.bigDrum.spot);
-      return;
+      return true;
     }
-    if (this.piano && (st === 'calm' || (st === 'breakdown' && !this.spec.callAndResponse) || (st === 'groove' && r < 0.2))) {
+    if (this.piano && (st === 'calm' || (st === 'breakdown' && !this.spec.callAndResponse) || (st === 'groove' && hash(Math.floor(block / 4) * 1.7 + 0.3) < 0.2))) {
       v.mode = 'piano';
+      v.exact = true;
       v.goal.copy(this.piano.seat);
-      return;
-    }
-    const flow = m === this.vocalist ? this.spec.flow : undefined;
-    // a rapper with a line now, or in a moment, keeps to their own way of moving
-    const busy = !!flow && !!f.song?.timed && (f.song.voice >= 0 || f.song.next < 3);
-    if (flow && !busy && flow.breaks?.includes('kneel') && (st === 'breakdown' || st === 'calm') && r < 0.45) {
-      v.mode = 'kneel';
-      v.goal.set(v.pos.x, 0, -11.5);
-      return;
-    }
-    if (this.spec.callAndResponse && !busy && (st === 'breakdown' || st === 'calm')) {
-      v.mode = 'call';
-      const how = this.spec.callAndResponse;
-      if (how === 'sections') v.goal.set([-3.6, 0, 3.6, 0][Math.floor(f.beatCount / 8) % 4], 0, -11.6);
-      else if (how === 'run') v.goal.set(Math.floor(f.beatCount / 16) % 2 ? 4.2 : -4.2, 0, -11.6);
-      else if (how === 'still' || how === 'nod') v.goal.set(v.home.x, 0, Math.max(v.home.z, -12.2));
-      else v.goal.set(0, 0, -11.6);
-      return;
+      return true;
     }
     if (this.micSpots.length) {
-      // singer on guitar: sings at a mic stand, moves between the stands every few bars
-      const roamAway = !this.spec.mics && st === 'drop' && r < 0.35;
-      const way = m === this.vocalist ? this.spec.stage : undefined, song = f.song?.timed ? f.song : null;
-      if (way) v.speed = way.speed;
-      if (way?.dash && (song ? song.voice < 0 && song.next > 3.5 : true) && (st === 'drop' || st === 'groove') && r < way.dash) {
-        // away from the mic between lines, flat out along the front, and back in time
-        v.mode = 'roam';
-        v.speed = 3.2;
-        v.goal.set(-(Math.sign(v.pos.x) || 1) * way.wide * (0.5 + 0.5 * hash(block * 2.3 + 1)), 0, -12.2);
-      } else if (roamAway) {
-        v.mode = 'roam';
-        v.goal.set((hash(block + 11) - 0.5) * 9, 0, -11.6);
-      } else {
-        v.mode = 'stand';
-        const k = this.spec.mics ? Math.floor(hash(Math.floor(block / 4) + 0.5) * this.micSpots.length) : 0;
-        const spot = this.micSpots[k];
-        v.goal.set(spot.x, 0, spot.z);
-      }
-      return;
+      // a singer on guitar sings at a mic stand; what they do when there's nothing to sing is up to them
+      const free = song ? song.voice < 0 && song.next > 4.5 : st === 'drop' && !this.spec.mics && hash(block * 1.7) < 0.35;
+      if (free) return false;
+      v.mode = 'stand';
+      v.exact = true;
+      v.faceYaw = 0;
+      // back in time for the line
+      // (another stand only when there's time to walk over before the next words; never in the middle of a line)
+      const next = this.spec.mics ? Math.floor(hash(Math.floor(block / 4) + 0.5) * this.micSpots.length) : 0, other = this.micSpots[next];
+      if (!song || (song.voice < 0 && song.next > 1.2 + Math.hypot(other.x - v.pos.x, other.z - v.pos.z) / 1.7)) this.micNow = next;
+      const spot = this.micSpots[Math.min(this.micNow, this.micSpots.length - 1)];
+      v.goal.set(spot.x, 0, spot.z);
+      v.speed = song && song.voice < 0 ? THREE.MathUtils.clamp(v.pos.distanceTo(v.goal) / Math.max(0.8, song.next - 0.8), this.spec.stage?.speed ?? 1.3, 3) : (this.spec.stage?.speed ?? 1.4);
+      return true;
     }
-    if (this.leader && this.leader !== v) {
-      // someone else's moment: step aside, on the other side from them, and turn to them
-      const them = this.leader, side = them.home.x > 0 ? -1 : 1;
-      v.mode = 'aside';
-      v.goal.set(side * 2.9, 0, -13);
-      v.faceYaw = Math.atan2(them.goal.x - v.goal.x, them.goal.z - v.goal.z + 2.4);
-      return;
+    // (the rapper and the dancers are one picture on the loud parts)
+    if (m === this.vocalist && this.spec.flow?.walk === 'formation' && st === 'drop') {
+      v.mode = 'roam';
+      v.speed = this.spec.flow.speed;
+      v.goal.set([0, 0.7, 0, -0.7][Math.floor(block / 2) % 4] * this.spec.flow.wide, 0, -11.8);
+      v.faceYaw = 0;
+      return true;
     }
-    if (flow) {
-      this.holdStage(v, flow, f, block, r);
-      return;
-    }
-    const way = m === this.vocalist ? this.spec.stage : undefined;
-    if (st === 'breakdown' && r < (way ? way.kneel ?? 0 : 0.3)) {
-      v.mode = 'kneel';
-      v.goal.set(v.pos.x, 0, -11.3);
-      return;
-    }
-    const long = Math.floor(block / 3);
-    if (this.wedge && v === this.vocalist && st !== 'calm' && st !== 'build' && hash(long * 4.1 + 2.7) < (way ? way.foot ?? 0 : 0.4)) {
-      // up to the edge, one foot on the monitor, leaning in over the front row
-      v.mode = 'footup';
-      v.goal.set(this.wedge.x - 0.1, 0, this.wedge.z - 0.42);
-      return;
-    }
-    if (way) {
-      this.ownStage(v, way, f, block, r);
-      return;
-    }
-    const moveChance = st === 'drop' ? 0.85 : st === 'groove' ? 0.55 : st === 'build' ? 0.3 : 0.15;
-    if (r < moveChance) {
-      const wide = style === 'runner' ? 8 : 5.5;
-      let x = (hash(block * 2.3 + 1) * 2 - 1) * wide;
-      // keep clear of the players next to the singer
-      for (const o of this.members) if (o !== m && Math.abs(o.goal.x - x) < 1.1 && o.goal.z > -13.6) x += x < o.goal.x ? -1.2 : 1.2;
-      v.goal.set(THREE.MathUtils.clamp(x, -wide, wide), 0, -12.6 + hash(block + 9) * 1.3);
-    }
+    return false;
   }
 
-  /** where a rock singer goes for the next four beats, each their own way */
-  private ownStage(v: Member, way: StageWay, f: AudioFeatures, block: number, r: number) {
-    const st = f.state, loud = st === 'drop', song = f.song?.timed ? f.song : null, there = !v.walking;
-    const line = !!song && (song.voice >= 0 || song.next < 1.2), roll = hash(block * 5.7 + 3.1);
-    v.strafe = false;
-    v.speed = way.speed;
-    v.faceYaw = Math.atan2(-v.pos.x * 0.05, 1);
-    if (v.trick) return;
-    const go = (x: number) => {
-      for (const o of this.members) if (o !== v && Math.abs(o.goal.x - x) < 1.1 && o.goal.z > -13.6) x += x < o.goal.x ? -1.2 : 1.2;
-      v.goal.set(THREE.MathUtils.clamp(x, -way.wide, way.wide), 0, -12.6 + hash(block + 9) * 1.1);
+  /** what each of them sees and hears */
+  private readonly people: Mate[] = [];
+  private sees(m: Member, f: AudioFeatures, time: number): Senses {
+    if (!this.people.length) for (const o of this.members) this.people.push({ id: o.spec.id, role: o.spec.role, x: 0, z: 0, gx: 0, gz: 0, brain: o.brain, near: false });
+    this.members.forEach((o, i) => { const p = this.people[i]; p.x = o.pos.x; p.z = o.pos.z; p.gx = o.goal.x; p.gz = o.goal.z; p.near = Math.abs(o.baseY - m.baseY) < 0.1 && o.mode !== 'keys'; });
+    const song = f.song?.timed ? f.song : null, who = this.members.indexOf(m), sing = m.spec.role === 'vocals' || m.spec.role === 'mc' || m.spec.role === 'hype', next = song && this.sings(m, song.turn);
+    return {
+      t: time, beat: f.beatCount + f.beatPhase, bpm: f.bpm, playing: f.playing, state: f.state, energy: f.energy, build: f.state === 'build' ? f.buildUp : 0, sinceDrop: f.beatCount - this.dropBeat,
+      line: song && sing ? { now: this.sings(m, song.voice), next: next ? song.next : song.next + 5, since: song.since, belt: next ? song.belt : 0 } : null,
+      x: m.pos.x, z: m.pos.z, walking: m.walking, leader: this.leader ? this.people[this.members.indexOf(this.leader)] : null, mates: this.people.filter((_, i) => i !== who),
+      can: {
+        call: m === this.vocalist && !!this.spec.callAndResponse, wedge: m === this.vocalist && this.wedge ? { x: this.wedge.x - 0.1, z: this.wedge.z - 0.42 } : null,
+        mic: m.spec.backing && this.backingSpots.has(m) ? { x: this.backingSpots.get(m)!.x, z: this.backingSpots.get(m)!.z - 0.42 } : null,
+        tricks: m.hasTricks, jam: !!this.spec.jams, circles: m === this.vocalist,
+      },
     };
-    const over = -(Math.sign(v.pos.x) || 1) * way.wide * (0.55 + 0.45 * hash(block * 2.3 + 1));
-    if (way.sings === 'planted' && line) {
-      // feet planted for the line
-      if (v.speed > 2 || there) v.goal.copy(v.pos);
-      return;
-    }
-    if (there && !line && (loud || st === 'groove') && roll < (way.tricks ?? 0)) {
-      v.startTrick(hash(block * 1.3));
-      return;
-    }
-    if (there && roll > 1 - (way.crab ?? 0) && st !== 'calm') {
-      v.strafe = true;
-      v.speed = 1.3;
-      go(v.pos.x + (v.pos.x > 0 ? -1 : 1) * (2.5 + 2 * r));
-      return;
-    }
-    const between = way.sings === 'planted' && !!song && song.next > 2.5;
-    if (r < (way.dash ?? 0) * (loud || between ? 1 : 0.35)) {
-      // from one end of the stage to the other, flat out
-      v.speed = 3;
-      go(over);
-      return;
-    }
-    if (there && r < (loud ? 0.9 : st === 'groove' ? 0.7 : 0.35)) go(over);
   }
 
-  /** where a rapper goes for the next four beats, each their own way */
-  private holdStage(v: Member, flow: RapFlow, f: AudioFeatures, block: number, r: number) {
-    const loud = f.state === 'drop', there = !v.walking;
-    v.speed = flow.speed * (f.state === 'calm' || f.state === 'breakdown' ? 0.75 : 1);
-    v.faceYaw = Math.atan2(-v.pos.x * 0.05, 1);
-    const front = -12.3 + 0.7 * hash(block + 9);
-    const go = (x: number, z = front) => {
-      // keep clear of the others at the front
-      for (const o of this.members) if (o !== v && Math.abs(o.goal.x - x) < 1.1 && o.goal.z > -13.6) x += x < o.goal.x ? -1.2 : 1.2;
-      v.goal.set(THREE.MathUtils.clamp(x, -flow.wide - 0.6, flow.wide + 0.6), 0, z);
-    };
-    switch (flow.walk) {
-      case 'pace':
-        // to one side, round, and back again; now and then a stop to give a few lines to the front row
-        if (there && r > 0.22) go(-(Math.sign(v.pos.x) || 1) * flow.wide * (0.45 + 0.55 * hash(block * 2.3 + 1)));
-        break;
-      case 'stroll':
-        // across to a part of the crowd, and a few bars there before moving on
-        if (block % 4 === 0) go([-1, 0.15, 1, -0.15][Math.floor(block / 4) % 4] * flow.wide * (0.75 + 0.25 * r));
-        if (there) v.faceYaw = Math.atan2(v.pos.x * 0.07, 1);
-        break;
-      case 'plant': {
-        if (block % 8 === 0) go((hash(block) - 0.5) * 2 * flow.wide, -12.2);
-        // a line or two to the one next to them
-        const by = this.members.find((o) => o.spec.role === 'hype');
-        if (by && r > 0.82) v.faceYaw = Math.atan2(by.pos.x - v.pos.x, by.pos.z - v.pos.z) * 0.55;
-        break;
-      }
-      case 'dash':
-        // a sprint across the stage, a stop, and off again; more of it when it's loud
-        if (there && r < (loud ? 0.7 : 0.42)) go(-(Math.sign(v.pos.x) || 1) * flow.wide * (0.3 + 0.7 * hash(block * 2.3 + 1)));
-        break;
-      case 'measured':
-        if (block % 4 === 0 && r < 0.75) go((hash(block * 2.3 + 1) * 2 - 1) * flow.wide, -12.2);
-        break;
-      case 'formation':
-        // shifts together with the dancers behind
-        go([0, 0.7, 0, -0.7][Math.floor(block / 2) % 4] * flow.wide, loud ? -11.8 : -12.3);
-        v.faceYaw = 0;
-        break;
+  /** they make up their mind, and set out */
+  private mind(m: Member, f: AudioFeatures, dt: number, time: number) {
+    const b = m.brain!;
+    b.think(dt, this.sees(m, f, time));
+    const p = b.plan, player = m.spec.role === 'guitar' || m.spec.role === 'bass';
+    if (p.idea === 'call') {
+      const how = this.spec.callAndResponse;
+      m.goal.set(how === 'sections' ? [-3.6, 0, 3.6, 0][Math.floor(f.beatCount / 8) % 4] : how === 'run' ? (Math.floor(f.beatCount / 16) % 2 ? 4.2 : -4.2) : how === 'still' || how === 'nod' ? m.home.x : 0, 0, how === 'still' || how === 'nod' ? Math.max(m.home.z, -12.2) : -11.6);
     }
+    const turn = p.face ? Math.atan2(p.face.x - m.pos.x, p.face.z - m.pos.z) : Math.atan2(-m.pos.x * (player ? 0.1 : 0.05), 1);
+    // (they keep half an eye on the crowd, unless it's the drummer they go to)
+    m.faceYaw = p.idea === 'drummer' || p.idea === 'lock' ? THREE.MathUtils.clamp(turn, -2.5, 2.5) : THREE.MathUtils.clamp(turn, -1.15, 1.15);
+    m.watching = p.watch;
+    if (p === m.plan) return;
+    m.plan = p;
+    if (p.idea === 'trick') m.startTrick(b.temper.fire * 7.3 + p.since);
+    m.mode = player ? (p.idea === 'front' ? 'front' : p.idea === 'duck' ? 'duck' : p.idea === 'lock' && this.spec.jams ? 'jam' : 'play') : p.idea === 'foot' ? 'footup' : p.idea === 'kneel' ? 'kneel' : p.idea === 'call' ? 'call' : p.idea === 'aside' ? 'aside' : 'roam';
+    m.speed = p.pace;
+    m.strafe = p.strafe;
+    m.exact = p.idea === 'foot' || p.idea === 'backing';
+    if (p.idea !== 'call') m.goal.set(p.x, 0, p.z);
   }
 
   // ---- singers --------------------------------------------------------------------------------
@@ -1695,7 +1770,7 @@ export class Band {
     if (flow) {
       const loud = st === 'drop', part = hash(Math.floor(beatT / 16) * 3.3 + 0.2);
       // running round in circles, hopping as they go
-      circling = !!own?.breaks?.includes('circles') && loud && part < 0.5;
+      circling = !!own && m.plan?.idea === 'circles';
       if (circling) {
         const a = beatT * 1.25;
         m.goal.set(1.5 * Math.cos(a), 0, -12.7 + 0.95 * Math.sin(a));
@@ -1721,7 +1796,7 @@ export class Band {
       m.lift = -E.bend * (0.018 * pulse + 0.075 * m.belt * (1 - m.headUp));
       if (way && playing && m.mode === 'roam' && !m.trick) {
         // round and round on the loud parts, and hopping along
-        circling = st === 'drop' && !out && hash(Math.floor(beatT / 16) * 3.3 + 0.2) < (way.circles ?? 0);
+        circling = m.plan?.idea === 'circles' && !out;
         if (circling) {
           const a = beatT * 1.15;
           m.goal.set(1.8 * Math.cos(a), 0, -12.7 + 0.95 * Math.sin(a));
@@ -1897,10 +1972,19 @@ export class Band {
       }
       default: {
         if (m.trick) clip = m.trick;
-        else if (!arrived) clip = m.stride;
-        else if (planted || (way && m.belt > 0.4)) clip = m.headUp < 0.5 && m.spec.moves?.howl ? 'howl' : 'idle';
+        else if (!arrived) {
+          clip = m.stride;
+          // (hands over the head in a build-up, on the move as well)
+          clapping = !!m.brain && !m.guitar && st === 'build' && f.buildUp > 0.6 && !micUp && m.speed < 2 && (!way || !!way.clap) && m.brain.temper.warmth > 0.45;
+        } else if (planted || (way && m.belt > 0.4)) clip = m.headUp < 0.5 && m.spec.moves?.howl ? 'howl' : 'idle';
         else if (!playing || st === 'calm') clip = 'idle';
         else if (m.mode === 'aside') clip = way && !m.spec.moves?.groove ? 'idle' : st === 'drop' && (!way || m.spec.moves?.loud) ? 'bounce' : 'groove';
+        else if (m.brain && m.mover && !(own && (E.step > 0.1 || E.jump > 0.3))) {
+          // the body goes as they feel; a line is sung standing, unless they are the kind who can't
+          const b = m.brain, sung = micUp && b.temper.fire < 0.8 && !hype;
+          clip = own?.still || (sung && b.body !== 'loud') || b.plan.idea === 'breathe' ? 'idle' : b.body === 'stand' ? 'idle' : b.body === 'groove' || micUp ? 'groove' : 'bounce';
+          clapping = st === 'build' && f.buildUp > 0.6 && !micUp && (!way || !!way.clap) && b.temper.warmth > 0.45;
+        }
         // riding the beat with the knees, not dancing (a jump or the footwork starts from standing, too)
         else if (own && (own.still || E.step > 0.1 || E.jump > 0.3 || (micUp && st !== 'drop'))) clip = 'idle';
         else if (way && !m.spec.moves?.groove && (micUp || st !== 'drop')) {
@@ -1956,7 +2040,7 @@ export class Band {
     }
     m.plant(E.step > 0.02 || seated || m.trick ? 0 : Math.max(0, -m.lift), stands && E.step < 0.02, dt);
     E.sway += ((playing && arrived && clip === 'idle' && m.mode !== 'footup' ? 1 : 0) - E.sway) * damp(3, dt);
-    if (E.sway > 0.02) m.sway(0.02 * E.sway * (1 - 0.6 * m.belt) * Math.sin((beatT * Math.PI) / 2 + m.home.x));
+    if (E.sway > 0.02 && !m.rides) m.sway(0.02 * E.sway * (1 - 0.6 * m.belt) * Math.sin((beatT * Math.PI) / 2 + m.home.x));
 
     const foot = m.mode === 'footup' && arrived && playing && !!this.wedge;
     m.footUp(foot ? _v3.copy(this.wedge!).add(_v2.set(0, m.ankle, -0.02)) : null, 0.05 * pulse, dt);
@@ -2244,6 +2328,7 @@ export class Band {
     if (m.walking && m.mode !== 'duck') clip = m.stride;
     else if (m.mode === 'duck' || (style === 'low' && playing && (st === 'drop' || st === 'groove'))) clip = 'crouch';
     // on the groove the legs and hips dance while the hands play
+    else if (playing && m.brain && m.mover) clip = m.brain.body === 'stand' ? 'idle' : m.brain.body === 'loud' && style !== 'still' ? 'bounce' : 'groove';
     else if (playing && m.mode !== 'jam' && (st === 'groove' || st === 'drop')) clip = st === 'drop' && style !== 'still' ? 'bounce' : 'groove';
     if (!playing) clip = m.walking ? m.stride : 'idle';
     m.play(clip);

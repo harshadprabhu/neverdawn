@@ -21,6 +21,10 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { Booth } from './Booth';
 import { Face, type Acting } from './Face';
 import { ownOf } from '../performers/loader';
+import { DeckBrain } from './brain';
+import { dressHuman, faceOf } from './human';
+import { Mover, Seam, type Act, type Take } from './mover';
+import { deckRepertoire, withTakes } from './repertoire';
 import { roundBody } from './smooth';
 import { addTwistBones, easeElbow, forearmOf, limitWrist, measureHand, setFingers, TURNS, turnHand, twistForearm, type Forearm, type HandPose, type HandShape } from './hands';
 import './skinning';
@@ -87,8 +91,6 @@ export class RealPerformer {
   private current: THREE.AnimationAction | null = null;
   private mode: Mode = 'decks';
   private moves: [DeckMove, DeckMove] = ['jog', 'eqLow'];
-  private block = -1;
-  private wasPlaying = false;
   private dropBeat = -100;
   private lastDrop = 0;
   private readonly face: Acting;
@@ -99,6 +101,9 @@ export class RealPerformer {
   private readonly handsAt: { side: number; w: number; fwd: number; up: number; out: number; vy: number; y: number }[] = [];
   /** their ways of riding the beat, one after the other */
   private rides: THREE.AnimationAction[] = [];
+  private readonly brain: DeckBrain;
+  private readonly id: string;
+  private readonly seed: number;
   private belt = 0;
   private up = 0;
   private readonly arms: Arm[] = [];
@@ -119,6 +124,9 @@ export class RealPerformer {
     this.way = look?.way;
     this.cfg = look ? { ...cfg, gestures: { ...cfg.gestures, hype: look.hype, scratch: look.scratch } } : cfg;
     // each performer is its own copy, so outfits can be recoloured without touching the shared model
+    this.id = look?.accent ?? 'dj';
+    this.brain = new DeckBrain(this.id, this.cfg.gestures.hype, this.cfg.gestures.scratch, look?.way?.drop, !!look?.way?.pads);
+    const human = dressHuman(gltf, RealPerformer.anisotropy);
     const model = cloneSkinned(gltf.scene) as THREE.Group;
     this.group.add(model);
     this.group.position.set(0, STAGE.floorY, STAGE.djZ);
@@ -126,7 +134,7 @@ export class RealPerformer {
     const own = ownOf(gltf);
     model.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh && !own) {
+      if (m.isMesh && !own && !human) {
         m.frustumCulled = false;
         roundBody(m);
         let mat = (m.material as THREE.MeshStandardMaterial).clone();
@@ -155,9 +163,10 @@ export class RealPerformer {
       if (h > 0.5) model.scale.multiplyScalar(1.8 / h);
       this.group.updateMatrixWorld(true);
     }
-    if (look && look.accessory !== 'none' && !own) this.addAccessory(model, look);
-    const seed = look ? look.accent.charCodeAt(2) : 1, mood = { ...look?.way?.mood, smile: look?.way?.smile }, worn = own?.wear(model, seed, mood, RealPerformer.anisotropy);
-    if (worn) this.disposables.push(worn);
+    if (look && look.accessory !== 'none' && !own && !human) this.addAccessory(model, look);
+    const seed = look ? look.accent.charCodeAt(2) : 1, mood = { ...look?.way?.mood, smile: look?.way?.smile }, theirs = own?.wear(model, seed, mood, RealPerformer.anisotropy), worn = theirs ?? (human ? faceOf(gltf, model, seed, mood) : undefined);
+    if (theirs) this.disposables.push(theirs);
+    this.seed = seed;
     this.face = worn?.face ?? new Face(model, seed, mood);
     const head = model.getObjectByName('Head');
     this.head = head ? { bone: head, posed: head.quaternion.clone() } : null;
@@ -176,7 +185,8 @@ export class RealPerformer {
     });
     this.mixer = new THREE.AnimationMixer(model);
     // (the motion file the bands share: a body with longer or shorter legs scales how high the hips ride)
-    const hips = model.getObjectByName('Hips'), legs = hips && (own || model.getObjectByName('Face_LEye')) ? hips.position.y / HIPS : 1;
+    const hips = model.getObjectByName('Hips'), legs = hips && (own || human || model.getObjectByName('Face_LEye')) ? hips.position.y / HIPS : 1;
+    if (hips) this.standing = hips.position.y;
     for (const [k, n] of Object.entries(CLIP_NAMES)) {
       // "Dance (groove)|8" loops over exactly eight beats
       let clip = gltf.animations.find((a) => a.name.split('|')[0] === n);
@@ -279,38 +289,20 @@ export class RealPerformer {
     this.current = next;
   }
 
-  private chooseMoves(f: AudioFeatures, block: number) {
-    const r = hash(block + 0.37), r2 = hash(block * 3.1 + 1.7);
-    if (!f.playing) {
-      // music paused or not started: the DJ steps back from the decks and waits
-      this.mode = 'idle';
-    } else if (f.state === 'build') {
-      this.mode = f.buildUp > 0.75 ? 'clap' : 'decks';
-      this.moves = f.buildUp > 0.45 ? ['filter', 'up'] : ['filter', 'eqLow'];
-    } else if (f.state === 'drop') {
-      const since = f.beatCount - this.dropBeat;
-      if (since < 8 || r < this.cfg.gestures.hype * 0.4) {
-        const own = this.way?.drop;
-        this.mode = own ? own[Math.floor(hash(Math.floor(block / 2) * 1.7 + 0.3) * own.length)] : 'cheer';
-        if (this.mode === 'decks') this.moves = this.way?.pads ? ['pads', 'pads'] : ['jog', 'filter'];
-      }
-      else {
-        this.mode = 'decks';
-        this.moves = r2 < 0.5 ? ['jog', 'up'] : ['up', 'fader'];
-      }
-    } else if (f.state === 'breakdown') {
-      this.mode = r < 0.4 ? 'point' : r < 0.7 ? 'wave' : 'decks';
-      this.moves = ['fader', 'filter'];
-    } else if (f.state === 'silent') {
-      this.mode = 'idle';
-    } else {
-      this.mode = 'decks';
-      const opts: [DeckMove, DeckMove][] = [['jog', 'eqLow'], ['scratch', 'fader'], ['fader', 'scratch'], ['xfader', 'jog'], ['eqLow', 'filter'], ['jog', 'up']];
-      this.moves = opts[Math.floor(r * opts.length)];
-      if (r2 < this.cfg.gestures.scratch * 0.35) this.moves = block % 2 ? ['scratch', 'eqLow'] : ['jog', 'scratch'];
-      if (this.way?.pads && r2 > 0.35) this.moves = ['pads', 'pads'];
-    }
+  /** the long recordings have come: from now on they move with those (mover.ts) */
+  give(takes: Map<string, Take>) {
+    const has = withTakes(deckRepertoire(this.id), takes), hips = this.alive?.hips;
+    if (!has || !hips || this.mover) return;
+    let s = Math.floor(Math.abs(this.seed) * 7919) + 17;
+    this.mover = new Mover(has, this.standing, () => ((s = (s * 16807) % 2147483647) / 2147483647));
+    this.carried = this.mover.bones.map((n) => this.group.getObjectByName(n)!);
+    this.seam = new Seam(this.carried.length);
   }
+  private mover: Mover | null = null;
+  private seam: Seam | null = null;
+  private carried: THREE.Object3D[] = [];
+  private standing = HIPS;
+  private rode = false;
 
   update(dt: number, f: AudioFeatures, time: number) {
     const c = this.booth.controls, pts = this.booth.points;
@@ -319,14 +311,10 @@ export class RealPerformer {
 
     if (f.dropPulse > 0.95 && this.lastDrop <= 0.95) this.dropBeat = f.beatCount;
     this.lastDrop = f.dropPulse;
-    const block = Math.floor(f.beatCount / 4);
-    // pause and play take effect at once, not at the next four-beat block
-    const playingChanged = f.playing !== this.wasPlaying;
-    this.wasPlaying = f.playing;
-    if (playingChanged || block !== this.block || (f.beatCount === this.dropBeat && this.mode !== 'cheer')) {
-      this.block = block;
-      this.chooseMoves(f, block);
-    }
+    // what they are after now is up to them (brain.ts)
+    const { mode, moves } = this.brain.think(dt, { t: time, beat: beatT, bpm: f.bpm, playing: f.playing, state: f.state, energy: f.energy, build: f.buildUp, sinceDrop: f.beatCount - this.dropBeat });
+    this.mode = mode as Mode;
+    this.moves = moves as [DeckMove, DeckMove];
 
     // body clip for the mode; dance clips time-stretched to the tempo
     // natural pace: groove most of the time, the bigger bounce only when a drop is on
@@ -354,7 +342,19 @@ export class RealPerformer {
     if (this.head) this.head.bone.quaternion.copy(this.head.posed);
     for (const [b, q] of this.alive?.posed ?? []) b.quaternion.copy(q);
     for (const arm of this.arms) for (const [b, q] of arm.posed) b.quaternion.copy(q);
-    this.mixer.update(dt);
+    const rides = !!this.mover && (this.mode === 'decks' || this.mode === 'idle' || free || this.mode === 'point');
+    if (rides) {
+      // a step this way and that, never far from the decks
+      const mv = this.mover!, hips = this.alive!.hips, act: Act = !f.playing || this.brain.heat < 0.3 ? 'stand' : clipName === 'bounce' && this.brain.heat > 0.6 && this.mode !== 'booth' ? 'loud' : 'groove';
+      mv.update(dt, { act, to: { x: 0, z: 0 }, left: Math.hypot(mv.x, mv.z), pace: 0.7, face: 0, strafe: false, exact: true, beat: beatT, bpm: f.playing ? f.bpm || 0 : 0 });
+      this.carried.forEach((b, i) => b.quaternion.fromArray(mv.pose, i * 4));
+      hips.position.set(mv.hips.x, mv.hips.y, mv.hips.z);
+      this.seam!.apply(this.carried, hips, mv.cut || !this.rode, dt, 0.18);
+    } else {
+      this.mixer.update(dt);
+      this.seam?.apply(this.carried, this.alive!.hips, this.rode, dt, 0.18);
+    }
+    this.rode = rides;
     for (const arm of this.arms) for (const [b, q] of arm.posed) q.copy(b.quaternion);
     if (this.head) this.head.posed.copy(this.head.bone.quaternion);
     for (const [b, q] of this.alive?.posed ?? []) q.copy(b.quaternion);
@@ -364,6 +364,12 @@ export class RealPerformer {
     const climb = THREE.MathUtils.smoothstep(this.perch, 0, 1);
     this.group.position.y = STAGE.floorY + 1.04 * climb + 0.3 * Math.sin(Math.PI * this.perch) + (jumpy ? (this.way?.hop ?? 0) * Math.abs(Math.sin(Math.PI * f.beatPhase)) : 0);
     this.group.position.z = THREE.MathUtils.lerp(this.homeZ, STAGE.boothZ + 0.1, climb);
+    if (this.mover) {
+      const k = this.rode ? 1 - climb : 0;
+      this.group.position.x = THREE.MathUtils.clamp(this.mover.x, -0.3, 0.3) * k;
+      this.group.position.z += THREE.MathUtils.clamp(this.mover.z, -0.18, 0.06) * k;
+      this.group.rotation.y = this.mover.yaw * k;
+    }
     this.group.updateMatrixWorld(true);
     if (this.alive) {
       // down at the decks, and up again to the crowd

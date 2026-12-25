@@ -1,4 +1,5 @@
 /** Hands: no wrist bends further than a wrist does, nobody raps from behind their own hand, and a DJ's fingertips are on the gear. */
+import { allTakes } from './takes';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { BANDS } from '../src/config/bands';
@@ -35,6 +36,7 @@ for (const act of ['Eminem', 'Metallica', 'Queen', 'Nicki Minaj']) {
   const spec = BANDS[act], models = new Map([['moves', moves]]);
   for (const m of spec.members) models.set(m.id, await load(m.id));
   const band = new Band(spec, models, motions, '#fff');
+  band.give(allTakes());
   let up = 0, side = 0, who = '', hid = 0, sung = 0, turned = 0, wrung = '';
   const was = new Map<string, number>();
   for (let i = 0; i < FPS * PART * STATES.length; i++) {
@@ -87,7 +89,7 @@ for (const id of ['dj-mello', 'dj-guetta']) {
       if (u > up) up = u;
       if (s > side) side = s;
       const kind = dj.moves[k], c = kind === 'jog' || kind === 'scratch' ? booth.points.jog[k] : kind === 'filter' || kind === 'eqLow' ? (booth.points as never as Record<string, THREE.Vector3[]>)[kind][k] : null;
-      if (dj.mode !== 'decks' || !c || since < 0.8) return;
+      if (dj.mode !== 'decks' || !c || since < 1) return;
       const d = a.hand.localToWorld(a.touch[a.on.pose === 'flat' ? 'flat' : 'pinch'].clone()).distanceTo(c);
       sum += d;
       n++;

@@ -105,10 +105,19 @@ for (const a of SPOTIFY_ARTISTS) {
   const body = a.look.body === 'dj' ? dj : typeof a.look.body === 'string' ? await load(a.look.body.replace('models/', 'assets-src/models/').replace('.json', '.glb')) : (crowdCache[a.look.body] ??= await load(`assets-src/models/crowd/c${a.look.body}.glb`));
   if (!body.animations.length) body.animations = moves.animations;
   const p: any = new RealPerformer(body, PERFORMERS[0], booth, a.look);
-  for (let i = 0; i < 120; i++) { feats.beatPhase = (i % 28) / 28; p.update(1 / 60, feats, i / 60); }
+  // (looked at once they have been at the same thing for a second: before that the hand is on its way there)
+  let miss = [9, 9], since = 0, was = '';
+  for (let i = 0; i < 900 && !(since > 1 && p.mode === 'decks'); i++) {
+    feats.beatCount = Math.floor(i / 28); feats.beatPhase = (i % 28) / 28;
+    p.update(1 / 60, feats, i / 60);
+    const now = p.mode + p.moves;
+    since = now === was ? since + 1 / 60 : 0;
+    was = now;
+  }
   p.group.updateMatrixWorld(true);
+  // (a raised hand is aimed higher than the arm is long)
+  miss = p.arms.map((arm: any, i: number) => p.moves[i] === 'up' ? 0 : arm.hand.getWorldPosition(new THREE.Vector3()).distanceTo(arm.target));
   const box = new THREE.Box3().setFromObject(p.group);
-  const miss = p.arms.map((arm: any) => arm.hand.getWorldPosition(new THREE.Vector3()).distanceTo(arm.target));
   const headObj = p.group.getObjectByName('Head');
   const accY = headObj && headObj.children.length ? headObj.children[headObj.children.length - 1].getWorldPosition(new THREE.Vector3()).y : NaN;
   const ok = miss.every((m: number) => m < 0.05);

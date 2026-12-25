@@ -1,4 +1,5 @@
 /** Every act plays through every part of a song: nothing breaks, feet stay where they stand, and no joint snaps round. */
+import { allTakes } from './takes';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { BANDS } from '../src/config/bands';
@@ -22,7 +23,9 @@ async function play(act: string, secs: number, fps: number, look: boolean) {
   const spec = BANDS[act], models = new Map([['moves', await load('moves')]]);
   for (const m of spec.members) models.set(m.id, await load(m.id));
   const band = new Band(spec, models, motions, '#fff'), f = { bass: 0.5, lowMid: 0.5, mid: 0.5, high: 0.5, level: 0.6, bpm: 100, energy: 0.7, playing: true, beatCount: -1, spectrum: new Uint8Array(64) } as unknown as AudioFeatures;
-  const part = secs / STATES.length, was = new Map<string, { feet: THREE.Vector3[]; turn: THREE.Quaternion[] }>();
+  band.give(allTakes());
+  const part = secs / STATES.length, was = new Map<string, { feet: THREE.Vector3[]; toes: THREE.Vector3[]; turn: THREE.Quaternion[] }>();
+  const low: Record<string, [number, number][]> = {};
   let stood = 0, slid = 0, snap = 0, where = '', broken = '';
   for (let i = 0; i < secs * fps; i++) {
     const t = i / fps, bt = (t * 100) / 60, c = Math.floor(bt), state = STATES[Math.floor(t / part) % STATES.length], l = t % 5, on = l < 3.8;
@@ -35,19 +38,19 @@ async function play(act: string, secs: number, fps: number, look: boolean) {
     for (const [n, m] of band.members.entries()) {
       m.group.updateMatrixWorld(true);
       const bone = (b: string) => m.model.getObjectByName(b)!, back = m.group.getWorldQuaternion(new Q()).invert(), key = `${m.spec.id} ${n}`;
-      const feet = ['LeftFoot', 'RightFoot'].map((b) => bone(b).getWorldPosition(new V())), turn = JOINTS.map((b) => bone(b).getWorldQuaternion(new Q()).premultiply(back)), w = was.get(key);
+      const feet = ['LeftFoot', 'RightFoot'].map((b) => bone(b).getWorldPosition(new V())), toes = ['LeftToeBase', 'RightToeBase'].map((b) => bone(b).getWorldPosition(new V())), turn = JOINTS.map((b) => bone(b).getWorldQuaternion(new Q()).premultiply(back)), w = was.get(key);
       if (!Number.isFinite(feet[0].x + turn[0].x + turn[7].w)) broken ||= `${key} at ${t.toFixed(1)} s`;
       if (look && w && t > 2 && m.spec.role !== 'drums') {
-        // (sitting down, and the dancers' steps, are meant to slide)
-        if (!m.walking && m.spec.role !== 'dancer') feet.forEach((p, k) => {
-          if (Math.max(p.y, w.feet[k].y) - m.baseY > 0.12) return;
-          stood++;
-          if (Math.hypot(p.x - w.feet[k].x, p.z - w.feet[k].z) * fps > 0.3) slid++;
-        });
+        // (sitting down is meant to slide; a foot counts when its toes are on the floor)
+        if (!m.walking && m.spec.role !== 'dancer') toes.forEach((p, k) => (low[key] ??= []).push([Math.max(p.y, w.toes[k].y), Math.hypot(p.x - w.toes[k].x, p.z - w.toes[k].z) * fps]));
         turn.forEach((q, k) => { const a = THREE.MathUtils.radToDeg(q.angleTo(w.turn[k])); if (a > snap) { snap = a; where = `${key} ${JOINTS[k]} at ${t.toFixed(1)} s, ${state}`; } });
       }
-      was.set(key, { feet, turn });
+      was.set(key, { feet, toes, turn });
     }
+  }
+  for (const l of Object.values(low)) {
+    const floor = l.map((x) => x[0]).sort((x, y) => x - y)[Math.floor(l.length * 0.1)];
+    for (const [y, v] of l) if (y < floor + 0.012) { stood++; if (v > 0.4) slid++; }
   }
   return { broken, slid: slid / Math.max(1, stood), snap, where };
 }

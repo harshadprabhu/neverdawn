@@ -313,13 +313,37 @@ export function link(arm: { upper: THREE.Object3D; fore: THREE.Object3D; hand: T
   }
 }
 
-export interface Swivel { upper: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D; side: number; w: number; swivel: number }
+export interface Swivel { upper: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D; side: number; w: number; swivel: number; /** looseElbow's share of this frame; whether the elbow was eased last frame */ given?: number; eased?: boolean }
+
+/** an arm that lets go of something keeps its elbow where that had it, and lets it sink back (easeElbow, coming after this, takes over) */
+export function looseElbow(arm: Swivel, dt: number) {
+  arm.given = 0;
+  if (!arm.eased) arm.swivel *= Math.exp(-6 * dt);
+  arm.eased = false;
+  if (arm.w < 0.02 || Math.abs(arm.swivel) < 0.01) return;
+  arm.given = arm.swivel * arm.w;
+  swing(arm, arm.given);
+}
+/** the elbow round the line from shoulder to wrist; the hand stays as it was */
+function swing(arm: Swivel, a: number) {
+  arm.upper.parent!.updateWorldMatrix(true, false);
+  link(arm);
+  const u = _u.setFromMatrixPosition(arm.hand.matrixWorld).sub(_p.setFromMatrixPosition(arm.upper.matrixWorld));
+  if (u.length() < 0.05) return;
+  worldTurn(arm.hand, _q4);
+  turnBone(arm.upper, u.normalize(), a);
+  arm.hand.quaternion.copy(worldTurn(arm.fore, _q2).invert().multiply(_q4));
+  link(arm);
+}
 /**
  * Hand and shoulder stay where they are; the elbow goes round between them to where the wrist is straightest, out of the
  * ribs and not over the shoulder. `right`: the body's own left-to-right (towards its left), world.
  */
 export function easeElbow(arm: Swivel, h: HandShape, left: THREE.Vector3, dt: number) {
   if (arm.w < 0.02) return;
+  if (arm.given) swing(arm, -arm.given);
+  arm.given = 0;
+  arm.eased = true;
   arm.upper.parent!.updateWorldMatrix(true, false);
   link(arm);
   const S = _p.setFromMatrixPosition(arm.upper.matrixWorld), E = _e.setFromMatrixPosition(arm.fore.matrixWorld), W = _w.setFromMatrixPosition(arm.hand.matrixWorld);

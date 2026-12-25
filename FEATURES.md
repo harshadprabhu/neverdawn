@@ -167,6 +167,11 @@ Round 2 adds tests/characters.test.ts: the crowd's baked GPU skinning matches th
 - Next, previous and shuffle stay within the act; shuffled, every song plays once before any repeats. A song its label blocks in the visitor's country is skipped.
 - SoundCloud's player is still in the code, switched off (`src/config/soundcloud.ts`).
 
+## New performers with a mind of their own (25 Dec 2026)
+- All 93 bands' people, rappers and DJs are new, built in Blender from MakeHuman: skin the light goes into, wet eyes, strands of hair and beard, real cloth. Faces are nobody's. Phones get a light copy of each (`bands/lite`).
+- Every performer has a brain (`src/engine/brain.ts`): temperament, heat, breath, boredom, which part of the crowd was left out. It chooses what to do next; nothing follows a list.
+- Bodies follow 50 long recordings of real people instead of short loops (`src/engine/mover.ts`): the engine finds the moment that best goes on from where the body is, so starts, stops and turns are a person's own. Feet stay planted; people walk round each other.
+
 ## Singing (22 Dec 2026)
 - A music video often opens with a scene before the song. The lyrics database files the record's times under the video's length too, so the words came early (In Da Club: 43 s). The builder now compares every timing with the record's and takes the one made for the video; it lists the videos where only the record's times are known. 106 of those songs now play the artist's official album audio on YouTube (their "Topic" channel), which starts where the record does; the music video stays as the spare (third entry in setlist.json) and plays if the audio is refused somewhere.
 - The voice comes in about 0.2 s after a lyric's written time (measured on 136 songs), so the lips wait for it. Long notes are held open to their end. The head goes up only on long loud notes; the rapper's free hand moves on the beat through the whole verse.
