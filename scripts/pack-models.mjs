@@ -20,9 +20,11 @@ for (const f of walk(src).filter((f) => f.endsWith('.glb'))) {
 fs.rmSync(path.join(out, 'motions.json'), { force: true });
 // and the long ones they go through instead of loops (scripts/people/library.py)
 for (const kind of ['motions', 'takes']) {
-  fs.rmSync(path.join(out, kind), { recursive: true, force: true });
-  fs.mkdirSync(path.join(out, kind));
-  for (const f of fs.readdirSync(path.join(src, kind)).filter((f) => f.endsWith('.json')).sort()) {
+  fs.mkdirSync(path.join(out, kind), { recursive: true });
+  const files = fs.readdirSync(path.join(src, kind)).filter((f) => f.endsWith('.json')).sort();
+  // (only what is gone is deleted: a running dev server loses sight of a folder that is emptied and filled again)
+  for (const f of fs.readdirSync(path.join(out, kind))) if (!files.includes(f)) fs.rmSync(path.join(out, kind, f));
+  for (const f of files) {
     const bytes = fs.readFileSync(path.join(src, kind, f));
     fs.writeFileSync(path.join(out, kind, f), bytes);
     manifest[`${kind}/${f}`] = crypto.createHash('sha1').update(bytes).digest('hex').slice(0, 12);
