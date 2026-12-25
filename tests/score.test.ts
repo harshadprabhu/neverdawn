@@ -1,7 +1,7 @@
 // the show follows the song: section, singer, solos and beat from a track's score
 import { readFileSync } from 'node:fs';
 import { AutoPilot, VOICE_LATE } from '../src/audio/AutoPilot';
-import { beatGrid, loudLines, partsOf, pickLines, releasedAt, sungLines, unpackLevels, BACKING, LEAD, RAP, steadyVoices, CODA, ONSET, VOWEL, mouthCode, mouthShapes, paceOf, syllableTimes, wordTimes } from '../src/audio/score';
+import { beatGrid, loudLines, partsOf, pickLines, releasedAt, sungLines, unpackLevels, BACKING, LEAD, RAP, steadyVoices, CODA, ONSET, VOWEL, mouthCode, mouthShapes, paceOf, syllableTimes, wordTimes, packWords, unpackWords, timedWords, wordsOfLines } from '../src/audio/score';
 
 let bad = 0;
 const check = (what: string, ok: boolean, note = '') => { console.log(`score: ${what} ${ok ? 'PASS' : 'FAIL'} ${note}`); if (!ok) bad++; };
@@ -65,24 +65,30 @@ check('no loud lines where none stands out', loudLines(quiet, flat, 100).every((
 // every score file is sound: lines in order and inside the song; the words themselves are never stored
 import { readdirSync } from 'node:fs';
 const known = new Set(Object.values(setlist).flatMap((a) => a.flatMap(([id, , spare]) => (spare ? [id, spare] : [id]))));
-let files = 0, songs = 0, broken = 0;
+let files = 0, songs = 0, broken = 0, timed = 0;
 for (const f of readdirSync(new URL('../public/scores/', import.meta.url))) {
   files++;
   const text = readFileSync(new URL('../public/scores/' + f, import.meta.url), 'utf8');
-  // apart from the song ids, the packed loudness and the mouth's shapes (each a known one), no field holds text
-  for (const x of Object.values<any>(JSON.parse(text))) if (Object.entries(x).some(([k, y]) => k !== 'w' && k !== 's' && k !== 'm' && /[a-z]/i.test(JSON.stringify(y)))) broken++;
+  // apart from the song ids, the packed loudness, the words' packed times and the mouth's shapes (each a known one), no field holds text
+  for (const x of Object.values<any>(JSON.parse(text))) if (Object.entries(x).some(([k, y]) => k !== 'w' && k !== 's' && k !== 'm' && k !== 'k' && /[a-z]/i.test(JSON.stringify(y)))) broken++;
   for (const [id, x] of Object.entries<any>(JSON.parse(text))) {
     songs++;
     if (!known.has(id)) broken++;
     if (Array.from(x.m ?? '').some((c: any) => c !== ' ' && mouthCode(c) < 0) || (x.m && x.m.split(' ').length !== x.v.length / 3)) broken++;
     const v: number[] = x.v ?? [];
+    // the words' times: a string a line, two known letters a word, inside the line
+    if (x.k) {
+      timed++;
+      const k: string[] = x.k.split(' ');
+      if (k.length !== v.length / 3 || k.some((l, i) => l.length % 2 || Array.from(l).some((c) => mouthCode(c) < 0) || unpackWords(l).some(([, at], j, all) => at > v[i * 3 + 1] / 10 + 0.1 || (j > 0 && at < all[j - 1][1])))) broken++;
+    }
     for (let i = 3; i < v.length; i += 3) if (v[i] < v[i - 3]) broken++;
     if (v.length && v[v.length - 3] / 10 > x.d + 1) broken++;
   }
 }
 const says = (w: string, phones?: string) => Array.from(mouthShapes(w, () => phones), (c) => { const k = mouthCode(c); return [k % 7, Math.floor(k / 7) % 6, Math.floor(k / 42)]; });
 check('a word is said, not spelled', JSON.stringify(says('time', 'T AY1 M')) === JSON.stringify([[VOWEL.A, ONSET.TONGUE, CODA.LIPS]]) && JSON.stringify(says('forever', 'F ER0 EH1 V ER0')) === JSON.stringify([[VOWEL.WEAK, ONSET.TEETH, 0], [VOWEL.E, 0, 0], [VOWEL.WEAK, ONSET.TEETH, 0]]) && says('boom')[0][1] === ONSET.LIPS, JSON.stringify([says('time', 'T AY1 M'), says('forever', 'F ER0 EH1 V ER0'), says('boom')]));
-check('score files', songs > 250 && files === 32 && broken === 0, `${songs} songs in ${files} files, ${broken} broken`);
+check('score files', songs > 250 && files === 32 && broken === 0 && timed > 600, `${songs} songs in ${files} files, ${timed} with the time of every word, ${broken} broken`);
 {
   const line = (kinds: string) => Array.from(kinds).flatMap((k, i) => [i * 20, 18, 'LRb'.indexOf(k)]), as = (v: number[]) => v.filter((_, i) => i % 3 === 2).map((k) => 'LRb'[k]).join('');
   check('a verse keeps one voice', as(steadyVoices(line('RRRLRRLRLLLLLL'), [150, 280])) === 'RRRRRRRRLLLLLL' && as(steadyVoices(line('LLLLRLLLLbLL'), [])) === 'LLLLLLLLLbLL');
@@ -91,6 +97,14 @@ check('score files', songs > 250 && files === 32 && broken === 0, `${songs} song
   check('words follow one another through the line', w.map((x) => x[0]).join(' ') === words && w[0][1] === 0 && Math.abs(w[w.length - 1][2] - 4) < 1e-9 && w.every((x, i) => x[2] >= x[1] && (i === 0 || Math.abs(x[1] - w[i - 1][2]) < 1e-9)), w.map((x) => x[1].toFixed(1)).join(' '));
   const plain = 'one winter evening under the stars', t = syllableTimes(mouthShapes(plain), 3, 0.3), p1 = wordTimes(plain, mouthShapes(plain), 3, 0.3);
   check('a word starts on its own syllable', [0, 1, 3].every((syllable, i) => Math.abs(p1[i][1] - t[syllable]) < 1e-9) && paceOf(s) > 0.1 && paceOf(s) < 1);
+  // where somebody timed each word, the words go by those times, however that file breaks its lines and spells its words
+  const yaml = (rows: [string, number][][]) => `version: '1.0'\nlines:\n${rows.map((l) => `- text: x\n  start_ms: ${l[0][1]}\n  words:\n${l.map(([w, t]) => `  - text: ${w}\n    start_ms: ${t}\n`).join('')}`).join('')}`;
+  const file = timedWords(yaml([[['Under', 10500], ['the', 10700]], [['quiet', 12500], ['stars', 13000]], [["'No'", 15500], ['more', 15900]], [['one', 20500], ['last', 21500], ['time', 21700]]]));
+  const lines = sungLines('[00:10.00] under the quiet stars\n[00:15.00] No, more...\n[00:20.00] one last time\n[00:26.00] somebody else sings');
+  const heard = wordsOfLines(lines, [file]);
+  check('the words of a line are found in a file that times them', JSON.stringify(heard.map((x) => x && x.map((t) => Math.round(t * 10)))) === '[[0,2,20,25],[0,4],[0,10,12],null]', JSON.stringify(heard));
+  const packed = packWords(heard[0]!, ['under', 'the', 'quiet', 'stars'].map((w) => mouthShapes(w).length)), kw = wordTimes('under the quiet stars', '', 3.2, 0.3, packed), m6 = mouthShapes('under the quiet stars'), sy = syllableTimes(m6, 3.2, 0.3, packed);
+  check('and light up, and are mouthed, at those times', kw.map((x) => x[1].toFixed(1)).join() === '0.0,0.2,2.0,2.5' && kw[3][2] === 3.2 && sy.length === m6.length + 1 && [0, 0.2, 2, 2.5].every((t) => sy.some((x) => Math.abs(x - t) < 0.03)) && sy.every((t, i) => !i || t > sy[i - 1]), sy.map((t) => t.toFixed(2)).join(' '));
   // the head goes up for held loud notes, never on the quiet lines
   const p = new AutoPilot(); p.setTrack(120); p.setPlayback(true, 0); p.setScore(s);
   let quietUp = 0, high = 0;

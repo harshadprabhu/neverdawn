@@ -25,10 +25,11 @@
   "uiyUOrr5Ieo": {"d": 219, "other": ["https://wave.sndcdn.com/KzXsjIVpC7xn_m.json", 251.3]},
   "b9HpOAYjY9I": {"d": 194},
   "K7cGrhReKBY": {"d": 113, "other": ["https://wave.sndcdn.com/IJB6fvHyBU7N_m.json", 248.5]},
-  "86sFN_2kw5k": {"d": 156}
+  "86sFN_2kw5k": {"d": 156},
+  "Lemol5ySv8s": {"d": 221}
  },
  "David Guetta": {
-  "JRfuAukYTKg": {"d": 246, "wave": "https://wave.sndcdn.com/6w10FvzwppCI_m.json"},
+  "JRfuAukYTKg": {"d": 246, "late": 0.45, "wave": "https://wave.sndcdn.com/6w10FvzwppCI_m.json"},
   "uO59tfQ2TbA": {"d": 200},
   "NUVCQXMUVnI": {"d": 209, "wave": "https://wave.sndcdn.com/N7vzPbiFbzkk_m.json"},
   "jUe8uoKdHao": {"d": 210, "wave": "https://wave.sndcdn.com/ufOnJZ2WBCs4_m.json"},
@@ -54,7 +55,12 @@
   "9fL5iWgWwno": {"d": 189},
   "OQfLvlZGYFM": {"d": 184, "wave": "https://wave.sndcdn.com/gvhE6uM7Q5aq_m.json"},
   "vIhAJ3iUpsU": {"d": 138},
-  "efCUMvwo6Tk": {"d": 204, "other": ["https://wave.sndcdn.com/KiaTnxmjyUME_m.json", 200.7]}
+  "efCUMvwo6Tk": {"d": 204, "other": ["https://wave.sndcdn.com/KiaTnxmjyUME_m.json", 200.7]},
+  "3PPaFmI08GY": {"d": 193},
+  "BMJLSdM5vho": {"d": 222},
+  "EkrvL4fSpw4": {"d": 195, "other": ["https://wave.sndcdn.com/I0Uc8NfUXgue_m.json", 211]},
+  "6jRh1jdKWLg": {"d": 204},
+  "qpiilPFQtwM": {"d": 201}
  },
  "Tiësto": {
   "nCg3ufihKyU": {"d": 192, "other": ["https://wave.sndcdn.com/oqFEfyWFwdwr_m.json", 164.0]},
@@ -85,7 +91,9 @@
   "r0bhF7SJLYQ": {"d": 161, "other": ["https://wave.sndcdn.com/qYac4LqZpeIO_m.json", 129.9]},
   "wzL1IloTEaU": {"d": 236, "other": ["https://wave.sndcdn.com/flpwymc9fwA4_m.json", 223.2]},
   "6ookgzRs67o": {"d": 258},
-  "y0LO6v43YCo": {"d": 207, "other": ["https://wave.sndcdn.com/9NHh3kNNaNKI_m.json", 292.3]}
+  "y0LO6v43YCo": {"d": 207, "other": ["https://wave.sndcdn.com/9NHh3kNNaNKI_m.json", 292.3]},
+  "1c_bMdn_Px0": {"d": 165, "wave": "https://wave.sndcdn.com/C6wjFCZZLqay_m.json"},
+  "bpGJqJ53oEc": {"d": 164, "wave": "https://wave.sndcdn.com/oqFEfyWFwdwr_m.json"}
  },
  "Armin van Buuren": {
   "mfJhMfOPWdE": {"d": 194, "other": ["https://wave.sndcdn.com/KCmiTbN2w40h_m.json", 183.6]},
@@ -115,7 +123,8 @@
   "E9TutX3iwSE": {"d": 275},
   "JJwNwn4Rexc": {"d": 193},
   "BUOXnv0tono": {"d": 285},
-  "DsG8rHsFY-U": {"d": 369, "wave": "https://wave.sndcdn.com/6aNukxWWXTw6_m.json"}
+  "DsG8rHsFY-U": {"d": 369, "wave": "https://wave.sndcdn.com/6aNukxWWXTw6_m.json"},
+  "1SN3-qR3Bq0": {"d": 204}
  },
  "Charlotte de Witte": {
   "0YVvcTIGy40": {"d": 383},
@@ -172,7 +181,12 @@
   "Y_SR7V5qglc": {"d": 173},
   "M0X3jVSVzao": {"d": 211},
   "14TRb4w3BzY": {"d": 187},
-  "9bljFUfIshM": {"d": 266, "wave": "https://wave.sndcdn.com/e8LzUCGoxXD9_m.json"}
+  "9bljFUfIshM": {"d": 266, "wave": "https://wave.sndcdn.com/e8LzUCGoxXD9_m.json"},
+  "2NiyrtYegso": {"d": 247, "wave": "https://wave.sndcdn.com/7Hf1Q1scENMO_m.json"},
+  "As_4JTmHuW4": {"d": 182, "other": ["https://wave.sndcdn.com/o99YcvmXbouL_m.json", 184]},
+  "rFtrb2NzjAk": {"d": 182, "wave": "https://wave.sndcdn.com/nQGfholCMinS_m.json"},
+  "CgiPuXwhhfY": {"d": 157, "other": ["https://wave.sndcdn.com/lR9ZnTSVlBjs_m.json", 159]},
+  "kP7aqbs6THI": {"d": 205}
  },
  "Calvin Harris": {
   "McEoTIqoRKk": {"d": 223, "wave": "https://wave.sndcdn.com/5pY0xVRZphf5_m.json"},
@@ -200,7 +214,9 @@
   "961v0E3b01g": {"d": 186},
   "JeTE5cnkhGc": {"d": 208},
   "dOV5WXISM24": {"d": 214, "wave": "https://wave.sndcdn.com/4dg9ff7t2VAO_m.json"},
-  "1JPNFp0f53I": {"d": 178}
+  "1JPNFp0f53I": {"d": 178},
+  "TYJ3G8x-YfM": {"d": 206},
+  "Q2-TlwRRppE": {"d": 213, "other": ["https://wave.sndcdn.com/3vlvge2d80ph_m.json", 202.2]}
  },
  "Peggy Gou": {
   "sCz5y84dwuA": {"d": 165, "other": ["https://wave.sndcdn.com/T85Uwocrr2ho_m.json", 231.6]},
@@ -215,7 +231,7 @@
   "1t-CfqToO7o": {"d": 194, "other": ["https://wave.sndcdn.com/kyOgLg0racng_m.json", 176.6]}
  },
  "Fred again..": {
-  "l4UkYBr1NnA": {"d": 286},
+  "l4UkYBr1NnA": {"d": 286, "late": 0.16},
   "i8Vgo5S-_NM": {"d": 150, "other": ["https://wave.sndcdn.com/KRk2d721d2jb_m.json", 146.6]},
   "Cl6Rz1Uvi2M": {"d": 252, "wave": "https://wave.sndcdn.com/9bfTyhRWIHbd_m.json"},
   "Q22MCFC0CP0": {"d": 265},
@@ -243,7 +259,8 @@
   "tzY8zWQrOmk": {"d": 197, "wave": "https://wave.sndcdn.com/XKsJvNufrwok_m.json"},
   "Vlp9oCe6F8U": {"d": 211, "wave": "https://wave.sndcdn.com/G5xkVKhti9Xy_m.json"},
   "vVn3zOJvuH8": {"d": 345, "wave": "https://wave.sndcdn.com/ryxUlyxsyCJm_m.json"},
-  "vD0pAzOwcUg": {"d": 193}
+  "vD0pAzOwcUg": {"d": 193},
+  "RyJ1ek0hbn8": {"d": 147, "wave": "https://wave.sndcdn.com/KRk2d721d2jb_m.json"}
  },
  "Skrillex": {
   "YJVmu6yttiw": {"d": 219, "other": ["https://wave.sndcdn.com/nrSTMyvIfMEe_m.json", 215.3]},
@@ -272,11 +289,14 @@
   "6t7wQ2BLBUg": {"d": 291},
   "r-SurvChGFk": {"d": 222},
   "0owbEh54SjY": {"d": 199, "other": ["https://wave.sndcdn.com/isDbiRZ7qFId_m.json", 205.1]},
-  "Aa2RSFYcoko": {"d": 342}
+  "Aa2RSFYcoko": {"d": 342},
+  "fFU3VEimqe0": {"d": 147},
+  "ny4o2yLCdio": {"d": 302},
+  "V7hbIzqxhaE": {"d": 215, "wave": "https://wave.sndcdn.com/nrSTMyvIfMEe_m.json"}
  },
  "Marshmello": {
   "ALZHF5UqnU4": {"d": 200, "other": ["https://wave.sndcdn.com/UD7eKUqKndB6_m.json", 273.9]},
-  "m7Bc3pLyij0": {"d": 234, "other": ["https://wave.sndcdn.com/COnhSaln9NCo_m.json", 214.3]},
+  "m7Bc3pLyij0": {"d": 234, "late": -0.1, "other": ["https://wave.sndcdn.com/COnhSaln9NCo_m.json", 214.3]},
   "CY8E6N5Nzec": {"d": 206, "other": ["https://wave.sndcdn.com/08xSS98sCki1_m.json", 201.8]},
   "tk36ovCMsU8": {"d": 187, "other": ["https://wave.sndcdn.com/zEqD9Dfw5vg4_m.json", 180.9]},
   "2vMH8lITTCE": {"d": 171, "other": ["https://wave.sndcdn.com/vMyVo5k1Cha9_m.json", 233.3]},
@@ -301,7 +321,8 @@
   "zInL1ZUPu7s": {"d": 194},
   "A57B7B6w3kw": {"d": 210},
   "25vNYV0qdgA": {"d": 219, "other": ["https://wave.sndcdn.com/uMoBJNwPUBl6_m.json", 189.7]},
-  "NRmSf9VqrUA": {"d": 155}
+  "NRmSf9VqrUA": {"d": 155},
+  "UgM1RTch8Rw": {"d": 202, "wave": "https://wave.sndcdn.com/08xSS98sCki1_m.json"}
  },
  "Linkin Park": {
   "eVTXPUF4Oz4": {"d": 219, "late": 0.37, "wave": "https://wave.sndcdn.com/s6N7dAkM6BYT_m.json"},
@@ -329,7 +350,12 @@
   "3kaUvGSLMew": {"d": 256, "wave": "https://wave.sndcdn.com/pOYt7uPbUkZC_m.json"},
   "kh_YCSW5lPc": {"d": 256, "other": ["https://wave.sndcdn.com/yGPPsv8cevck_m.json", 253.2]},
   "5dmQ3QWpy1Q": {"d": 169, "wave": "https://wave.sndcdn.com/Tfw9zhmvOFX7_m.json"},
-  "1wF1sgXqF90": {"d": 218, "wave": "https://wave.sndcdn.com/Kn4gY0gMxmKt_m.json"}
+  "1wF1sgXqF90": {"d": 218, "wave": "https://wave.sndcdn.com/Kn4gY0gMxmKt_m.json"},
+  "NU61CbO9u6o": {"d": 163, "wave": "https://wave.sndcdn.com/RtiA26jyifxH_m.json"},
+  "D93vYwuMeUw": {"d": 189, "wave": "https://wave.sndcdn.com/Iw8OsI6oL8Tm_m.json"},
+  "9pEBaXlWqWE": {"d": 232, "wave": "https://wave.sndcdn.com/ZWs9hwKrhRGz_m.json"},
+  "J_qAYBp6AEM": {"d": 297, "other": ["https://wave.sndcdn.com/g1hBCX6xOjYG_m.json", 297]},
+  "cPtrHOBNOKA": {"d": 253, "wave": "https://wave.sndcdn.com/yGPPsv8cevck_m.json"}
  },
  "Imagine Dragons": {
   "7wtfhZwyrcc": {"d": 217, "other": ["https://wave.sndcdn.com/28SFQIn1tRBe_m.json", 203.8]},
@@ -357,7 +383,12 @@
   "QFKHScAStsU": {"d": 224, "other": ["https://wave.sndcdn.com/AMs4RlhB2Hhi_m.json", 221.1]},
   "4mJayYlfcWo": {"d": 243, "wave": "https://wave.sndcdn.com/Krcfqg7zVGNY_m.json"},
   "8F8ulEOrhOM": {"d": 242, "wave": "https://wave.sndcdn.com/fqWHEFgHaqEQ_m.json"},
-  "yg8lwoGx_mM": {"d": 236, "wave": "https://wave.sndcdn.com/a98dspiouk3n_m.json"}
+  "yg8lwoGx_mM": {"d": 236, "wave": "https://wave.sndcdn.com/a98dspiouk3n_m.json"},
+  "WZNx8b9NCJw": {"d": 190, "wave": "https://wave.sndcdn.com/ggehEirYRfC9_m.json"},
+  "Kx7B-XvmFtE": {"d": 204, "wave": "https://wave.sndcdn.com/28SFQIn1tRBe_m.json"},
+  "pXu6JC6-d_o": {"d": 189, "other": ["https://wave.sndcdn.com/wB56fVoi1rpU_m.json", 191]},
+  "Kiy2VSdKwoc": {"d": 212},
+  "6JQoEpCElYg": {"d": 191, "wave": "https://wave.sndcdn.com/voVQO7Tq3qHj_m.json"}
  },
  "Queen": {
   "fJ9rUzIMcZQ": {"d": 360, "other": ["https://wave.sndcdn.com/VDQ4JEk2p63Q_m.json", 277.2]},
@@ -386,10 +417,21 @@
   "1BDTVO5Is1Y": {"d": 221},
   "JU5LMG3WFBw": {"d": 235},
   "Iw3izcZd9zU": {"d": 241},
-  "6_5O-nUiZ_0": {"d": 219, "other": ["https://wave.sndcdn.com/698jIP6GbLX8_m.json", 194.6]}
+  "6_5O-nUiZ_0": {"d": 219, "other": ["https://wave.sndcdn.com/698jIP6GbLX8_m.json", 194.6]},
+  "3KxDEbmhjJU": {"d": 180, "wave": "https://wave.sndcdn.com/3SR9nh6GfELD_m.json"},
+  "5PczSsPPYY8": {"d": 388},
+  "hZdiwHHxay4": {"d": 356, "other": ["https://wave.sndcdn.com/VDQ4JEk2p63Q_m.json", 277.2]},
+  "DxQK_ARQmMY": {"d": 209, "wave": "https://wave.sndcdn.com/17gIKmFveNIj_m.json"},
+  "MaJ3V5Dw-VU": {"d": 179, "other": ["https://wave.sndcdn.com/Z9K9CrMcLnrc_m.json", 185]},
+  "COTnH1IgEM0": {"d": 248, "other": ["https://wave.sndcdn.com/hsackPreBnDL_m.json", 244.1]},
+  "T1qb74CtBtk": {"d": 163},
+  "03rBae_CAg4": {"d": 280, "other": ["https://wave.sndcdn.com/QkXcK6zUPOvN_m.json", 270.9]},
+  "K9MjQo-pZwY": {"d": 262},
+  "2bqm4gRY3mA": {"d": 217},
+  "zl1VTdW3djw": {"d": 171}
  },
  "Coldplay": {
-  "yKNxeF4KMsY": {"d": 273, "other": ["https://wave.sndcdn.com/Bvnl8luZrB4j_m.json", 266.8]},
+  "yKNxeF4KMsY": {"d": 273, "late": 2.27, "other": ["https://wave.sndcdn.com/Bvnl8luZrB4j_m.json", 266.8]},
   "dvgZkm1xWPE": {"d": 243, "wave": "https://wave.sndcdn.com/jyds9RCEGD3X_m.json"},
   "1G4isv_Fylg": {"d": 261, "other": ["https://wave.sndcdn.com/KxLitj6LfC06_m.json", 278.7]},
   "RB-RcX5DS5A": {"d": 266, "other": ["https://wave.sndcdn.com/WqiyQ7dzFVoy_m.json", 309.6]},
@@ -414,7 +456,13 @@
   "u8XFFTWwSvY": {"d": 300, "other": ["https://wave.sndcdn.com/wHxXM39w0DWF_m.json", 304.2]},
   "yeGtvyHl9oY": {"d": 262, "wave": "https://wave.sndcdn.com/rccElnhShbQ4_m.json"},
   "WAGbq3A9HfA": {"d": 291, "other": ["https://wave.sndcdn.com/rccElnhShbQ4_m.json", 262.9]},
-  "yWeuUwpEQfs": {"d": 195, "other": ["https://wave.sndcdn.com/5lCUnJYITEOw_m.json", 136.9]}
+  "yWeuUwpEQfs": {"d": 195, "other": ["https://wave.sndcdn.com/5lCUnJYITEOw_m.json", 136.9]},
+  "KWuyx6yZ21U": {"d": 268, "wave": "https://wave.sndcdn.com/V8PM0THeokPX_m.json"},
+  "oSBSpSOh6lQ": {"d": 273, "wave": "https://wave.sndcdn.com/qoNG31zlx1K2_m.json"},
+  "2XqpXmhM1Fc": {"d": 137, "wave": "https://wave.sndcdn.com/5lCUnJYITEOw_m.json"},
+  "9qnqYL0eNNI": {"d": 267, "wave": "https://wave.sndcdn.com/Bvnl8luZrB4j_m.json"},
+  "H3Kzh6RrnMc": {"d": 258, "wave": "https://wave.sndcdn.com/aeSZYf19bhWM_m.json"},
+  "219pQObZq2I": {"d": 285, "wave": "https://wave.sndcdn.com/Ttj9h1N0X3SC_m.json"}
  },
  "Black Sabbath": {
   "0qanF-91aJo": {"d": 172, "wave": "https://wave.sndcdn.com/38FNpZg4L7DX_m.json"},
@@ -442,10 +490,12 @@
   "R17k8zkSRZs": {"d": 261},
   "hV2ideRjDIk": {"d": 298, "wave": "https://wave.sndcdn.com/LkElPyf2gyNI_m.json"},
   "jCehccEZzX4": {"d": 331, "other": ["https://wave.sndcdn.com/dj9rJwLcVJXV_m.json", 342.5]},
-  "6EBk3czZXlQ": {"d": 432, "other": ["https://wave.sndcdn.com/mhgQVIi7YaBS_m.json", 426.8]}
+  "6EBk3czZXlQ": {"d": 432, "other": ["https://wave.sndcdn.com/mhgQVIi7YaBS_m.json", 426.8]},
+  "m7nwbJLO9qo": {"d": 168, "other": ["https://wave.sndcdn.com/38FNpZg4L7DX_m.json", 172]},
+  "z2bYZobEQ4g": {"d": 328, "other": ["https://wave.sndcdn.com/6eD06hC7UuMW_m.json", 326.4]}
  },
  "AC/DC": {
-  "pAgnJDJN4VA": {"d": 254, "wave": "https://wave.sndcdn.com/dk1pDUE07Db3_m.json"},
+  "pAgnJDJN4VA": {"d": 254, "late": -0.14, "wave": "https://wave.sndcdn.com/dk1pDUE07Db3_m.json"},
   "v2AC41dglnM": {"d": 293, "wave": "https://wave.sndcdn.com/lhbnWfq6HKkL_m.json"},
   "l482T0yNkeo": {"d": 208, "wave": "https://wave.sndcdn.com/ctuxviVMB0Xm_m.json"},
   "Lo2qQmj0_h4": {"d": 209, "wave": "https://wave.sndcdn.com/f1G12h2UXLCO_m.json"},
@@ -471,7 +521,14 @@
   "_bP6aVG6L1w": {"d": 311, "wave": "https://wave.sndcdn.com/mTiTY4L1WWgV_m.json"},
   "JTDZ5O5lH_0": {"d": 240, "wave": "https://wave.sndcdn.com/9JsrYWhVBqVv_m.json"},
   "nLsXJitaiVo": {"d": 269, "other": ["https://wave.sndcdn.com/UWwILsyV9vxt_m.json", 259.4]},
-  "X_IWlPHMziU": {"d": 252, "wave": "https://wave.sndcdn.com/11YGBFWulDwP_m.json"}
+  "X_IWlPHMziU": {"d": 252, "wave": "https://wave.sndcdn.com/11YGBFWulDwP_m.json"},
+  "wLoWd2KyUro": {"d": 317, "wave": "https://wave.sndcdn.com/C8ZcOa0OXage_m.json"},
+  "0JtBHvyLQHg": {"d": 185, "wave": "https://wave.sndcdn.com/9oPcVyLwWZKs_m.json"},
+  "0HpuyJFqPJ4": {"d": 214, "other": ["https://wave.sndcdn.com/sCh12Esp9iTU_m.json", 217]},
+  "JLk4WwqNSgk": {"d": 366, "wave": "https://wave.sndcdn.com/4jSRmdum3NMX_m.json"},
+  "1sdKWB_8C1k": {"d": 262, "wave": "https://wave.sndcdn.com/9P8DFdmcEg9U_m.json"},
+  "HRo2m6RYJpI": {"d": 281, "wave": "https://wave.sndcdn.com/JVVZe5M5i0BF_m.json"},
+  "aFCPrHmLo2c": {"d": 274, "wave": "https://wave.sndcdn.com/m4pX0ItbN4QU_m.json"}
  },
  "Metallica": {
   "tAGnKpE4NCI": {"d": 386, "other": ["https://wave.sndcdn.com/Flco0V6thqC4_m.json", 388.8]},
@@ -500,7 +557,11 @@
   "SA8iahOAcmI": {"d": 263},
   "CBJey2dkiAI": {"d": 272},
   "V5j8lz4oD4Q": {"d": 321},
-  "Sq3eLdixvCc": {"d": 298}
+  "Sq3eLdixvCc": {"d": 298},
+  "d_eH6wE5Kqo": {"d": 366},
+  "TpohVYomw2o": {"d": 325},
+  "NzwLIBXEVZs": {"d": 417},
+  "THO9ycDW8tA": {"d": 191, "wave": "https://wave.sndcdn.com/WRH9rgBK10FQ_m.json"}
  },
  "Guns N' Roses": {
   "1w7OgIMMRc4": {"d": 303, "other": ["https://wave.sndcdn.com/PjXUGPUWvSB8_m.json", 355.3]},
@@ -533,11 +594,13 @@
   "bpkd4aF2_FE": {"d": 424, "wave": "https://wave.sndcdn.com/loV0SYJGdjNj_m.json"},
   "-3tFB6k64js": {"d": 328},
   "T43HujTS8Uo": {"d": 521},
-  "qCHPBDN2Tp0": {"d": 225, "other": ["https://wave.sndcdn.com/1JK9bU7y1PR2_m.json", 228.4]}
+  "qCHPBDN2Tp0": {"d": 225, "other": ["https://wave.sndcdn.com/1JK9bU7y1PR2_m.json", 228.4]},
+  "8VgRL8Htv7k": {"d": 564, "other": ["https://wave.sndcdn.com/NB5PoFyTev3i_m.json", 561.8]},
+  "MkoeqtKUUe4": {"d": 355}
  },
  "Foo Fighters": {
   "hq0rZ3IiyWw": {"d": 251, "wave": "https://wave.sndcdn.com/8uLQkjksOjQR_m.json"},
-  "SBjQ9tuuTJQ": {"d": 271, "other": ["https://wave.sndcdn.com/b4mD7HK3YN8A_m.json", 267.6]},
+  "SBjQ9tuuTJQ": {"d": 271, "late": -0.34, "other": ["https://wave.sndcdn.com/b4mD7HK3YN8A_m.json", 267.6]},
   "h_L4Rixya64": {"d": 256, "wave": "https://wave.sndcdn.com/KaNyEkoEFSeJ_m.json"},
   "1VQ_3sBZEm0": {"d": 277, "other": ["https://wave.sndcdn.com/JeEmNfUKHSe4_m.json", 234.8]},
   "EqWRaAF6_WY": {"d": 243, "other": ["https://wave.sndcdn.com/JJdmrn9sFdrq_m.json", 260.1]},
@@ -563,7 +626,10 @@
   "yhERrxABD5o": {"d": 228, "wave": "https://wave.sndcdn.com/v1K5Lj9lN2mx_m.json"},
   "coatlRPYpcE": {"d": 236, "other": ["https://wave.sndcdn.com/v1K5Lj9lN2mx_m.json", 227.7]},
   "AZHtZrfFuhU": {"d": 312},
-  "eZIjxGY3Kok": {"d": 278, "wave": "https://wave.sndcdn.com/p39pxrR1ParA_m.json"}
+  "eZIjxGY3Kok": {"d": 278, "wave": "https://wave.sndcdn.com/p39pxrR1ParA_m.json"},
+  "eMirow-QFYs": {"d": 245, "wave": "https://wave.sndcdn.com/21etAgVEdrmY_m.json"},
+  "HJMLLKgknvk": {"d": 235, "wave": "https://wave.sndcdn.com/JeEmNfUKHSe4_m.json"},
+  "WHzGYudqdiw": {"d": 298, "wave": "https://wave.sndcdn.com/3Zsjk9Ar2Ins_m.json"}
  },
  "Red Hot Chili Peppers": {
   "YlUKcNNmywk": {"d": 322, "other": ["https://wave.sndcdn.com/Sag4rszp3LIT_m.json", 329.8]},
@@ -592,11 +658,17 @@
   "vV8IAOojoAA": {"d": 250, "other": ["https://wave.sndcdn.com/wNVhH80pC4Qz_m.json", 285.1]},
   "0kT5w27YxyI": {"d": 247, "wave": "https://wave.sndcdn.com/hOfIHz3rkJi0_m.json"},
   "X6YbVCyXs98": {"d": 336, "wave": "https://wave.sndcdn.com/iO0GKoEYwecn_m.json"},
-  "OS8taasZl8k": {"d": 234, "wave": "https://wave.sndcdn.com/B2cHTXpiMlNs_m.json"}
+  "OS8taasZl8k": {"d": 234, "wave": "https://wave.sndcdn.com/B2cHTXpiMlNs_m.json"},
+  "8901V1M5lDk": {"d": 255, "wave": "https://wave.sndcdn.com/9yr0uzP2YNz6_m.json"},
+  "6I8JdlNGWMM": {"d": 266, "wave": "https://wave.sndcdn.com/ZYpla4swQkLW_m.json"},
+  "rnmoOQilYik": {"d": 248, "wave": "https://wave.sndcdn.com/LSXdzUGNliZE_m.json"},
+  "_myRrkpR9_0": {"d": 201, "wave": "https://wave.sndcdn.com/xY0N6DSnqT6d_m.json"},
+  "H4rBLGmbe80": {"d": 290, "wave": "https://wave.sndcdn.com/2oj8LZCln8i8_m.json"},
+  "hNnA8ZLQwpk": {"d": 205, "wave": "https://wave.sndcdn.com/MDGHbn68VQ4K_m.json"}
  },
  "Eminem": {
   "xFYQQPAOz7Y": {"d": 328},
-  "9SbT3q1a6dQ": {"d": 290},
+  "9SbT3q1a6dQ": {"d": 290, "late": 0.03},
   "YVkUvmDQ3HY": {"d": 298},
   "eJO5HU_7_1w": {"d": 269},
   "uelHwf8o7_U": {"d": 267},
@@ -629,7 +701,11 @@
   "3qFvCPmee8U": {"d": 213},
   "HQ1k7Ur_qyk": {"d": 270},
   "RSdKmX2BH7o": {"d": 287},
-  "WrjwGPb0Hvw": {"d": 275}
+  "WrjwGPb0Hvw": {"d": 275},
+  "mMTHOGYONaU": {"d": 300},
+  "zlJ0Aj9y67c": {"d": 320},
+  "WlkVfVX7VQo": {"d": 227},
+  "nbqMIBYJlvk": {"d": 211}
  },
  "JAY-Z": {
   "_ydMlTassYc": {"d": 277},
@@ -666,7 +742,8 @@
   "71-qWbczSmc": {"d": 259},
   "j6G1uwe20wg": {"d": 283},
   "wHrpB2lwc2I": {"d": 235},
-  "nXXxUNJ23uk": {"d": 373}
+  "nXXxUNJ23uk": {"d": 373},
+  "PBQQyJJx1XY": {"d": 235}
  },
  "Kendrick Lamar": {
   "tvTRZJ-4EyI": {"d": 184},
@@ -698,7 +775,13 @@
   "_ZTYgq4EoRo": {"d": 133},
   "4wZytWFm7x0": {"d": 441},
   "uAPUkgeiFVY": {"d": 343},
-  "K5xERXE7pxI": {"d": 213}
+  "K5xERXE7pxI": {"d": 213},
+  "1SWHOSwATKg": {"d": 186},
+  "AHNK4k3Cr24": {"d": 301},
+  "Xl9xXuHHkoc": {"d": 311},
+  "g0NVaX8DRN4": {"d": 235},
+  "wgonDvgVIhQ": {"d": 213},
+  "ov4WobPqoSA": {"d": 177}
  },
  "Nas": {
   "hI8A14Qcv68": {"d": 296},
@@ -730,7 +813,11 @@
   "WuAWTZ5jPxY": {"d": 225},
   "TvoM1ugMeZM": {"d": 325},
   "hxce_qvhi5I": {"d": 330},
-  "LNLFPLe1tzI": {"d": 180}
+  "LNLFPLe1tzI": {"d": 180},
+  "96JHWb7BaUk": {"d": 204},
+  "izhKFB0_2w0": {"d": 294},
+  "NKhh-_BbCfA": {"d": 237},
+  "gheFrQ5X3mU": {"d": 211}
  },
  "2Pac": {
   "zgZ52M4a_R0": {"d": 308},
@@ -758,7 +845,12 @@
   "rK-wmStBMGw": {"d": 298},
   "_fCoK2OVJAc": {"d": 291},
   "R1Jt85fiDKI": {"d": 226},
-  "iIlUNd7suew": {"d": 221}
+  "iIlUNd7suew": {"d": 221},
+  "J7_bMdYfSws": {"d": 285},
+  "xg3J5slvB-k": {"d": 269},
+  "NMLq2PgKwAc": {"d": 233},
+  "7VgxJponjxU": {"d": 247},
+  "-Ms57CGgG3A": {"d": 285}
  },
  "The Notorious B.I.G.": {
   "_JZom_gVfuw": {"d": 253},
@@ -787,7 +879,8 @@
   "HkwCtYVv3QQ": {"d": 238},
   "1eNA0RBueoY": {"d": 224},
   "Gmk31TW0pXI": {"d": 320},
-  "ffhWSv2qwBc": {"d": 293}
+  "ffhWSv2qwBc": {"d": 293},
+  "stKOaz60VS8": {"d": 253}
  },
  "Lil Wayne": {
   "2IH8tNQAzSs": {"d": 302},
@@ -820,7 +913,12 @@
   "t61T0Wu7slg": {"d": 252},
   "RfYcOYMNuXM": {"d": 252},
   "w7NHVRDQ-As": {"d": 282},
-  "xTxB3BqPoAM": {"d": 256}
+  "xTxB3BqPoAM": {"d": 256},
+  "lQzA6XmF9uk": {"d": 229},
+  "x2MJXrCaAYY": {"d": 287},
+  "dgwHNccpYNc": {"d": 240},
+  "ajYAUP3B6Pg": {"d": 249},
+  "rs-4ZUY7tio": {"d": 245}
  },
  "Drake": {
   "xpVfcZ0ZcFM": {"d": 357},
@@ -852,7 +950,12 @@
   "ay1l_u6vltY": {"d": 338},
   "s0WIUpETeok": {"d": 311},
   "fCtmgdpjpcw": {"d": 267},
-  "AnZcWgXZOKM": {"d": 247}
+  "AnZcWgXZOKM": {"d": 247},
+  "FrsOnNxIrg8": {"d": 199},
+  "SLFN-XfeYXw": {"d": 174},
+  "97JEGEOxvk8": {"d": 207},
+  "YZLJ_GWJ5Ag": {"d": 261},
+  "pAEInY3xPc4": {"d": 247}
  },
  "Snoop Dogg": {
   "GtUVQei3nX4": {"d": 264},
@@ -884,7 +987,9 @@
   "JPIm6vrSl9s": {"d": 273},
   "pguzToB6I7g": {"d": 294},
   "mhSfSnJLiEo": {"d": 276},
-  "MwX1XfgjFok": {"d": 267}
+  "MwX1XfgjFok": {"d": 267},
+  "F9w8BiM7QfE": {"d": 279},
+  "dKTbRWZMTo8": {"d": 218}
  },
  "Nicki Minaj": {
   "4JipHEz53sU": {"d": 219},
@@ -915,7 +1020,11 @@
   "RnpyRe_7jZA": {"d": 247},
   "_pxJssGDgbw": {"d": 268},
   "EmZvOhHF85I": {"d": 281},
-  "3n71KUiWn1I": {"d": 276}
+  "3n71KUiWn1I": {"d": 276},
+  "egK-rKxYjm4": {"d": 280},
+  "gL0Q2yJsXOc": {"d": 200},
+  "ib5vOL3Ka2s": {"d": 211},
+  "4AY-WqGNNN4": {"d": 219}
  },
  "50 Cent": {
   "5qm8PH4xAss": {"d": 248},
@@ -948,6 +1057,12 @@
   "4iPJ3gSaPrI": {"d": 204},
   "Hw3H7dS64-A": {"d": 285},
   "EX8sjbsJj-I": {"d": 236},
-  "x3A0IlXpHNc": {"d": 188}
+  "x3A0IlXpHNc": {"d": 188},
+  "c4Z2Ft-JIp8": {"d": 207},
+  "csKtqYgnGHc": {"d": 224},
+  "80pb-Ta6wJg": {"d": 192},
+  "OKzQz0ANwUw": {"d": 236},
+  "go9k_ch0mlE": {"d": 213},
+  "bykSx6ewuac": {"d": 193}
  }
 }

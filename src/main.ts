@@ -7,7 +7,7 @@ import { leaveHome, renderHome } from './ui/home';
 import { SPOTIFY_ARTISTS } from './config/spotify';
 import { loadPrefs } from './ui/prefs';
 import { isPhone } from './ui/device';
-import { warmMusic } from './ui/player';
+import { startMusic, stopMusic, warmMusic } from './ui/player';
 import { TITLE } from './config/site';
 
 const root = document.getElementById('root')!;
@@ -22,7 +22,11 @@ function showHome() {
   disposeView?.();
   window.scrollTo(0, 0);
   disposeView = renderHome(root, { onEnter: enter, onPreload: preload, act: pageAct });
+  // once the page has settled, the first song stands by in the player, so Enter starts it at once
+  window.clearTimeout(settled);
+  settled = window.setTimeout(() => { if (!entering) warmMusic(firstPick().songs[0][0]); }, 1200);
 }
+let settled = 0;
 
 /** Who plays first: the DJ picked on the homepage, else a random one (the show reads the same pick). */
 function firstPick() {
@@ -37,7 +41,9 @@ function preload() {
 
 let entering = false;
 async function enter(performerId?: string) {
-  // one show at a time: a second tap (Enter, then a DJ row) while the first is starting is ignored
+  // the song starts inside the tap, before anything else: the stage joins in when it's there
+  // (a name tapped while the show is on its way in is who plays: the last tap counts)
+  startMusic(firstPick().songs[0][0]);
   if (entering) return;
   entering = true;
   try {
@@ -60,9 +66,6 @@ async function enterShow(performerId?: string) {
   audio.setVolume(prefs.volume);
   const resumed = audio.resume().catch(() => undefined);
   void audio.ctx.resume().catch(() => undefined); // unlock audio inside the Enter tap, for your own tracks later
-  const dj = firstPick();
-  // the music gets ready during the entrance, so it's there when the doors open
-  warmMusic(dj.songs[0][0]);
   const experience = loadExperience();
   // the homepage flies through the gate while the show's code arrives
   const dived = leaveHome();
@@ -72,7 +75,7 @@ async function enterShow(performerId?: string) {
   disposeView?.();
   disposeView = null;
   window.scrollTo(0, 0);
-  root.innerHTML = doorsMarkup(dj);
+  root.innerHTML = doorsMarkup(firstPick());
   const doors = root.querySelector<HTMLDivElement>('.nd-doors')!;
   const shownAt = performance.now();
   // the crowd's models download meanwhile but are only unpacked once the doors are gone
@@ -110,6 +113,7 @@ async function enterShow(performerId?: string) {
   } catch {
     entered();
     doors.remove();
+    stopMusic();
     root.innerHTML =
       '<div class="loading"><p>The 3D stage could not load. Check your connection and try again.</p><button class="ghost" id="back">Back</button></div>';
     root.querySelector('#back')!.addEventListener('click', exit);
@@ -154,6 +158,7 @@ function doorsMarkup(dj: (typeof SPOTIFY_ARTISTS)[number]) {
 
 function exit() {
   getAudioEngine().stopAll();
+  stopMusic();
   if (pageAct !== null) {
     // back out of the show: the main page
     pageAct = null;
@@ -164,10 +169,13 @@ function exit() {
 }
 
 showHome();
-// Enter was tapped before this code had arrived (index.html notes it)
-const early = window as unknown as { ndReady?: boolean; ndEarly?: boolean };
+// Enter or a name was tapped before this code had arrived (index.html notes which)
+const early = window as unknown as { ndReady?: boolean; ndEarly?: string };
 early.ndReady = true;
-if (early.ndEarly) void enter();
+if (early.ndEarly) {
+  if (early.ndEarly !== 'enter') chooseAct(+early.ndEarly);
+  void enter();
+}
 
 // ---- stale-copy check -------------------------------------------------------------------
 // If the live site has a newer build than the one this page loaded (a phone holding an old

@@ -157,16 +157,21 @@ const ACTS: Omit<SpotifyArtist, 'songs'>[] = [
   { name: '50 Cent', genre: 'East Coast hip hop', band: BANDS['50 Cent'],
     look: { body: 'dj', accessory: 'none', accent: '#ff7a1a', palette: ['#ff7a1a', '#ff2a2a', '#ffffff'], hype: 0.8, scratch: 0 }, bpm: 92 },
 ];
-/** [video, title, the video to play instead where the first one won't] */
-const YT_SET = SETLIST as unknown as Record<string, [string, string, string?][]>;
-export const SPARE = new Map(Object.values(YT_SET).flat().flatMap(([id, , spare]) => (spare ? [[id, spare] as const] : [])));
+/**
+ * [upload, title, spare, twin]. The first is the act's official audio where there is one (a music video may open with a film
+ * scene, and its words come at other times); the twin is a second upload of that same audio, the spare the music video.
+ */
+const YT_SET = SETLIST as unknown as Record<string, [id: string, title: string, spare?: string, twin?: string][]>;
+/** what to play where an upload is refused: its twin, then its spare */
+export const SPARE = new Map(Object.values(YT_SET).flat().flatMap(([id, , spare, twin]) => [...(twin ? [[id, twin] as const, [twin, spare!] as const] : spare ? [[id, spare] as const] : [])]));
+const TWINS = new Map(Object.values(YT_SET).flat().flatMap(([id, , , twin]) => (twin ? [[twin, id] as const] : [])));
 /** a song is a SoundCloud link or, if not, a YouTube video id */
 export const onSoundCloud = (id: string) => id.startsWith('https://soundcloud.com/');
 const songsOf = (act: string): SpotifyArtist['songs'] =>
   SOUNDCLOUD ? ((SC_SET as unknown as Record<string, [string, string, number][]>)[act] ?? []).map(([at, title, s]): SpotifyArtist['songs'][number] => [`https://soundcloud.com/${at}`, title, s]) : (YT_SET[act] ?? []).map(([id, title]) => [id, title]);
 export const SPOTIFY_ARTISTS: SpotifyArtist[] = ACTS.map((a) => ({ ...a, songs: songsOf(a.name) }));
 /** The scores (audio/score.ts) are filed under the YouTube video of the same song. */
-export const scoreId = (act: string, [id, title]: SpotifyArtist['songs'][number]) => (onSoundCloud(id) ? YT_SET[act]?.find(([, t]) => t === title)?.[0] : id);
+export const scoreId = (act: string, [id, title]: SpotifyArtist['songs'][number]) => (onSoundCloud(id) ? YT_SET[act]?.find(([, t]) => t === title)?.[0] : (TWINS.get(id) ?? id));
 
 /** The show categories picked at the start: only the chosen kind of act downloads. */
 export type Category = 'dj' | 'rock' | 'rap';

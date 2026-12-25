@@ -11,7 +11,7 @@ import type { CameraMode } from '../engine/CameraRig';
 import { mountSeason } from './seasonal';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { holdParsing } from '../engine/characters';
-import { YouTubePlayer, type MusicPlayer, type NowPlaying, type PlayerEvents } from './player';
+import { youtubePlayer, type MusicPlayer, type NowPlaying, type PlayerEvents } from './player';
 import { SoundCloudPlayer } from './soundcloudPlayer';
 import { mountPerfHud, wantsPerfHud } from './perfHud';
 import { loadPrefs, savePrefs } from './prefs';
@@ -422,6 +422,9 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     musicPanel.classList.toggle('is-playing', on);
     if (on) { tapStart.hidden = true; player.classList.remove('nudge'); }
   };
+  /** where the song is, by the player's own clock */
+  let heard = 0, heardAt = 0;
+  const songAt = () => (isPlaying && heardAt ? heard + Math.min(1, (performance.now() - heardAt) / 1000) : engine.autopilot.at);
   const events: PlayerEvents = {
     onPlaying(on) {
       setPlaying(on);
@@ -430,6 +433,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     },
     onTime(at, length) {
       if (isPlaying) engine.autopilot.setPlayback(true, at);
+      heard = at;
+      heardAt = performance.now();
       duration = length;
       if (dragging || !duration) return;
       seek.value = String(Math.round((at / duration) * 1000));
@@ -478,16 +483,19 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     if (!onNow) { by.textContent = SPOTIFY_ARTISTS[current].name; return; }
     by.replaceChildren(Object.assign(document.createElement('a'), { href: onNow.link, target: '_blank', rel: 'noopener', textContent: `${onNow.artist} on SoundCloud` }), onNow.preview ? ' (preview)' : '');
   };
-  const sing = new SingAlong($<HTMLElement>('.sing-along'), $<HTMLElement>('.pl-sing'), () => engine.autopilot.at, (m) => showToast(m));
+  const sing = new SingAlong($<HTMLElement>('.sing-along'), $<HTMLElement>('.pl-sing'), songAt, (m) => showToast(m));
   /** the video or track in the player: the song's own, or its spare */
   let loaded = '';
   const loadSong = (a: SpotifyArtist, id = a.songs[songIndex][0]) => {
+    // the upload that plays here (another one than the first may be on already, if that was refused on the way in)
+    if (!onSoundCloud(id)) id = youtubePlayer().pick(id);
     const name = a.songs[songIndex][1];
     const book = scoreId(a.name, [id, name]);
     loaded = id;
     engine.autopilot.setPlayback(false);
     engine.autopilot.setTrack(a.bpm);
     setPlaying(false);
+    heardAt = 0;
     title.textContent = name;
     onNow = null;
     showBy();
@@ -500,7 +508,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     site = sc ? 'SoundCloud' : 'YouTube';
     if (music && music instanceof SoundCloudPlayer !== sc) { music.destroy(); music = null; }
     player.classList.toggle('yt', !sc);
-    music ??= sc ? new SoundCloudPlayer(video, events) : new YouTubePlayer(video, events);
+    if (!music) {
+      if (sc) music = new SoundCloudPlayer(video, events);
+      else { music = youtubePlayer(); music.listen!(events); }
+    }
     $<HTMLElement>('.dj-genre-hud').textContent = name;
     video.hidden = false;
     player.classList.add('has-video');

@@ -20,7 +20,7 @@
   "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
 } }
 </script>
-<script>addEventListener('click',function(e){if(!window.ndReady&&e.target.closest&&e.target.closest('[data-enter]'))window.ndEarly=true},true)</script>
+<script>addEventListener('click',function(e){var t=!window.ndReady&&!(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)&&e.target.closest&&e.target.closest('[data-enter],[data-dj]');if(t){window.ndEarly=t.getAttribute('data-dj')||'enter';e.preventDefault()}},true)</script>
 </head>
 <body>
 <div id="root"><div class="boot">NEVERDAWN</div></div><!--/root-->

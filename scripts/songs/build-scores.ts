@@ -1,6 +1,6 @@
 // Works out a score (src/audio/score.ts) for every song in the set and writes public/scores/<act>.json.
 //   node --experimental-strip-types scripts/songs/build-scores.ts [act ...]
-// Songs: src/config/setlist.json (a song's spare video gets a score too). sources.json has the length of each video and the waveform picture of the
+// Songs: src/config/setlist.json (a song's spare video gets a score too; a twin is the same recording). sources.json has the length of each video and the waveform picture of the
 // same recording on the act's own SoundCloud; `parts` the songs of a video that has several (LRCLIB entry, start); `other` is one of another length (a video with an intro), used
 // if the sung lines show how much later the video starts it. `late`: how long after the written times this video sings
 // its lines, where its captions show it (seconds). `lyrics`: the LRCLIB entry to use, where the rule in score.ts can't tell.
@@ -89,9 +89,9 @@ async function work() {
       // a video that runs through several songs: each one's lines, from where it starts
       const all = await Promise.all(src.parts.map(async ([id, from]) => {
         const e = await get(`https://lrclib.net/api/get/${id}`), l = pickLines([e], e.trackName, who, e.duration, e.duration, how)!;
-        return { v: l.v.map((x, i) => (i % 3 ? x : x + Math.round(from * 10))), c: l.c.map((x) => x + Math.round(from * 10)), m: l.m };
+        return { v: l.v.map((x, i) => (i % 3 ? x : x + Math.round(from * 10))), c: l.c.map((x) => x + Math.round(from * 10)), m: l.m, k: l.k ?? ' '.repeat(l.v.length / 3 - 1) };
       }));
-      sung = { v: all.flatMap((x) => x.v), c: all.flatMap((x) => x.c), m: all.map((x) => x.m).join(' '), l: src.parts };
+      sung = { v: all.flatMap((x) => x.v), c: all.flatMap((x) => x.c), m: all.map((x) => x.m).join(' '), k: all.map((x) => x.k).join(' '), l: src.parts };
     }
     if (src.late !== undefined && sung?.v.length) {
       const by = Math.round((src.late - WRITTEN_EARLY) * 10);

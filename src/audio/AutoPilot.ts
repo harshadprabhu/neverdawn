@@ -21,11 +21,8 @@ const TOTAL = PLAN.reduce((n, p) => n + p[1], 0);
 /** when the next sung line starts, seconds */
 const coming = (v: number[], t: number) => { for (let i = 0; i < v.length; i += 3) if (v[i] > t) return v[i] / 10; return undefined; };
 
-/**
- * Lyrics are timed to be read, a little ahead of the voice: how much was measured against the videos' own captions
- * and against where 136 records get louder. The rest is the phone's own sound delay.
- */
-export const VOICE_LATE = WRITTEN_EARLY + 0.05;
+/** Lyrics are timed to be read, a little ahead of the voice (measured against the videos' own captions); the rest is the phone's own sound delay. */
+export const VOICE_LATE = WRITTEN_EARLY + 0.03;
 
 export class AutoPilot {
   readonly features: AudioFeatures = {
@@ -53,6 +50,7 @@ export class AutoPilot {
   private follow = false;
   private fold = 1;
   private mouths: string[] = [];
+  private words: string[] = [];
   private belts: number[] = [];
   /** the song's usual time for a syllable, seconds */
   private pace = 0.3;
@@ -94,6 +92,7 @@ export class AutoPilot {
       this.offset = s.b[1] ?? 0;
     }
     this.mouths = s.m?.split(' ') ?? [];
+    this.words = s.k?.split(' ') ?? [];
     this.belts = s.v ? loudLines(s.v, this.levels, s.d, this.mouths) : [];
     this.pace = paceOf(s);
     const n = Math.floor(this.beats());
@@ -113,7 +112,7 @@ export class AutoPilot {
   private syllable(line: number, at: number, len: number): [number, number, number] {
     const m = this.mouths[line];
     if (!m) return [-1, 0, 0];
-    const times = syllableTimes(m, len, this.pace);
+    const times = syllableTimes(m, len, this.pace, this.words[line]);
     let k = 0;
     while (k < m.length - 1 && at >= times[k + 1]) k++;
     const hold = times[k + 1] - times[k];

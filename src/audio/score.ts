@@ -10,8 +10,8 @@
  * `scripts/songs/build-scores.ts` works these out ahead for the songs each act plays (public/scores).
  */
 
-/** timed lyrics are written to be read, this long before the line is sung, seconds: the usual, where a song's own isn't measured */
-export const WRITTEN_EARLY = 0.35;
+/** timed lyrics are written to be read, a little before the line is sung: the usual, seconds. Songs differ (-0.35 to 0.45 where measured), so those have their own `late` in sources.json */
+export const WRITTEN_EARLY = 0.15;
 
 /** who carries a sung line: the lead voice, a rapped line, or backing vocals */
 export const LEAD = 0, RAP = 1, BACKING = 2;
@@ -25,6 +25,8 @@ export interface Score {
   v?: number[];
   /** how the mouth goes on each sung line: a letter a syllable (see mouthShapes), the lines in v's order */
   m?: string;
+  /** when each word of a line is sung, where somebody has timed them: two letters a word, its syllables and the time since the word before (see packWords); a line nobody has timed is empty */
+  k?: string;
   /** beat grid, when the loudness picture shows a steady one: tempo and the time a bar starts (or just the tempo) */
   b?: [number, number?];
   /** for a band that speeds up and slows down: the time of every eighth beat from b's bar line, hundredths of a second */
@@ -46,6 +48,9 @@ export interface LyricsHit {
   artistName?: string;
   instrumental?: boolean;
   syncedLyrics?: string | null;
+  /** the same lyrics as YAML, some with a time for every word */
+  lyricsfile?: string | null;
+  hasWordSync?: boolean;
 }
 
 const bare = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\(.*?\)|\[.*?\]|feat\.?.*$|ft\.? .*$| - .*$/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -193,7 +198,7 @@ export function releasedAt(shop: { title: string; duration: number }[], lyrics: 
  * lyrics filed under a video's length are mostly the record's times copied, so the words would come far too early.
  * There a timing that has the lines later wins; if every one is the record's, `sure` is false.
  */
-export function pickLines(hits: LyricsHit[], title: string, artist: string, seconds: number, released = seconds, how?: (word: string) => string | undefined): { v: number[]; c: number[]; m?: string; l?: Score['l']; sure?: false } | null {
+export function pickLines(hits: LyricsHit[], title: string, artist: string, seconds: number, released = seconds, how?: (word: string) => string | undefined): { v: number[]; c: number[]; m?: string; k?: string; l?: Score['l']; sure?: false } | null {
   const want = bare(title), who = bare(artist);
   const lasting = (long: number, within: number, filed = false) => hits.filter((h) => {
     // (`filed`: also those named after the video, "Act - Song (Official Video)")
@@ -237,29 +242,137 @@ export function pickLines(hits: LyricsHit[], title: string, artist: string, seco
     if (j - i >= 2 && best[j][1] - best[i][0] > 8) c.push(Math.round(best[i][0] * 10), Math.round(best[j][1] * 10));
     i = j;
   }
-  return { v: steadyVoices(best.flatMap(([s, e, w]) => [Math.round(s * 10), Math.round((e - s) * 10), w]), c), c, m: best.map((x) => x[4]).join(' '), ...(l ? { l } : {}), ...(sure ? {} : { sure: false as const }) };
+  // when each word is sung, from every file of this song that says so
+  const says = [...new Map(hits.filter((h) => { const n = bare(h.trackName ?? ''), a = bare(h.artistName ?? ''); return h.hasWordSync && h.lyricsfile && (n === want || n.includes(want)) && (!who || a.includes(who) || who.includes(a)); }).map((h) => [h.lyricsfile, h])).values()];
+  const heard = wordsOfLines(best, says.map((h) => timedWords(h.lyricsfile!)));
+  const each = best.map((x) => (x[1] - x[0]) / (x[4].length + 1)).sort((x, y) => x - y), pace = each[each.length >> 1];
+  const k = best.map((x, i) => {
+    let times = heard[i];
+    if (!times) return '';
+    const room = (best[i + 1]?.[0] ?? x[0] + 20) - x[0], last = times[times.length - 1], most = room - 0.2;
+    if (last > most) { if (most < last * 0.6) return ''; times = times.map((t) => (t * most) / last); }
+    const words = x[5].split(/\s+/).filter(Boolean), syllables = words.map((w) => mouthShapes(w, how).length);
+    // the line lasts till its last word is out
+    x[1] = x[0] + Math.min(room - 0.12, Math.max(times[times.length - 1] + Math.max(0.35, syllables[words.length - 1] * pace + 0.3), 0.5));
+    return packWords(times, syllables);
+  }).join(' ');
+  return { v: steadyVoices(best.flatMap(([s, e, w]) => [Math.round(s * 10), Math.round((e - s) * 10), w]), c), c, m: best.map((x) => x[4]).join(' '), ...(k.trim() ? { k } : {}), ...(l ? { l } : {}), ...(sure ? {} : { sure: false as const }) };
 }
+
+// ---- the words of a line ----------------------------------------------------------------------------
+const plainOf = (w: string) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]/gu, '');
+export type TimedWord = [word: string, start: number, first: boolean];
+/** the words of a lyrics file that has a time for each, seconds, and whether a line begins there */
+export function timedWords(yaml: string): TimedWord[] {
+  const out: TimedWord[] = [];
+  let word = '', first = true;
+  for (const row of yaml.split('\n')) {
+    const w = /^ {2}- text: (.*)$/.exec(row), t = /^ {4}start_ms: (\d+)/.exec(row);
+    if (w) word = plainOf(w[1]);
+    else if (t && word) { out.push([word, +t[1] / 1000, first]); word = ''; first = false; }
+    else if (/^- /.test(row)) { word = ''; first = true; }
+  }
+  return out.sort((a, b) => a[1] - b[1]);
+}
+type Spot = { at: number; times: number[]; split: boolean };
+/**
+ * Everywhere a line comes in a file that times every word: when its first word is, and each word's time since that one.
+ * Files write the words and break the lines each in their own way, so the letters are matched, not the lines
+ * (`split`: a line of the file begins inside this one, so somebody heard that word come in).
+ */
+export function spotsOf(text: string, timed: TimedWord[]): Spot[] {
+  const words = text.split(/\s+/).filter(Boolean).map(plainOf), all = words.join('');
+  if (!all) return [];
+  return timed.flatMap(([w, start], i) => {
+    if (w[0] !== all[0]) return [];
+    // the letters from here on, and when each begins
+    let run = 0, j = i;
+    const at: [letters: number, t: number][] = [];
+    while (run < all.length && j < timed.length) {
+      const next = timed[j][0].slice(0, all.length - run);
+      if (!all.startsWith(next, run)) return [];
+      at.push([run, timed[j][1]]);
+      run += next.length;
+      j++;
+    }
+    if (run < all.length) return [];
+    const last = at[at.length - 1][1];
+    at.push([run, j < timed.length ? Math.min(timed[j][1], last + 0.6) : last + 0.4]);
+    let n = 0, k = 0;
+    const times = words.map((x) => {
+      while (k + 1 < at.length - 1 && at[k + 1][0] <= n) k++;
+      const t = at[k][1] + ((at[k + 1][1] - at[k][1]) * (n - at[k][0])) / Math.max(1, at[k + 1][0] - at[k][0]);
+      n += x.length;
+      return t - start;
+    });
+    return [{ at: start, times, split: timed.slice(i + 1, j).some((x) => x[2]) }];
+  });
+}
+/** each line's words, from whichever file has it best: where it's nearest once the file is laid over the song, and best if somebody timed a word inside it. Null: nobody has it. */
+export function wordsOfLines(lines: Line[], files: TimedWord[][]): (number[] | null)[] {
+  const laid = files.flatMap((timed) => {
+    const spots = lines.map((l) => spotsOf(l[5], timed)), gaps = spots.map((p, i) => p.map((x) => x.at - lines[i][0]));
+    let best = 0, by = 0;
+    for (const g of gaps.flat()) { const n = gaps.filter((l) => l.some((x) => Math.abs(x - g) <= 0.4)).length; if (n > best) { best = n; by = g; } }
+    const near = gaps.flat().filter((x) => Math.abs(x - by) <= 0.4).sort((a, b) => a - b);
+    return best >= Math.max(3, lines.length * 0.3) ? [{ spots, by: near[near.length >> 1] }] : [];
+  });
+  return lines.map(([t], i) => {
+    let least = Infinity, times: number[] | null = null;
+    // (the same line from another verse will do if it isn't timed here)
+    for (const f of laid) for (const x of f.spots[i]) {
+      const cost = Math.min(5, Math.abs(x.at - t - f.by)) - (x.split ? 0.3 : 0);
+      if (cost < least) { least = cost; times = x.times; }
+    }
+    return times;
+  });
+}
+/** a line's words as two letters each: how many syllables, and the time since the word before in 25ths of a second */
+export const packWords = (times: number[], syllables: number[]) => {
+  let at = 0; // (what's been written so far, so the rounding doesn't add up)
+  return times.map((t, i) => { const gap = Math.max(0, Math.min(LETTERS.length - 1, Math.round(t * 25) - at)); at += gap; return LETTERS[Math.min(20, syllables[i])] + LETTERS[gap]; }).join('');
+};
+export const unpackWords = (k: string): [syllables: number, start: number][] => {
+  let at = 0;
+  return Array.from({ length: k.length >> 1 }, (_, i) => [mouthCode(k[i * 2]), (at += mouthCode(k[i * 2 + 1])) / 25]);
+};
 
 /** a song's usual time for a syllable, seconds */
 export function paceOf(s: Score): number {
   const each = (s.v && s.m ? s.m.split(' ') : []).map((m, i) => s.v![i * 3 + 1] / 10 / (m.length + 1)).sort((a, b) => a - b);
   return each[Math.floor(each.length / 2)] ?? 0.3;
 }
-/** when each syllable of a sung line starts, seconds into the line, and the line's end: they go at the song's pace, and the last one takes the time that's left */
-export function syllableTimes(mouth: string, len: number, pace: number): number[] {
-  const n = mouth.length, step = n > 1 ? Math.min(len / (n + 1), pace * 1.15) : len;
+/**
+ * When each syllable of a sung line starts, seconds into the line, and the line's end. `k`: the line's own word times, where they're known;
+ * otherwise they go at the song's pace, and the last one takes the time that's left.
+ */
+export function syllableTimes(mouth: string, len: number, pace: number, k = ''): number[] {
   // an unstressed syllable goes by quicker than the one beside it; all of them together take as long as before
-  const long = Array.from(mouth, (c) => (mouthCode(c) % 7 === VOWEL.WEAK ? 0.7 : 1.15)), even = n / long.reduce((a, b) => a + b, 0);
-  const at = [0];
-  for (let k = 0; k < n - 1; k++) at.push(at[k] + long[k] * even * step);
-  return [...at, len];
+  const spread = (c: string, step: number) => {
+    const long = Array.from(c, (x) => (mouthCode(x) % 7 === VOWEL.WEAK ? 0.7 : 1.15)), even = c.length / long.reduce((a, b) => a + b, 0);
+    let t = 0;
+    return long.map((x) => { const at = t; t += x * even * step; return at; });
+  };
+  const words = unpackWords(k);
+  if (words.length && words.reduce((a, w) => a + w[0], 0) === mouth.length) {
+    let n = 0;
+    const at = words.flatMap(([count, start], i) => {
+      const room = Math.max(0.04, (words[i + 1]?.[1] ?? len) - start), own = mouth.slice(n, (n += count));
+      return spread(own, Math.min(room / Math.max(1, count), pace * 1.15)).map((t) => start + t);
+    });
+    return [...at, Math.max(len, at[at.length - 1] + 0.05)];
+  }
+  const n = mouth.length;
+  return [...spread(mouth, n > 1 ? Math.min(len / (n + 1), pace * 1.15, 0.36) : len), len];
 }
-/** the words of a sung line and when each is sung, seconds into the line: as the singer's mouth goes through it */
-export function wordTimes(text: string, mouth: string, len: number, pace: number): [word: string, start: number, end: number][] {
-  const words = text.split(/\s+/).filter(Boolean), at = syllableTimes(mouth || LETTERS[0], len, pace), last = at.length - 1;
+/** the words of a sung line and when each is sung, seconds into the line: as timed (`k`), else as the singer's mouth goes through it */
+export function wordTimes(text: string, mouth: string, len: number, pace: number, k = ''): [word: string, start: number, end: number][] {
+  const words = text.split(/\s+/).filter(Boolean), timed = unpackWords(k);
+  if (timed.length && timed.length === words.length) return words.map((w, i) => [w, timed[i][1], timed[i + 1]?.[1] ?? Math.max(len, timed[i][1] + 0.1)]);
+  const at = syllableTimes(mouth || LETTERS[0], len, pace), last = at.length - 1;
   // (the mouth may count a word's syllables a little differently from its spelling)
   const counts = words.map((w) => mouthShapes(w).length), all = counts.reduce((a, b) => a + b, 0) || 1;
-  const when = (n: number) => { const x = (n / all) * last, k = Math.min(last - 1, Math.floor(x)); return at[k] + (at[k + 1] - at[k]) * (x - k); };
+  const when = (n: number) => { const x = (n / all) * last, i = Math.min(last - 1, Math.floor(x)); return at[i] + (at[i + 1] - at[i]) * (x - i); };
   let n = 0;
   return words.map((w, i) => { const from = when(n); n += counts[i]; return [w, from, when(n)]; });
 }
