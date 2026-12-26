@@ -59,8 +59,9 @@ export class StageFloor {
   private readonly feet = Array.from({ length: FEET }, () => new THREE.Vector4());
   private readonly star = new THREE.Vector3(0, 0, -100);
 
-  /** `mirror`: size of the reflection against the screen, 0 for none; `eye`: the camera the visitor looks through */
-  constructor(show: Show, mirror: number, shadows: boolean, private readonly eye: THREE.Camera) {
+  /** `mirror`: size of the reflection against the screen, 0 for none; `eye`: the camera the visitor looks through; `every`: drawn again every so many frames */
+  constructor(show: Show, mirror: number, shadows: boolean, private readonly eye: THREE.Camera, every = 1) {
+    let turn = 0;
     const geo = new THREE.PlaneGeometry(STAGE.width - 0.3, D);
     const own = { uMirror: { value: 0 }, uSpot: { value: 0 }, uStar: { value: this.star }, uFeet: { value: this.feet } };
     if (mirror) {
@@ -74,7 +75,7 @@ export class StageFloor {
         // the side screens' own cameras and far views do without
         const near = this.rich && camera === this.eye && camera.position.distanceTo(r.position) < 42;
         if (camera === this.eye) this.mat.uniforms.uMirror.value = near ? 1 : 0;
-        if (!near) return;
+        if (!near || ++turn % every) return;
         renderer.getDrawingBufferSize(size).multiplyScalar(mirror).round();
         const t = r.getRenderTarget();
         if (t.width !== size.x || t.height !== size.y) t.setSize(size.x, size.y);

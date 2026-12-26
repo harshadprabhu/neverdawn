@@ -12,7 +12,7 @@ import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { AudioFeatures } from '../audio/Analyzer';
 import type { PerformerConfig } from '../config/performers';
-import { QUALITY, QUALITY_ORDER, type QualityLevel } from '../config/quality';
+import { QUALITY_ORDER, settingsFor, type QualityLevel, type QualitySettings } from '../config/quality';
 import { Booth } from './Booth';
 import { CameraRig, type CameraMode } from './CameraRig';
 import { Crowd } from './Crowd';
@@ -21,6 +21,8 @@ import { Particles } from './Particles';
 import { Performer } from './Performer';
 import { Show } from './show';
 import { Speakers } from './Speakers';
+import { lodReady } from './lod';
+import { restsWhenHidden, standsStill } from './studio';
 import { Grounds } from './Grounds';
 import { Stage } from './Stage';
 import { MegaStage } from './MegaStage';
@@ -127,7 +129,7 @@ export class FestivalEngine {
   private performer!: Performer | RealPerformer;
   private crowd!: Crowd | RealCrowd;
   private pyro!: Pyro;
-  private assets: { dj: GLTF; crowd: GLTF[] } | null = null;
+  private assets: { dj: GLTF | null; crowd: GLTF[] } | null = null;
   readonly autopilot = new AutoPilot();
   /** 'audio' = analyse what's playing; 'autopilot' = generic clock (used while Spotify plays) */
   featureSource: 'audio' | 'autopilot' = 'audio';
@@ -162,7 +164,8 @@ export class FestivalEngine {
     quality: QualityLevel,
   ) {
     this.qualityLevel = quality;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });
+    // (with the glow on, edges are smoothed in the picture's finish: smoothing them here as well only cost memory)
+    this.renderer = new THREE.WebGLRenderer({ antialias: !settingsFor(quality).bloom, powerPreference: 'high-performance', alpha: false, stencil: false });
     RealPerformer.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -186,9 +189,13 @@ export class FestivalEngine {
     this.show.setPerformer(performerCfg);
     this.build();
 
-    this.ro = new ResizeObserver(() => this.resize());
+    // (a new size wipes the picture: it waits for the next frame, which draws right after. Wiped here, every move of a phone's
+    // address bar was a black blink)
+    this.ro = new ResizeObserver(() => { if (this.running) this.resized = true; else this.resize(); });
     this.ro.observe(container);
     this.resize();
+    this.renderer.domElement.addEventListener('webglcontextlost', this.lost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.restored);
     this.visibilityHandler = () => {
       this.last = performance.now();
     };
@@ -197,7 +204,9 @@ export class FestivalEngine {
 
   /** (Re)build everything whose size depends on the quality level. */
   private build() {
-    const q = QUALITY[this.qualityLevel];
+    const q = (this.q = settingsFor(this.qualityLevel));
+    this.eased = 0;
+    this.sharpness = 1;
     this.disposeScene();
     this.stage = new Stage(this.show, this.performerCfg.ledText, q.stars);
     this.booth = new Booth(this.show, this.performerCfg.ledText);
@@ -207,15 +216,17 @@ export class FestivalEngine {
     this.pyro = new Pyro(this.show);
     this.lighting = new Lighting(this.show, q.beams, q.lasers, q.shadows);
     this.renderer.shadowMap.enabled = q.shadows;
-    this.renderer.shadowMap.autoUpdate = true;
-    this.floor = new StageFloor(this.show, q.mirror, q.shadows, this.camera);
+    this.renderer.shadowMap.autoUpdate = q.shadowEvery === 1;
+    this.floor = new StageFloor(this.show, q.mirror, q.shadows, this.camera, q.mirrorAll ? 1 : 2);
     this.scene.add(this.floor.group);
     this.stage.mirrored.forEach(mirrored);
-    mirrored(this.booth.group);
-    this.lighting.group.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(MIRRORED); });
+    if (q.mirrorAll) mirrored(this.booth.group);
+    if (q.mirrorAll) this.lighting.group.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(MIRRORED); });
     this.particles = new Particles(this.show, q.haze);
     this.speakers = new Speakers();
     this.grounds = new Grounds();
+    standsStill(this.stage.group);
+    restsWhenHidden(this.booth.group);
     this.scene.add(this.grounds.group);
     // Blender-built booth and PA: swap in when they arrive (the simple versions show meanwhile)
     const gen = ++this.studioGen;
@@ -228,14 +239,14 @@ export class FestivalEngine {
         if (gen === this.studioGen) booth.setStudio(g.scene);
       })
       .catch(() => undefined);
-    const paIn = Promise.all([loadGLTF('models/studio/line-array-hang.json'), loadGLTF('models/studio/subwoofer-2x18.json')])
+    const paIn = Promise.all([loadGLTF('models/studio/line-array-hang.json'), loadGLTF('models/studio/subwoofer-2x18.json'), lodReady])
       .then(async ([h, sub]) => {
+        const boxes = Speakers.studio(h.scene, sub.scene, q.boxes);
         // the PA is drawn instanced, which needs shaders of its own: build them on a stand-in copy
         const standIn = new Speakers();
-        standIn.setStudio(h.scene, sub.scene);
+        standIn.setStudio(boxes);
         await this.prepare(standIn.group);
-        standIn.dispose();
-        if (gen === this.studioGen) speakers.setStudio(h.scene, sub.scene);
+        if (gen === this.studioGen) speakers.setStudio(boxes);
       })
       .catch(() => undefined);
     void Promise.all([boothIn, paIn]).then(() => this.studioDone());
@@ -246,7 +257,7 @@ export class FestivalEngine {
       this.mega.setScreenText(text, !!this.act.message);
     } else this.mega.setScreenText(this.performerCfg.ledText);
     if (this.screenMessage) this.setScreenMessage(this.screenMessage);
-    if (this.act?.band && this.realistic) void this.mountBand(this.act.band, this.act.look.accent);
+    this.mounted = this.act?.band && this.realistic ? this.mountBand(this.act.band, this.act.look.accent) : Promise.resolve();
     if (q.imag > 0) {
       this.feed = new LiveFeed(q.imag, [...this.stage.videoScreens, this.mega.gateScreen]);
       this.stage.videoOn = true;
@@ -263,11 +274,12 @@ export class FestivalEngine {
 
   /** The DJ and crowd for the current quality: realistic when loaded, else the light procedural ones. */
   private makeCharacters(deferImpostors = false): { performer: FestivalEngine['performer']; crowd: FestivalEngine['crowd'] } {
-    const q = QUALITY[this.qualityLevel];
+    const q = this.q;
     if (this.assets) {
       try {
-        const crowd = new RealCrowd(this.show, this.assets.crowd, this.renderer, q.nearCrowd, q.farCrowd, CROWD_BASE.slice(0, this.assets.crowd.length), deferImpostors);
-        const performer = this.makeRealPerformer();
+        const crowd = new RealCrowd(this.show, this.assets.crowd, this.renderer, q.nearCrowd, q.farCrowd, CROWD_BASE.slice(0, this.assets.crowd.length), deferImpostors, q.closeCrowd);
+        // (with a band on, nobody stands at the decks: a simple figure keeps the place, unseen)
+        const performer = this.act?.band ? new Performer(this.performerCfg, this.booth) : this.makeRealPerformer();
         this.realistic = true;
         return { performer, crowd };
       } catch (e) {
@@ -288,6 +300,8 @@ export class FestivalEngine {
     }
     this.performer = next.performer;
     this.crowd = next.crowd;
+    standsStill(this.crowd.group);
+    restsWhenHidden(this.performer.group);
     this.scene.add(this.performer.group, this.crowd.group);
   }
 
@@ -299,11 +313,12 @@ export class FestivalEngine {
   private makeRealPerformer() {
     const a = this.assets!;
     const look = this.act?.look ?? null;
-    let body = a.dj;
+    let body: GLTF | null = a.dj;
     if (look && typeof look.body === 'number') body = a.crowd[look.body] ?? a.dj;
     else if (look && typeof look.body === 'string') body = this.actModels.get(look.body) ?? a.dj;
     // the act's look goes with its own model (which may also be standing in as the default DJ)
     const ownModel = look && typeof look.body === 'string' && body === this.actModels.get(look.body);
+    if (!body) throw new Error('no model for this DJ');
     const them = new RealPerformer(body, this.performerCfg, this.booth, look && (body !== a.dj || ownModel || look.body === 'dj') ? look : null, this.motions);
     them.give(this.takes);
     return them;
@@ -313,6 +328,10 @@ export class FestivalEngine {
     if (!this.assets || !this.realistic) return;
     const req = this.actRequest;
     let next: FestivalEngine['performer'];
+    // (the DJ who stands in for an act without a model: fetched only if one is ever needed)
+    const own = this.act?.look.body;
+    if (!this.assets.dj && !(typeof own === 'string' && this.actModels.has(own))) this.assets.dj = await loadGLTF(DJ_FILE);
+    if (!this.assets) return;
     try {
       next = this.makeRealPerformer();
     } catch (e) {
@@ -329,6 +348,7 @@ export class FestivalEngine {
     this.scene.remove(this.performer.group);
     this.performer.dispose();
     this.performer = next;
+    restsWhenHidden(next.group);
     this.showDecks();
     this.scene.add(this.performer.group);
   }
@@ -395,7 +415,7 @@ export class FestivalEngine {
     }
     this.unmountBand();
     this.band = band;
-    mirrored(band.group);
+    if (this.q.mirrorAll) mirrored(band.group);
     band.group.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.castShadow = true; });
     this.scene.add(band.group);
     this.showDecks();
@@ -534,11 +554,15 @@ export class FestivalEngine {
     // never downloaded (it's only needed for an act without one)
     // (a band's look names no file: its members are loaded by setAct)
     const actBody = !this.act?.band && typeof this.act?.look.body === 'string' ? this.act.look.body : null;
-    const files = [actBody ?? DJ_FILE, ...CROWD_FILES.slice(0, QUALITY[this.qualityLevel].crowdModels)];
+    const files = [actBody ?? DJ_FILE, ...CROWD_FILES.slice(0, this.q.crowdModels)];
+    const noDj = !!this.act?.band;
     let done = 0;
     const tick = () => onProgress?.(++done, files.length);
     const takes = actBody ? loadTakes(takeNames([deckRepertoire(this.act!.look.accent)])) : null;
-    const [dj, ...crowd] = await Promise.all(files.map((f, i) => (i || !actBody ? loadGLTF(f) : loadPerson(f, this.qualityLevel, deckNames(this.act!.look))).then((g) => (tick(), g))));
+    const load = (f: string, i: number): Promise<GLTF | null> => (i ? loadGLTF(f) : noDj ? Promise.resolve(null) : actBody ? loadPerson(f, this.qualityLevel, deckNames(this.act!.look)) : loadGLTF(f));
+    const [dj, ...people] = await Promise.all(files.map((f, i) => load(f, i).then((g) => (tick(), g))));
+    const crowd = people as GLTF[];
+    await lodReady;
     if (takes) this.takes = await takes;
     const gone = () => !this.running && !this.wanted && !this.raf; // disposed meanwhile
     if (gone()) return;
@@ -574,7 +598,7 @@ export class FestivalEngine {
   }
 
   private setupPost() {
-    const q = QUALITY[this.qualityLevel];
+    const q = this.q;
     this.composer?.dispose();
     this.composer = null;
     this.bloom = null;
@@ -593,6 +617,9 @@ export class FestivalEngine {
       this.composer.addPass(this.lens);
     }
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x * q.bloomResolution, size.y * q.bloomResolution), 0.85, 0.55, this.band ? 1.25 : 1);
+    // one broken pixel (some phone chips make them) would be smeared into a black cloud by the glow: it is left out here
+    const pick = this.bloom.materialHighPassFilter;
+    pick.fragmentShader = pick.fragmentShader.replace('float v = luminance( texel.xyz );', 'if (!(texel.r + texel.g + texel.b < 3000.0)) texel.rgb = vec3(0.0);\n\t\t\ttexel.rgb = clamp(texel.rgb, 0.0, 200.0);\n\t\t\tfloat v = luminance( texel.xyz );');
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     // a camera-like finish after tone mapping: soft vignette and fine film grain, so it reads less like a game
@@ -642,8 +669,9 @@ export class FestivalEngine {
   private resize() {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
-    const q = QUALITY[this.qualityLevel];
-    const pr = Math.min(window.devicePixelRatio || 1, q.pixelRatioCap);
+    this.resized = false;
+    const q = this.q;
+    const pr = Math.min(window.devicePixelRatio || 1, q.pixelRatioCap) * this.sharpness;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -665,6 +693,60 @@ export class FestivalEngine {
   get quality() {
     return this.qualityLevel;
   }
+  private q!: QualitySettings;
+  private resized = false;
+  private frames = 0;
+  /** the band that comes back with a rebuilt stage */
+  private mounted: Promise<void> = Promise.resolve();
+
+  /** how far the picture has been eased for a device that can't keep up, and the sharpness left */
+  private eased = 0;
+  private sharpness = 1;
+  /**
+   * One step lighter, in place: nothing on stage is rebuilt or leaves while a song plays (a whole lower level used to be
+   * built instead, which froze a phone for seconds and took the artist off the stage meanwhile).
+   */
+  private ease() {
+    const n = ++this.eased;
+    if (n === 1) {
+      this.floor.lighten();
+      this.renderer.shadowMap.autoUpdate = false;
+      return;
+    }
+    this.sharpness = [1, 1, 0.8, 0.66, 0.55][n];
+    if (this.crowd instanceof RealCrowd) this.crowd.thin([1, 1, 0.6, 0.35, 0.2][n]);
+    if (this.feed) this.feed.every *= 2;
+    if (n >= 4 && this.bloom) this.bloom.enabled = false;
+    this.resize();
+  }
+
+  // ---- the graphics card dropped the page (memory ran out, a driver restarted, the phone took it back) ----
+  /** told when the picture is lost, when it's back, and when it has been away so long that it may not come back */
+  onPicture: ((now: 'lost' | 'back' | 'gone') => void) | null = null;
+  private lossTimer = 0;
+  private readonly lost = (e: Event) => {
+    e.preventDefault(); // (asks the browser to give it back)
+    this.stop();
+    window.clearTimeout(this.lossTimer);
+    this.lossTimer = window.setTimeout(() => this.onPicture?.('gone'), 15000);
+    this.onPicture?.('lost');
+  };
+  private readonly restored = async () => {
+    window.clearTimeout(this.lossTimer);
+    // what was drawn on the card itself is gone (the sky's light, the far crowd's cards); the rest goes back up by itself.
+    // It was too much for this device, so it comes back one level lighter
+    if (this.autoQuality) this.qualityLevel = QUALITY_ORDER[Math.max(0, QUALITY_ORDER.indexOf(this.qualityLevel) - 1)];
+    this.envRT = makeEnvironment(this.renderer);
+    this.scene.environment = this.envRT.texture;
+    this.build();
+    await this.mounted.catch(() => undefined);
+    this.compiled = null;
+    this.frameTimes = [];
+    this.judgeFrom = this.time + 6;
+    this.afterFrame = () => this.onPicture?.('back');
+    this.start();
+  };
+  private afterFrame: (() => void) | null = null;
 
   setQuality(level: QualityLevel, auto = false) {
     this.autoQuality = auto;
@@ -767,6 +849,8 @@ export class FestivalEngine {
       try {
         this.frame(dt, Math.min(2, raw));
         this.firstFrameDone();
+        this.afterFrame?.();
+        this.afterFrame = null;
         this.badFrames = 0;
       } catch (e) {
         // one bad frame is skipped; only a scene that keeps failing stops
@@ -787,6 +871,10 @@ export class FestivalEngine {
 
   private frame(dt: number, clockDt = dt) {
     this.time += dt;
+    this.frames++;
+    if (this.easeNext) this.ease();
+    else if (this.resized) this.resize();
+    this.easeNext = false;
     // the beat clock runs on real elapsed time (not the clamped frame step), so a slow frame
     // doesn't leave the lights behind the music
     const f = this.featureSource === 'autopilot' ? this.autopilot.update(clockDt) : this.audio.analyzer.update(dt);
@@ -794,7 +882,7 @@ export class FestivalEngine {
     this.stage.update(dt, f);
     this.mega.update(dt, f, this.time);
     this.fx.update(dt, f, this.time, this.show.reduceFlashing);
-    this.booth.update(dt, f, this.show.u.uColA.value, this.show.u.uColC.value);
+    if (this.booth.group.visible) this.booth.update(dt, f, this.show.u.uColA.value, this.show.u.uColC.value);
     if (this.band) {
       this.band.update(dt, f, this.time);
       if (this.crowd instanceof RealCrowd) this.crowd.override = this.band.crowdMood;
@@ -827,33 +915,26 @@ export class FestivalEngine {
       u.uFocus.value = mode === 'booth' ? 1.6 : djDist;
       this.lens.enabled = u.uAmount.value > 0.01;
     }
-    this.feed?.update(this.renderer, this.scene, f, this.time);
+    this.feed?.update(this.renderer, this.scene, f, this.time, this.crowd.group, this.speakers.group);
+    if (this.q.shadows && this.q.shadowEvery > 1 && !this.eased) this.renderer.shadowMap.needsUpdate = this.frames % this.q.shadowEvery === 0;
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
     this.trackPerformance(dt, f);
   }
 
+  private easeNext = false;
   private trackPerformance(dt: number, f: AudioFeatures) {
     this.frameTimes.push(dt);
     if (this.frameTimes.length > 90) this.frameTimes.shift();
     const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
     this.fps = 1 / Math.max(avg, 1e-3);
-    // automatic step-down: sustained < 30 fps for 3 s drops one quality level
-    if (this.autoQuality && this.time > this.judgeFrom && this.frameTimes.length >= 60) {
+    // sustained under 30 fps for 3 s: one step lighter, on the next frame (see ease)
+    if (this.autoQuality && this.time > this.judgeFrom && this.frameTimes.length >= 60 && this.eased < 4) {
       if (this.fps < 30) {
         if (this.slowSince < 0) this.slowSince = this.time;
         if (this.time - this.slowSince > 3) {
-          const i = QUALITY_ORDER.indexOf(this.qualityLevel);
-          if (this.floor.rich) {
-            // first only the floor's reflection and the shadows go
-            this.floor.lighten();
-            this.renderer.shadowMap.autoUpdate = false;
-            this.frameTimes = [];
-          } else if (i > 0) {
-            this.qualityLevel = QUALITY_ORDER[i - 1];
-            this.build();
-            this.frameTimes = [];
-          }
+          this.easeNext = true;
+          this.frameTimes = [];
           this.slowSince = -1;
         }
       } else this.slowSince = -1;
@@ -886,6 +967,10 @@ export class FestivalEngine {
 
   dispose() {
     this.stop();
+    window.clearTimeout(this.lossTimer);
+    this.onPicture = null;
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.lost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.restored);
     this.ro.disconnect();
     document.removeEventListener('visibilitychange', this.visibilityHandler);
     this.rig.dispose();

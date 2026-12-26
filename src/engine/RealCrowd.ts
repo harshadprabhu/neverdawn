@@ -222,6 +222,8 @@ interface Tier {
   iPos: THREE.InstancedBufferAttribute;
   iAnim: THREE.InstancedBufferAttribute;
   cap: number;
+  /** the same person with a quarter of the triangles, for those not right in front of you */
+  light: { meshes: THREE.Mesh[]; iPos: THREE.InstancedBufferAttribute; iAnim: THREE.InstancedBufferAttribute };
 }
 
 export interface CrowdSlot {
@@ -283,12 +285,14 @@ export class RealCrowd {
     private readonly groups: number[] = gltfs.map((_, i) => i),
     /** leave the far crowd's sprite atlas for finish(), which draws it a few poses per frame */
     deferImpostors = false,
+    /** how many of the 3D people are drawn in full detail: the closest */
+    private readonly close = nearMax,
   ) {
     const variants = gltfs.map((g) => bakedVariant(g));
     const slots = layoutField(11).sort((a, b) => a.d - b.d).slice(0, nearMax + farMax);
     const N = slots.length;
     this.nearMax = Math.min(nearMax, N);
-    this.nearCount = this.nearMax;
+    this.people = this.nearCount = this.nearMax;
     this.farCount = N - this.nearMax;
 
     let s = 7;
@@ -318,21 +322,24 @@ export class RealCrowd {
     // ---- near tier: real people, one instanced draw per body (and its hair) ----------------
     variants.forEach((v) => {
       const cap = Math.min(counts[this.tiers.length], this.nearMax);
-      const iPos = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, cap) * 4), 4);
-      const iAnim = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, cap) * 4), 4);
-      iPos.setUsage(THREE.DynamicDrawUsage);
-      iAnim.setUsage(THREE.DynamicDrawUsage);
+      const each = () => new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, cap) * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+      const iPos = each(), iAnim = each(), light = { meshes: [] as THREE.Mesh[], iPos: each(), iAnim: each() };
       if (v.bodyMap) { v.bodyMap.anisotropy = 8; v.bodyMap.needsUpdate = true; }
-      const tier: Tier = { variant: v, meshes: [], mats: [], iPos, iAnim, cap };
+      const tier: Tier = { variant: v, meshes: [], mats: [], iPos, iAnim, cap, light };
       const parts: [THREE.BufferGeometry | null, 'body' | 'hair'][] = [[v.body, 'body'], [v.hair, 'hair']];
       for (const [src, kind] of parts) {
         if (!src) continue;
-        const geo = new THREE.InstancedBufferGeometry();
-        geo.index = src.index;
-        for (const k of Object.keys(src.attributes)) geo.setAttribute(k, src.attributes[k]);
-        geo.setAttribute('iPos', iPos);
-        geo.setAttribute('iAnim', iAnim);
-        geo.instanceCount = 0;
+        const people = (index: THREE.BufferAttribute | null, at: THREE.InstancedBufferAttribute, how: THREE.InstancedBufferAttribute) => {
+          const geo = new THREE.InstancedBufferGeometry();
+          geo.index = index;
+          for (const k of Object.keys(src.attributes)) geo.setAttribute(k, src.attributes[k]);
+          geo.setAttribute('iPos', at);
+          geo.setAttribute('iAnim', how);
+          geo.instanceCount = 0;
+          this.disposables.push(geo);
+          return geo;
+        };
+        const geo = people(src.index, iPos, iAnim);
         const base =
           kind === 'body'
             ? v.bodyMap
@@ -345,7 +352,13 @@ export class RealCrowd {
         this.group.add(mesh);
         tier.meshes.push(mesh);
         tier.mats.push(mat);
-        this.disposables.push(geo, mat);
+        this.disposables.push(mat);
+        if (this.close < this.nearMax) {
+          const far = new THREE.Mesh(people(v.lighter[kind] ?? src.index, light.iPos, light.iAnim), mat);
+          far.frustumCulled = false;
+          this.group.add(far);
+          light.meshes.push(far);
+        }
       }
       this.tiers.push(tier);
       this.disposables.push(v.boneTex);
@@ -388,6 +401,13 @@ export class RealCrowd {
   }
 
   private readonly nearMax: number;
+  /** how many 3D people there are now (see thin) */
+  private people = 0;
+  /** a slow device: only this share of the 3D people; sprite cards stand in for the rest */
+  thin(share: number) {
+    this.people = Math.round(this.nearMax * share);
+    this.lastFov = 0; // (picked again on the next look)
+  }
   private readonly slotX: Float32Array;
   private readonly slotZ: Float32Array;
   private readonly slotVariant: Uint16Array;
@@ -414,22 +434,27 @@ export class RealCrowd {
     for (let i = 0; i < N; i++) { order[i] = i; score[i] = scoreOf(i); }
     order.sort((a, b) => score[a] - score[b]);
     this.isNear.fill(0);
-    const fill = new Array<number>(this.tiers.length).fill(0);
-    for (let k = 0; k < this.nearMax; k++) {
+    const full = new Array<number>(this.tiers.length).fill(0), light = full.slice();
+    const lod = this.close < this.nearMax;
+    for (let k = 0; k < this.people; k++) {
       const i = order[k];
       const v = this.slotVariant[i];
-      const t = this.tiers[v];
-      if (fill[v] >= t.cap) continue; // (can't happen: capacity covers every spot of that body)
+      const near = !lod || k < this.close, fill = near ? full : light, t = near ? this.tiers[v] : this.tiers[v].light;
+      if (fill[v] >= this.tiers[v].cap) continue; // (can't happen: capacity covers every spot of that body)
       this.isNear[i] = 1;
       (t.iPos.array as Float32Array).set(this.slotPos.subarray(i * 4, i * 4 + 4), fill[v] * 4);
       (t.iAnim.array as Float32Array).set(this.slotAnim.subarray(i * 4, i * 4 + 4), fill[v] * 4);
       fill[v]++;
     }
-    this.tiers.forEach((t, v) => {
+    const drawn = (t: { meshes: THREE.Mesh[]; iPos: THREE.BufferAttribute; iAnim: THREE.BufferAttribute }, n: number) => {
       t.iPos.needsUpdate = true;
       t.iAnim.needsUpdate = true;
-      for (const m of t.meshes) (m.geometry as THREE.InstancedBufferGeometry).instanceCount = fill[v];
-    });
+      for (const m of t.meshes) {
+        (m.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
+        m.visible = n > 0;
+      }
+    };
+    this.tiers.forEach((t, v) => { drawn(t, full[v]); drawn(t.light, light[v]); });
     if (this.farPos) {
       const fp = this.farPos.array as Float32Array;
       for (let i = 0; i < N; i++) fp[i * 4 + 3] = this.isNear[i] ? 0 : this.slotPos[i * 4 + 3];

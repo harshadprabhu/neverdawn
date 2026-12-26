@@ -1,3 +1,11 @@
+/* The site's own lettering, from the site itself. The poster face of the names sits inside this file (vite.config.ts):
+   it is there when the page is first drawn, so the names never change size and place under a finger. */
+@font-face { font-family: 'Big Shoulders Display'; font-weight: 900; font-display: block; src: url('./fonts/big-shoulders-900.woff2') format('woff2'); }
+@font-face { font-family: 'Big Shoulders Display'; font-weight: 100 800; font-display: swap; src: url('./fonts/big-shoulders.woff2') format('woff2'); }
+@font-face { font-family: 'Instrument Sans'; font-weight: 400 700; font-display: swap; src: url('./fonts/instrument-sans.woff2') format('woff2'); }
+/* (until the plain face arrives, the phone's or computer's own, at the same width: the lines break where they will) */
+@font-face { font-family: 'Plain Roboto'; src: local('Roboto'), local('Roboto-Regular'); size-adjust: 103%; }
+@font-face { font-family: 'Plain Arial'; src: local('Arial'), local('Helvetica Neue'), local('Liberation Sans'); size-adjust: 101%; }
 [hidden] { display: none !important; }
 :root {
   color-scheme: dark;
@@ -12,8 +20,8 @@
   --line: rgba(255, 255, 255, 0.1);
   /* two faces only: a festival-poster condensed for the big words, a plain sans for the rest */
   --poster: 'Big Shoulders Display', 'Arial Narrow', Impact, sans-serif;
-  --display: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --text: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --display: 'Instrument Sans', 'Plain Roboto', 'Plain Arial', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --text: 'Instrument Sans', 'Plain Roboto', 'Plain Arial', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body, #root { margin: 0; height: 100%; }
@@ -74,6 +82,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 
 /* ---------- loading ---------- */
 .loading { height: 100%; display: grid; place-content: center; justify-items: center; gap: 18px; text-align: center; padding: 24px; color: var(--muted); }
+.stage-lost { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 100%, #5b2a4a, #1a1030 45%, #07060d); color: #fff; }
 .loading-ring { width: 54px; height: 54px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.08); border-top-color: var(--violet); animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -386,9 +395,12 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 /* ================= homepage: a night that never reaches dawn ================= */
 .nd {
   --night: #07061a; --ultra: #16154a; --amber: #ffb35c; --rose: #ff5d8f; --mist: #ece9ff; --haze: #8d89b8;
-  --body: 'Instrument Sans', system-ui, sans-serif;
+  --body: 'Instrument Sans', 'Plain Roboto', 'Plain Arial', system-ui, sans-serif;
   background: var(--night); color: var(--mist); font-family: var(--body);
 }
+/* --hz: how far down the horizon lies, as heroScene.ts will find it, so nothing moves when it does */
+.nd-hero { --hz: 0.594; }
+@media (orientation: portrait) { .nd-hero { --hz: 0.5685; } }
 .nd-hero { position: relative; min-height: 100svh; display: flex; flex-direction: column; }
 /* the 3D gate sits behind the whole page; the page scrolls over it and the camera rises with it */
 .nd-sky { position: fixed; inset: 0; z-index: 0; background: linear-gradient(180deg, #07061a 0%, #16154a 50%, #3a1b4f 72%, #5e2552 82%, #0b0920 100%); }
@@ -445,7 +457,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .nd-poster li:nth-child(-n+3) { font-size: 1.45em; }
 .nd-poster li { display: inline-flex; align-items: baseline; }
 .nd-poster li:not(:last-child)::after { content: ''; width: 0.14em; height: 0.14em; margin: 0 0.34em; border-radius: 50%; background: var(--amber); align-self: center; flex: none; }
-.nd-act { padding: 0; border: 0; background: none; color: var(--mist); text-decoration: none; font: inherit; text-transform: inherit; text-align: left; cursor: pointer; transition: color 0.15s; }
+.nd-act { padding: 0; border: 0; background: none; color: var(--mist); text-decoration: none; font: inherit; text-transform: inherit; text-align: left; cursor: pointer; transition: color 0.15s, opacity 0.2s; }
 /* the whole patch round a name is the name: up to the dot beside it, and half the gap above and below */
 .nd-act { position: relative; }
 .nd-act::before { content: ''; position: absolute; inset: calc(var(--row, 0.12em) / -2) -0.41em; }
@@ -453,6 +465,11 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 @media (hover: hover) { .nd-act:hover { color: var(--amber); } }
 .nd-act:active, .nd-act:focus-visible { color: var(--amber); }
 .nd-act:focus-visible { outline: 2px solid var(--mist); outline-offset: 4px; }
+/* a name was tapped: it lights up and the others step back, at once, however long the show takes to arrive */
+.is-opening .nd-act:not(.is-picked) { opacity: 0.25; }
+.nd-act.is-picked, .nd-act.is-tribute.is-picked { color: var(--amber); -webkit-text-stroke-color: var(--amber); }
+.nd-enter.is-picked { background: #ffc480; animation: nd-opening 0.9s ease-in-out infinite alternate; }
+@keyframes nd-opening { to { opacity: 0.6; } }
 .nd-act.is-tribute { color: transparent; -webkit-text-stroke: 1.5px #fff1d6; }
 .nd-act.is-tribute:hover, .nd-act.is-tribute:focus-visible { color: #fff1d6; }
 /* hovering a name floods the row with that DJ's own stage colours */

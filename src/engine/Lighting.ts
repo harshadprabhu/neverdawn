@@ -7,6 +7,7 @@
  * intensity follows the high band (hats, risers); beam intensity follows bass and beats.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AudioFeatures } from '../audio/Analyzer';
 import { MAX_POOLS, type Show } from './show';
 import { FOCUS, STAGE } from './Stage';
@@ -17,6 +18,20 @@ const LASER_PINK = new THREE.Color('#ff3fbf');
 const LASER_CYAN = new THREE.Color('#38e8ff');
 
 const BEAM_LEN = 46;
+const LASER_SIZE = new THREE.Vector3(1, 1, 70);
+
+/** many of one lamp in one draw: each with its own place, colour and strength (aTint: rgb and how bright) */
+function rowOf(geo: THREE.BufferGeometry, mat: THREE.Material, n: number) {
+  const tint = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+  geo.setAttribute('aTint', tint);
+  const mesh = new THREE.InstancedMesh(geo, mat, n);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  return { mesh, tint };
+}
+const _m = new THREE.Matrix4(), _part = new THREE.Matrix4(), _q = new THREE.Quaternion(), _one = new THREE.Vector3(1, 1, 1), _o = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _glow = new THREE.Color();
+/** standing at `at`, its +z along `dir` */
+const aimed = (at: THREE.Vector3, dir: THREE.Vector3, size = _one) => _m.compose(at, _q.setFromRotationMatrix(_m.lookAt(dir, _o, _up)), size);
 
 function beamMaterial(show: Show) {
   return new THREE.ShaderMaterial({
@@ -24,38 +39,37 @@ function beamMaterial(show: Show) {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    uniforms: { uColor: { value: new THREE.Color() }, uIntensity: { value: 0 }, uLen: { value: BEAM_LEN }, uTime: show.u.uTime },
+    uniforms: { uLen: { value: BEAM_LEN }, uTime: show.u.uTime },
     vertexShader: /* glsl */ `
       varying float vD; varying vec3 vN; varying vec3 vV; varying vec3 vW;
-      uniform float uLen;
+      uniform float uLen; attribute vec4 aTint; varying vec4 vT;
       void main(){
-        vD = length(position) / uLen;
-        vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz;
-        vN = normalize(mat3(modelMatrix) * normal);
+        vD = length(position) / uLen; vT = aTint;
+        mat4 at = modelMatrix * instanceMatrix;
+        vec4 w = at * vec4(position,1.0); vW = w.xyz;
+        vN = normalize(mat3(at) * normal);
         vV = normalize(cameraPosition - w.xyz);
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uColor; uniform float uIntensity, uTime; varying float vD; varying vec3 vN; varying vec3 vV; varying vec3 vW;
+      uniform float uTime; varying vec4 vT; varying float vD; varying vec3 vN; varying vec3 vV; varying vec3 vW;
       void main(){
         float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
         float fall = pow(1.0 - clamp(vD,0.0,1.0), 1.4);
         float haze = 0.75 + 0.25*sin(vW.y*0.9 + vW.x*0.4 + uTime*0.7);
         float nearFade = smoothstep(0.0, 0.02, vD);
-        float a = uIntensity * edge * fall * haze * nearFade;
+        float a = vT.a * edge * fall * haze * nearFade;
         // fade beams where they cross the ground so they never look like they pierce the floor
         a *= smoothstep(-0.2, 1.2, vW.y);
-        gl_FragColor = vec4(uColor * a, a);
+        gl_FragColor = vec4(vT.rgb * a, a);
       }`,
   });
 }
 
 interface Fixture {
-  group: THREE.Group; // positioned base
-  head: THREE.Object3D; // aims
-  beam: THREE.Mesh;
-  lens: THREE.MeshStandardMaterial;
-  mat: THREE.ShaderMaterial;
+  base: THREE.Vector3;
+  head: THREE.Vector3; // where the moving head hangs
+  scale: THREE.Vector3; // of its beam
   kind: 'truss' | 'floor' | 'tower' | 'sky';
   index: number;
   dir: THREE.Vector3; // current aim (smoothed)
@@ -65,8 +79,6 @@ interface Fixture {
 }
 
 interface Laser {
-  mesh: THREE.Mesh;
-  mat: THREE.ShaderMaterial;
   origin: THREE.Vector3;
   index: number;
   dir: THREE.Vector3;
@@ -76,6 +88,11 @@ export class Lighting {
   readonly group = new THREE.Group();
   private readonly fixtures: Fixture[] = [];
   private readonly lasers: Laser[] = [];
+  /** the moving heads, their lenses, their beams, and the lasers: one draw each */
+  private readonly heads: THREE.InstancedMesh;
+  private readonly lenses: THREE.InstancedMesh;
+  private readonly beams: ReturnType<typeof rowOf>;
+  private readonly laserRow: ReturnType<typeof rowOf>;
   private readonly stageLights: THREE.PointLight[] = [];
   private readonly keyLight: THREE.SpotLight;
   private readonly hemi: THREE.HemisphereLight;
@@ -154,66 +171,51 @@ export class Lighting {
     // searchlights far behind the stage
     for (let i = 0; i < 2; i++) slots.push({ pos: new THREE.Vector3(i ? 30 : -30, 0.5, -40), kind: 'sky', hang: false });
 
+    const yokes: THREE.BufferGeometry[] = [];
     slots.forEach((sl, index) => {
-      const group = new THREE.Group();
-      group.position.copy(sl.pos);
-      const yoke = new THREE.Mesh(yokeGeo, bodyMat);
-      yoke.position.y = sl.hang ? 0.05 : -0.05;
-      group.add(yoke);
-      for (const s of [-1, 1]) {
-        const arm = new THREE.Mesh(armGeo, bodyMat);
-        arm.position.set(s * 0.2, sl.hang ? -0.12 : 0.12, 0);
-        group.add(arm);
-      }
-      const head = new THREE.Object3D();
-      head.position.y = sl.hang ? -0.25 : 0.25;
-      head.add(new THREE.Mesh(headGeo, bodyMat));
-      const lens = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffffff', emissiveIntensity: 0 });
-      const lm = new THREE.Mesh(lensGeo, lens);
-      lm.position.z = 0.215;
-      head.add(lm);
-      const mat = beamMaterial(show);
-      const beam = new THREE.Mesh(beamGeo, mat);
-      beam.position.z = 0.2;
+      // the yokes stay where they hang: all of them are one mesh
+      yokes.push(yokeGeo.clone().translate(sl.pos.x, sl.pos.y + (sl.hang ? 0.05 : -0.05), sl.pos.z));
+      for (const s of [-1, 1]) yokes.push(armGeo.clone().translate(sl.pos.x + s * 0.2, sl.pos.y + (sl.hang ? -0.12 : 0.12), sl.pos.z));
       const half = sl.kind === 'sky' ? 0.035 : sl.kind === 'tower' ? 0.06 : 0.05;
-      // cone geometry has radius 1 at length BEAM_LEN, so scale the opening to the beam angle
-      beam.scale.set(Math.tan(half) * BEAM_LEN, Math.tan(half) * BEAM_LEN, sl.kind === 'sky' ? 4 : 1);
-      beam.frustumCulled = false;
-      head.add(beam);
-      group.add(head);
-      this.group.add(group);
       this.fixtures.push({
-        group, head, beam, lens, mat, kind: sl.kind, index, dir: new THREE.Vector3(0, -1, 0.3).normalize(),
-        color: new THREE.Color(), intensity: 0, halfAngle: half,
+        // cone geometry has radius 1 at length BEAM_LEN, so scale the opening to the beam angle
+        base: sl.pos, head: sl.pos.clone().setY(sl.pos.y + (sl.hang ? -0.25 : 0.25)), scale: new THREE.Vector3(Math.tan(half) * BEAM_LEN, Math.tan(half) * BEAM_LEN, sl.kind === 'sky' ? 4 : 1),
+        kind: sl.kind, index, dir: new THREE.Vector3(0, -1, 0.3).normalize(), color: new THREE.Color(), intensity: 0, halfAngle: half,
       });
-      this.disposables.push(lens, mat);
     });
+    const beamMat = beamMaterial(show), lensMat = new THREE.MeshBasicMaterial();
+    this.heads = new THREE.InstancedMesh(headGeo, bodyMat, slots.length);
+    this.lenses = new THREE.InstancedMesh(lensGeo, lensMat, slots.length);
+    slots.forEach((_, i) => this.lenses.setColorAt(i, _glow.set(0)));
+    this.heads.frustumCulled = this.lenses.frustumCulled = false;
+    this.beams = rowOf(beamGeo, beamMat, slots.length);
+    this.group.add(this.heads, this.lenses, this.beams.mesh);
+    this.disposables.push(beamMat, lensMat, this.heads, this.lenses, this.beams.mesh);
+    const yokesGeo = mergeGeometries(yokes);
+    yokes.forEach((g) => g.dispose());
+    this.group.add(new THREE.Mesh(yokesGeo, bodyMat));
+    this.disposables.push(yokesGeo);
 
     // ---- lasers ---------------------------------------------------------------
     const laserGeo = new THREE.CylinderGeometry(0.018, 0.018, 1, 5, 1, true);
     laserGeo.translate(0, 0.5, 0);
     laserGeo.rotateX(Math.PI / 2); // along +z from origin
-    this.disposables.push(laserGeo);
+    const laserMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: 'attribute vec4 aTint; varying vec4 vT; varying float vZ; void main(){ vZ = position.z; vT = aTint; gl_Position = projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0); }',
+      fragmentShader: 'varying vec4 vT; varying float vZ; void main(){ float a = vT.a*(1.0 - 0.6*vZ); gl_FragColor = vec4(vT.rgb*a*3.0, a); }',
+    });
+    this.laserRow = rowOf(laserGeo, laserMat, laserCount);
+    this.group.add(this.laserRow.mesh);
+    this.disposables.push(laserGeo, laserMat, this.laserRow.mesh);
     for (let i = 0; i < laserCount; i++) {
-      const mat = new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        uniforms: { uColor: { value: new THREE.Color('#2bff88') }, uIntensity: { value: 0 } },
-        vertexShader: `varying float vZ; void main(){ vZ = position.z; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
-        fragmentShader: `uniform vec3 uColor; uniform float uIntensity; varying float vZ; void main(){ float a = uIntensity*(1.0 - 0.6*vZ); gl_FragColor = vec4(uColor*a*3.0, a); }`,
-      });
-      const mesh = new THREE.Mesh(laserGeo, mat);
-      mesh.frustumCulled = false;
       const top = i % 3 === 2;
       const origin = top
         ? new THREE.Vector3(-12 + 24 * ((i / 3) % 1), 15.2, -11.4)
         : new THREE.Vector3(-17 + (34 * i) / Math.max(1, laserCount - 1), STAGE.floorY + 0.15, STAGE.frontZ - 0.25);
-      mesh.position.copy(origin);
-      mesh.scale.set(1, 1, 70);
-      this.group.add(mesh);
-      this.lasers.push({ mesh, mat, origin, index: i, dir: new THREE.Vector3(0, 0, 1) });
-      this.disposables.push(mat);
+      this.lasers.push({ origin, index: i, dir: new THREE.Vector3(0, 0, 1) });
     }
   }
 
@@ -222,7 +224,7 @@ export class Lighting {
     const e = f.energy;
     const sp = 0.25 + 1.4 * e + (f.state === 'build' ? 2.0 * f.buildUp : 0);
     const t = this.sweepT * sp;
-    const p = fx.group.position;
+    const p = fx.base;
     switch (fx.kind) {
       case 'sky': {
         const a = time * 0.15 + i * 1.7;
@@ -275,8 +277,6 @@ export class Lighting {
     for (const fx of this.fixtures) {
       this.aim(fx, f, time, this.tmp);
       fx.dir.lerp(this.tmp, 1 - Math.exp(-dt * (f.state === 'drop' ? 9 : 4))).normalize();
-      // the head's +z points along the beam
-      fx.head.lookAt(this.tmp.copy(fx.head.getWorldPosition(this.target)).add(fx.dir));
 
       // colour: alternate palette per fixture, white on drop beats
       const ci = (fx.index + Math.floor(f.beatCount / 4)) % Math.max(1, pal.length - 3);
@@ -293,14 +293,17 @@ export class Lighting {
       if (f.state === 'build') k = 0.2 + 0.7 * f.buildUp * (0.5 + 0.5 * Math.sin(this.sweepT * (6 + 14 * f.buildUp) + fx.index));
       // instant attack, smooth release: a kick hits the beams on the beat, not a few frames after it
       fx.intensity = k > fx.intensity ? k : fx.intensity + (k - fx.intensity) * (1 - Math.exp(-dt * 14));
-      fx.mat.uniforms.uColor.value.copy(fx.color);
-      fx.mat.uniforms.uIntensity.value = fx.intensity * (fx.kind === 'sky' ? 0.5 : 1);
-      fx.lens.emissive.copy(fx.color);
-      fx.lens.emissiveIntensity = 1 + fx.intensity * 6;
+      // the head's +z points along the beam
+      const at = aimed(fx.head, fx.dir), n = fx.index;
+      this.heads.setMatrixAt(n, at);
+      this.lenses.setMatrixAt(n, _part.makeTranslation(0, 0, 0.215).premultiply(at));
+      this.lenses.setColorAt(n, _glow.copy(fx.color).multiplyScalar(1 + fx.intensity * 6));
+      this.beams.mesh.setMatrixAt(n, _part.makeScale(fx.scale.x, fx.scale.y, fx.scale.z).setPosition(0, 0, 0.2).premultiply(at));
+      this.beams.tint.setXYZW(n, fx.color.r, fx.color.g, fx.color.b, fx.intensity * (fx.kind === 'sky' ? 0.5 : 1));
 
       // light pool where the beam meets the floor
       if (pool < MAX_POOLS && fx.dir.y < -0.05) {
-        const p = fx.head.getWorldPosition(this.target);
+        const p = fx.head;
         const tHit = -p.y / fx.dir.y;
         if (tHit < BEAM_LEN * 1.1) {
           const hx = p.x + fx.dir.x * tHit, hz = p.z + fx.dir.z * tHit;
@@ -311,6 +314,8 @@ export class Lighting {
       }
     }
     for (; pool < MAX_POOLS; pool++) u.uPools.value[pool].w = 0;
+    for (const m of [this.heads, this.lenses, this.beams.mesh]) m.instanceMatrix.needsUpdate = true;
+    this.lenses.instanceColor!.needsUpdate = this.beams.tint.needsUpdate = true;
 
     // ---- lasers: high band and section driven ---------------------------------
     const laserOn = f.state === 'drop' ? 1 : f.state === 'build' ? f.buildUp : f.state === 'groove' ? 0.35 : f.state === 'breakdown' ? 0.12 : 0;
@@ -341,13 +346,15 @@ export class Lighting {
       if (L.origin.y > 10) pitch = -0.2 - 0.06 * Math.sin(t + i); // top lasers rake toward the back of the field
       else pitch = Math.max(pitch, 0.035); // never aimed into the audience
       L.dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-      L.mesh.lookAt(this.tmp.copy(L.origin).add(L.dir));
+      this.laserRow.mesh.setMatrixAt(i, aimed(L.origin, L.dir, LASER_SIZE));
       const flick = 0.55 + 0.45 * f.high;
       // lasers punch with the kick in a drop (gentler with Reduce flashing on)
       const punch = f.state === 'drop' ? (this.show.reduceFlashing ? 0.8 + 0.2 * f.beatPulse : 0.5 + 0.7 * f.beatPulse) : 1;
-      L.mat.uniforms.uIntensity.value = laserOn * flick * punch * (0.35 + 0.65 * Math.min(1, f.high * 1.6)) * 0.55;
-      L.mat.uniforms.uColor.value.copy(lc[(i + Math.floor(f.beatCount / 8)) % 3]);
+      const c = lc[(i + Math.floor(f.beatCount / 8)) % 3];
+      this.laserRow.tint.setXYZW(i, c.r, c.g, c.b, laserOn * flick * punch * (0.35 + 0.65 * Math.min(1, f.high * 1.6)) * 0.55);
     }
+    this.laserRow.mesh.visible = laserOn > 0;
+    this.laserRow.mesh.instanceMatrix.needsUpdate = this.laserRow.tint.needsUpdate = true;
 
     // ---- stage lights ---------------------------------------------------------
     for (let i = 0; i < this.stageLights.length; i++) {

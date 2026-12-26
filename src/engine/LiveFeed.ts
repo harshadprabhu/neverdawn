@@ -11,6 +11,8 @@ interface FeedShot {
   fov: number;
   pos: (t: number, o: THREE.Vector3) => THREE.Vector3;
   look: (t: number, o: THREE.Vector3) => THREE.Vector3;
+  /** it films the crowd (the others look at the stage, with the crowd behind the camera) */
+  crowd?: boolean;
 }
 
 
@@ -20,11 +22,11 @@ const SHOTS: FeedShot[] = [
   // hands on the decks, close
   { fov: 34, pos: (t, o) => o.set(FOCUS.hands.x + 0.9 - Math.sin(t * 0.3) * 0.5, FOCUS.hands.y + 0.75, FOCUS.hands.z + 1.2), look: (_t, o) => o.copy(FOCUS.hands) },
   // the crowd, from behind the DJ
-  { fov: 48, pos: (_t, o) => o.set(0.6, STAGE.floorY + 3.6, STAGE.djZ - 1.0), look: (t, o) => o.set(Math.sin(t * 0.15) * 12, 1.6, 26) },
+  { crowd: true, fov: 48, pos: (_t, o) => o.set(0.6, STAGE.floorY + 3.6, STAGE.djZ - 1.0), look: (t, o) => o.set(Math.sin(t * 0.15) * 12, 1.6, 26) },
   // low angle up at the DJ
   { fov: 40, pos: (t, o) => o.set(FOCUS.head.x - 1.6 + Math.sin(t * 0.2) * 0.4, STAGE.floorY + 0.5, FOCUS.head.z + 2.6), look: (_t, o) => o.set(FOCUS.head.x, FOCUS.head.y - 0.1, FOCUS.head.z) },
   // the crowd, from the side of the stage
-  { fov: 42, pos: (_t, o) => o.set(18, STAGE.floorY + 5, -10), look: (t, o) => o.set(-6 + Math.sin(t * 0.2) * 6, 1.5, 18) },
+  { crowd: true, fov: 42, pos: (_t, o) => o.set(18, STAGE.floorY + 5, -10), look: (t, o) => o.set(-6 + Math.sin(t * 0.2) * 6, 1.5, 18) },
 ];
 
 export class LiveFeed {
@@ -37,11 +39,12 @@ export class LiveFeed {
   private turn = 0;
   private readonly tmp = new THREE.Vector3();
 
-  constructor(private readonly every: number, private readonly screens: THREE.ShaderMaterial[]) {
+  constructor(public every: number, private readonly screens: THREE.ShaderMaterial[]) {
     for (const m of screens) m.uniforms.uVideo.value = this.rt.texture;
   }
 
-  update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, f: AudioFeatures, time: number) {
+  /** `crowd`, `never`: left out of the picture when it isn't about them, and always: it's a hand wide on screen */
+  update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, f: AudioFeatures, time: number, crowd: THREE.Object3D, never: THREE.Object3D) {
     // cut to a new shot every 8 beats (or every 5 s without beats)
     if ((f.beat && f.beatCount - this.shotBeat >= 8) || time - this.shotStart > 5) {
       this.shot = (this.shot + 1 + (f.beatCount % 3 === 0 ? 1 : 0)) % SHOTS.length;
@@ -66,10 +69,17 @@ export class LiveFeed {
     }
     // the screens must not sample the texture being drawn into
     for (const m of this.screens) m.uniforms.uVideo.value = NO_VIDEO;
-    const prev = renderer.getRenderTarget();
+    const prev = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate, there = crowd.visible;
+    crowd.visible = there && !!s.crowd;
+    never.visible = false;
+    // (the shadows drawn for the main picture will do)
+    renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(this.rt);
     renderer.render(scene, this.cam);
     renderer.setRenderTarget(prev);
+    renderer.shadowMap.autoUpdate = shadows;
+    crowd.visible = there;
+    never.visible = true;
     for (const m of this.screens) m.uniforms.uVideo.value = this.rt.texture;
   }
 

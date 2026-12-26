@@ -7,20 +7,26 @@
  * printed onto the cabinet face (as a decal on the grille), if a licence is ever obtained.
  */
 import * as THREE from 'three';
-import { instancesOf, mergeByMaterial, place } from './studio';
+import { lighter } from './lod';
+import { instancesOf, mergeByMaterial, place, standsStill, type MergedPart } from './studio';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { grilleTexture } from './textures';
 
+export interface StudioBoxes { hang: MergedPart[]; sub: MergedPart[]; cones: MergedPart[] }
+
+const _m = new THREE.Matrix4(), _out = new THREE.Matrix4();
+
 export class Speakers {
   readonly group = new THREE.Group();
-  private readonly cones: THREE.Mesh[] = [];
+  private readonly cones: { mesh: THREE.InstancedMesh; at: THREE.Matrix4[] }[] = [];
   private readonly disposables: { dispose(): void }[] = [];
   private readonly hangPlaces: THREE.Matrix4[] = [];
   private readonly subPlaces: THREE.Matrix4[] = [];
   private hangGroup!: THREE.Group;
   private subGroup!: THREE.Group;
   private studioCones: THREE.InstancedMesh[] = [];
-  private readonly conePos = new THREE.Vector3();
+  /** everything here stands still but the cones, which are placed one by one below */
+  private readonly moved: () => void;
 
   constructor() {
     const body = new THREE.MeshStandardMaterial({ color: '#111116', metalness: 0.2, roughness: 0.7 });
@@ -156,23 +162,20 @@ export class Speakers {
     this.group.add(this.hangGroup, this.subGroup);
 
     // Ground subwoofer stacks in front of the stage, behind the barrier
+    const cabRig = new THREE.Group(), coneAt: THREE.Matrix4[] = [];
     const cab = (w: THREE.Vector3, rotY: number) => {
       const g = new THREE.Group();
       g.position.copy(w);
       g.rotation.y = rotY;
       g.add(new THREE.Mesh(subBody, body));
       for (const dx of [-0.33, 0.33]) {
-        const cone = new THREE.Mesh(coneGeo, coneMat);
-        cone.position.set(dx, 0, 0.46);
-        const cap = new THREE.Mesh(capGeo, rimMat);
-        cap.position.set(0, 0, 0.0);
-        cone.add(cap);
         const rim = new THREE.Mesh(rimGeo, rimMat);
         rim.position.set(dx, 0, 0.51);
-        g.add(cone, rim);
-        this.cones.push(cone);
+        g.add(rim);
+        g.updateMatrix();
+        coneAt.push(new THREE.Matrix4().makeTranslation(dx, 0, 0.46).premultiply(g.matrix));
       }
-      this.group.add(g);
+      cabRig.add(g);
     };
     for (const x of [-14, -9.5, 9.5, 14]) {
       for (let s = 0; s < 2; s++) cab(new THREE.Vector3(x, 0.38 + s * 0.76, -9.6), 0);
@@ -186,37 +189,55 @@ export class Speakers {
     for (const side of [-1, 1]) {
       for (let s = 0; s < 2; s++) cab(new THREE.Vector3(side * 15.5, 2.2 + 0.38 + s * 0.76, -13), side * -0.5);
     }
+    this.group.add(instancify(cabRig));
+    for (const [geo, mat] of [[coneGeo, coneMat], [capGeo, rimMat]] as const) {
+      const mesh = new THREE.InstancedMesh(geo, mat, coneAt.length);
+      coneAt.forEach((m, i) => mesh.setMatrixAt(i, m));
+      mesh.computeBoundingSphere();
+      this.cones.push({ mesh, at: coneAt });
+      this.group.add(mesh);
+    }
+    this.moved = standsStill(this.group);
   }
 
-  /** Swap the simple boxes for the Blender-built line-array hangs and double-18 subs. */
-  setStudio(hang: THREE.Object3D, sub: THREE.Object3D) {
+  /** the Blender-built line-array hang and double-18 sub, ready to be drawn many times with `share` of their triangles */
+  static studio(hang: THREE.Object3D, sub: THREE.Object3D, share: number): StudioBoxes {
+    const isCone = (m: THREE.Mesh) => /^Cone_[LR]$/.test(m.name) || /^Cone_[LR]$/.test(m.parent?.name ?? '');
+    // (bolts and pins nobody sees from the field are most of them)
+    const drawn = (parts: MergedPart[]) => {
+      if (share < 1) for (const { geo } of parts) geo.setIndex(lighter(geo, share, 0.03));
+      return parts;
+    };
+    return { hang: drawn(mergeByMaterial(hang)), sub: drawn(mergeByMaterial(sub, (m) => !isCone(m))), cones: drawn(mergeByMaterial(sub, isCone)) };
+  }
+
+  /** Swap the simple boxes for those. */
+  setStudio(boxes: StudioBoxes) {
     this.group.remove(this.hangGroup, this.subGroup);
-    const hangs = instancesOf(mergeByMaterial(hang), this.hangPlaces);
-    const subBody = instancesOf(mergeByMaterial(sub, (m) => !/^Cone_[LR]$/.test(m.name) && !/^Cone_[LR]$/.test(m.parent?.name ?? '')), this.subPlaces);
     // the cones move on their own: one instance per cone, pushed out with the bass
-    const coneParts = mergeByMaterial(sub, (m) => /^Cone_[LR]$/.test(m.name) || /^Cone_[LR]$/.test(m.parent?.name ?? ''));
-    this.studioCones = instancesOf(coneParts, this.subPlaces);
-    for (const im of [...hangs, ...subBody, ...this.studioCones]) {
+    this.studioCones = instancesOf(boxes.cones, this.subPlaces);
+    // (a cone's parts move together: one list of places for all of them)
+    for (const im of this.studioCones) im.instanceMatrix = this.studioCones[0].instanceMatrix;
+    for (const im of [...instancesOf(boxes.hang, this.hangPlaces), ...instancesOf(boxes.sub, this.subPlaces), ...this.studioCones]) {
       this.group.add(im);
       this.disposables.push(im.geometry);
     }
+    this.moved();
   }
 
   update(bass: number, beatPulse: number) {
+    const m = _m;
     if (this.studioCones.length) {
-      const push = 0.004 + bass * 0.02 + beatPulse * 0.012;
-      const m = new THREE.Matrix4();
-      for (const im of this.studioCones) {
-        for (let i = 0; i < this.subPlaces.length; i++) {
-          m.copy(this.subPlaces[i]).multiply(new THREE.Matrix4().makeTranslation(0, 0, push * (i % 3 === 1 ? 0.92 : 1)));
-          im.setMatrixAt(i, m);
-        }
-        im.instanceMatrix.needsUpdate = true;
-      }
+      const push = 0.004 + bass * 0.02 + beatPulse * 0.012, im = this.studioCones[0];
+      for (let i = 0; i < this.subPlaces.length; i++) im.setMatrixAt(i, m.copy(this.subPlaces[i]).multiply(_out.makeTranslation(0, 0, push * (i % 3 === 1 ? 0.92 : 1))));
+      im.instanceMatrix.needsUpdate = true;
     }
     // driver excursion follows the bass level (a few cm, like a real sub)
     const ex = 0.02 + bass * 0.06 + beatPulse * 0.03;
-    for (let i = 0; i < this.cones.length; i++) this.cones[i].scale.z = 1 + ex * 8 * (i % 2 ? 0.94 : 1);
+    for (const { mesh, at } of this.cones) {
+      for (let i = 0; i < at.length; i++) mesh.setMatrixAt(i, m.copy(at[i]).multiply(_out.makeScale(1, 1, 1 + ex * 8 * (i % 2 ? 0.94 : 1))));
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   dispose() {

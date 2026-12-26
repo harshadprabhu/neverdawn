@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { lighter } from './lod';
 import { closeLoop } from './motions';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -173,6 +174,8 @@ export interface BakedVariant {
   frameCount: number[];
   clipDuration: number[];
   height: number;
+  /** the triangles of the person drawn from a few metres away: about a quarter of them */
+  lighter: { body: THREE.BufferAttribute | null; hair: THREE.BufferAttribute | null };
   /** a posable copy for impostor rendering */
   gltf: GLTF;
 }
@@ -256,6 +259,7 @@ export function bakeVariant(gltf: GLTF): BakedVariant {
     frameCount,
     clipDuration,
     height: box.max.y - box.min.y,
+    lighter: { body: lighter(bodyMesh.geometry, 0.24, 0.02), hair: hairMesh && lighter(hairMesh.geometry, 0.5, 0.04) },
     gltf,
   };
 }

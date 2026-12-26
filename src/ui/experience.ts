@@ -7,6 +7,7 @@ import { getAudioEngine } from '../audio/AudioEngine';
 import { PRESETS } from '../audio/presets';
 import type { PerformerConfig } from '../config/performers';
 import { detectQuality, type QualityLevel } from '../config/quality';
+import { keepAwake } from './awake';
 import type { CameraMode } from '../engine/CameraRig';
 import { mountSeason } from './seasonal';
 import { FestivalEngine } from '../engine/FestivalEngine';
@@ -205,6 +206,17 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   engine.setReduceFlashing(prefs.reduceFlashing);
   engine.rig.onInteract = () => hint.remove();
   engine.onError = (msg) => showToast(msg, 0);
+  // the phone took the graphics back (short of memory, most often): the music goes on while the stage is set up again
+  const cover = document.createElement('div');
+  cover.className = 'loading stage-lost';
+  cover.setAttribute('role', 'status');
+  engine.onPicture = (now) => {
+    if (now === 'back') return cover.remove();
+    cover.innerHTML = now === 'lost' ? '<div class="loading-ring"></div><p>Setting the stage up again</p>'
+      : '<p>This device ran out of graphics memory, so the stage can\'t come back. The music keeps playing.</p><button class="ghost">Back to the lineup</button>';
+    cover.querySelector('button')?.addEventListener('click', onExit);
+    holder.append(cover);
+  };
   engine.start();
   void engine.firstFrame.then(() => opts.onFirstFrame?.());
   // The crowd, the DJ and the booth get ready behind the doors (the entrance waits for them):
@@ -222,7 +234,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     stateEl.className = `state state-${s.state}`;
     perfEl.textContent = `${s.fps} fps · ${s.crowd.toLocaleString()} dancers${s.realistic ? '' : ' (simple)'} · ${s.quality} quality`;
   });
+  const awake = keepAwake();
+  const stayAwake = () => awake.set(!!root.querySelector('.player.playing') || (audio.sourceKind === 'file' && audio.playing));
   const syncAudio = () => {
+    stayAwake();
     if (audio.sourceKind === 'file') {
       $<HTMLElement>('.now-track .title').textContent = audio.trackTitle;
       $<HTMLElement>('.now-track .artist').textContent = audio.trackArtist;
@@ -418,6 +433,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   const setPlaying = (on: boolean) => {
     isPlaying = on;
     player.classList.toggle('playing', on);
+    stayAwake();
     musicPanel.classList.toggle('is-playing', on);
     if (on) { starting(false); heardOnce = true; if (toast.textContent === TAP) showToast(null); }
   };
@@ -796,6 +812,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   return () => {
     gone = true;
     music?.destroy();
+    awake.stop();
     window.clearTimeout(slow);
     disposeHud?.();
     window.removeEventListener("resize", layout);

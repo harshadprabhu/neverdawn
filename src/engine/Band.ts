@@ -16,6 +16,7 @@ import type { BandMember, BandSpec, FreeArm, RapFlow, RapHand, StageWay } from '
 import { closeLoop, motionClip, type Motion } from './motions';
 import { dressHuman, faceOf } from './human';
 import { roundBody } from './smooth';
+import { fold } from './studio';
 import { addTwistBones, easeElbow, looseElbow, forearmOf, frame, limitWrist, link, measureHand, setFingers as poseFingers, TURNS, turnHand, twistForearm, type Forearm, type HandPose, type HandShape } from './hands';
 import './skinning';
 import { Life, Spring, turnBone, wander, worldTurn, type Now } from './life';
@@ -1293,7 +1294,9 @@ export class Band {
 
   private buildGear() {
     const { mats, spec } = this;
-    const put = (o: THREE.Object3D, x: number, y: number, z: number, yaw = 0) => {
+    // (each thing's still parts are folded into a few; `held` is what the band moves or plays on it)
+    const put = (o: THREE.Object3D, x: number, y: number, z: number, yaw = 0, held?: unknown) => {
+      fold(o, held);
       o.position.set(x, y, z);
       o.rotation.y = yaw;
       this.group.add(o);
@@ -1315,7 +1318,7 @@ export class Band {
         m.baseY = FLOOR + RISER_H;
         this.drummer = m;
         this.kit = K.makeDrumKit(m.sitHip, '#1d1e26', mats);
-        put(this.kit.root, x, FLOOR + RISER_H, z);
+        put(this.kit.root, x, FLOOR + RISER_H, z, 0, this.kit);
         for (let i = 0; i < 2; i++) {
           const st = K.makeStick(0.42, mats);
           this.disposables.push(st);
@@ -1338,7 +1341,7 @@ export class Band {
       if (r === 'keys' || r === 'mc') {
         const rig = K.makeKeyboard(0.98, mats);
         const yaw = Math.atan2(-x * 0.25, 1);
-        put(rig.root, x, FLOOR, z, yaw);
+        put(rig.root, x, FLOOR, z, yaw, rig);
         m.faceYaw = yaw;
         m.yaw = yaw;
         this.keys.set(m, rig);
@@ -1348,7 +1351,7 @@ export class Band {
         const desk = K.makeDjDesk(mats);
         // turned a little towards the middle, the DJ with it
         m.faceYaw = m.yaw = Math.atan2(-x * 0.06, 1);
-        put(desk.root, x, FLOOR, z, m.yaw);
+        put(desk.root, x, FLOOR, z, m.yaw, desk);
         m.baseY = FLOOR + desk.riser;
         this.desk = { ...desk, member: m };
       }
@@ -1377,7 +1380,7 @@ export class Band {
     if (v && spec.piano) {
       const [px, pz] = spec.piano.at;
       const rig = K.makePiano(v.sitHip - 0.1, v.sitHip + 0.25, mats);
-      put(rig.root, px, FLOOR, pz, spec.piano.facing);
+      put(rig.root, px, FLOOR, pz, spec.piano.facing, rig);
       put(K.makeMicStand(v.sitHip + 0.75, mats), px + Math.sin(spec.piano.facing) * 0.55 + Math.cos(spec.piano.facing) * 0.45, FLOOR, pz + Math.cos(spec.piano.facing) * 0.55 - Math.sin(spec.piano.facing) * 0.45, spec.piano.facing + Math.PI);
       this.piano = { ...rig, seat: new THREE.Vector3(px, 0, pz), facing: spec.piano.facing };
       const { seat, facing } = this.piano;
@@ -1386,7 +1389,7 @@ export class Band {
     if (v && spec.bigDrum) {
       const [bx, bz] = spec.bigDrum;
       const d = K.makeBigDrum(mats);
-      put(d.root, bx, FLOOR, bz);
+      put(d.root, bx, FLOOR, bz, 0, d);
       this.bigDrum = { ...d, spot: new THREE.Vector3(bx, 0, bz) };
       for (let i = 0; i < 2; i++) {
         const st = K.makeStick(0.45, mats, true);
@@ -1412,6 +1415,7 @@ export class Band {
 
   private giveGuitar(m: Member, kind: 'guitar' | 'bass') {
     const g = K.makeGuitar(kind, m.spec.finish ?? '#121216', this.mats);
+    fold(g.root, g);
     m.group.updateMatrixWorld(true);
     const hips = m.bone.hips.getWorldPosition(new THREE.Vector3());
     const placed = new THREE.Group();
