@@ -148,6 +148,7 @@ export class YouTubePlayer implements MusicPlayer {
     if (this.idle && this.idle % 10 === 0) this.yt!.playVideo();
     if (this.yt?.getPlayerState?.() === PLAYING && t > 0.05 && t !== this.last) {
       this.trouble = null;
+      this.refused.delete(this.want); // (it was refused once, and plays now: the show mustn't ask for another)
       if (!this.moving) { this.moving = true; this.on.onPlaying(true); }
       this.on.onTime(t, this.yt.getDuration() || 0);
     }
@@ -160,6 +161,7 @@ export class YouTubePlayer implements MusicPlayer {
   }
   /** which of a song's uploads to play: the first one that wasn't refused in the last few minutes */
   pick(id: string): string {
+    if (this.go && this.on === QUIET && songOf(this.want, [id]) >= 0) return this.want; // (on already when the show opens: it goes on)
     for (let k: string | undefined = id; k; k = SPARE.get(k)) if (Date.now() - (this.refused.get(k) ?? -Infinity) > 300000) return k;
     return id;
   }

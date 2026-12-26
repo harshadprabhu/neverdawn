@@ -72,6 +72,16 @@ const show2 = youtubePlayer();
 show2.listen(on); show2.load(show2.pick(drake));
 check('and the show joins that one', took() === '');
 stopMusic(); took();
+// every upload refused once, and the last plays when asked again: the show mustn't start the song over
+const ups = uploads(eminem);
+startMusic([eminem]); for (let i = 0; i < ups.length; i++) ev.onError();
+took();
+const show4 = youtubePlayer(), joins = show4.pick(eminem);
+show4.listen(on); show4.load(joins);
+check('a song that plays at the second asking goes on when the show opens', joins === ups[ups.length - 1] && took() === '');
+at = 3; poll!(); at = 3.25; poll!();
+check('and it counts as one that plays from then on', show4.pick(eminem) === ups[ups.length - 1]);
+stopMusic(); took();
 warmMusic(faint); ev.onError(); startMusic([faint]);
 check('refused while standing by: Enter has the next one ready', took() === `cue ${faint}, cue ${SPARE.get(faint)}, play`);
 stopMusic();
