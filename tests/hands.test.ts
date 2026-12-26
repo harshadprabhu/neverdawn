@@ -3,6 +3,7 @@ import { allTakes } from './takes';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import * as THREE from 'three';
 import { BANDS } from '../src/config/bands';
+import { turnOf } from '../src/engine/hands';
 import { closeLoop } from '../src/engine/motions';
 import { readGlb } from '../scripts/performers/read-glb';
 import type { AudioFeatures } from '../src/audio/Analyzer';
@@ -34,7 +35,7 @@ const band = new Band(spec, models, new Map(), '#fff');
 band.give(allTakes());
 const f = { bass: 0.5, lowMid: 0.5, mid: 0.5, high: 0.5, level: 0.6, beat: false, beatPulse: 0, beatPhase: 0, beatCount: 0, bpm: 90, energy: 0.7, dropPulse: 0, buildUp: 0, state: 'groove', playing: true, spectrum: new Uint8Array(64) } as AudioFeatures;
 const states = ['groove', 'build', 'drop', 'groove', 'breakdown', 'build', 'drop', 'calm'] as const, last = new Map<string, THREE.Vector3>();
-let jump = 0, who = '', near = 9, facing = 1, upright = 1, rise = -9, claps = 0;
+let jump = 0, who = '', near = 9, facing = 1, upright = 1, thumb = 1, turn = 0, rise = -9, claps = 0;
 for (let i = 0; i < 60 * 48; i++) {
   const t = i / 60, bt = t * 1.5, c = Math.floor(bt), k = Math.floor(t / 6) % 8;
   Object.assign(f, { beat: c !== f.beatCount, beatCount: c, beatPhase: bt - c, beatPulse: Math.exp(-5 * (bt - c)), state: states[k], buildUp: states[k] === 'build' ? Math.min(1, (t % 6) / 4) : 0, dropPulse: states[k] === 'drop' ? Math.max(0, 1 - (t % 6) / 2) : 0 });
@@ -54,7 +55,12 @@ for (let i = 0; i < 60 * 48; i++) {
       near = Math.min(near, grip(L).distanceTo(grip(R)));
       const across = at('RightHand').sub(at('LeftHand')).normalize();
       facing = Math.min(facing, palm(L).dot(across));
-      upright = Math.min(upright, m.group.localToWorld(R.stood.clone()).sub(m.group.getWorldPosition(new V())).normalize().y);
+      // arms up and palms together, the thumb points back over the head: so does the mic in that hand, and it never hangs down from it
+      const mic = new V(0, 1, 0).applyQuaternion(m.handMic!.getWorldQuaternion(new THREE.Quaternion())), side = R.side, q = R.hand.getWorldQuaternion(new THREE.Quaternion());
+      upright = Math.min(upright, mic.y);
+      thumb = Math.min(thumb, mic.dot(R.across.clone().applyQuaternion(q)));
+      const e = at('RightForeArm');
+      turn = Math.max(turn, Math.abs(turnOf(e.clone().sub(at('RightArm')).normalize(), at('RightHand').sub(e).normalize(), R.across.clone().applyQuaternion(q), side)) * (180 / Math.PI));
       rise = Math.max(rise, at('LeftArm').y - at('Neck').y);
     }
   }
@@ -63,7 +69,8 @@ check('nobody’s hand jumps (cm in one frame; a drummer’s strokes aside)', ju
 check('they clap in a build-up', claps > 100, claps);
 check('the hands meet (cm)', near < 0.09, (near * 100).toFixed(1));
 check('the free palm faces the other hand', facing > 0.5, facing.toFixed(2));
-check('the mic stands up in the fist', upright > 0.8, upright.toFixed(2));
+check('the mic lies across the fist, over the thumb, and doesn’t hang from it', upright > -0.1 && thumb > 0.6, `${upright.toFixed(2)}, ${thumb.toFixed(2)}`);
+check('and a forearm can turn that way (degrees from a handshake)', turn < 100, turn.toFixed(0));
 check('the shoulders come up with the arms (cm from the neck; hanging they are 9 below)', rise > -0.03, (rise * 100).toFixed(1));
 
 // ---- bodies keep their volume where they bend (skinning.ts rewrites pieces of three.js: a new version of it must not undo that silently)

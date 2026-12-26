@@ -234,13 +234,14 @@ export function makeDrumKit(hip: number, accent: string, mats: KitMaterials): Dr
     pieces[name] = { obj: g, hit, cymbal: true, wobble: 0 };
     stand(x, z, y - 0.02);
   };
-  drum('snare', 0.18, 0.14, 0.14, hip + 0.1, 0.42, -0.12);
-  drum('tom1', 0.14, 0.2, 0.15, hip + 0.33, 0.6, -0.55);
-  drum('tom2', 0.16, 0.22, -0.18, hip + 0.33, 0.6, -0.55);
-  drum('floor', 0.21, 0.4, -0.47, hip - 0.02, 0.36, -0.05);
-  cymbal('hihat', 0.18, 0.46, hip + 0.3, 0.3, -0.08);
-  cymbal('crash', 0.23, 0.6, hip + 0.78, 0.62, -0.32);
-  cymbal('ride', 0.27, -0.66, hip + 0.55, 0.58, -0.22);
+  // (all of it where hands get to with the elbows hanging: a forearm and a stick away, between the lap and the chest)
+  drum('snare', 0.18, 0.14, 0.12, hip + 0.06, 0.54, -0.14);
+  drum('tom1', 0.14, 0.2, 0.16, hip + 0.2, 0.76, -0.5);
+  drum('tom2', 0.16, 0.22, -0.17, hip + 0.2, 0.76, -0.5);
+  drum('floor', 0.21, 0.4, -0.48, hip - 0.06, 0.5, -0.08);
+  cymbal('hihat', 0.18, 0.48, hip + 0.24, 0.48, -0.08);
+  cymbal('crash', 0.23, 0.58, hip + 0.56, 0.74, -0.34);
+  cymbal('ride', 0.27, -0.5, hip + 0.35, 0.8, -0.28);
   // bass drum on its side, front head towards the audience with the band's colour ring
   const kick = new THREE.Group();
   kick.position.set(0, 0.29, 0.72);

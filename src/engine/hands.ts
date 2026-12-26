@@ -185,11 +185,11 @@ function drawIn(pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, p
     pos.setXYZ(i, _v.x, _v.y, _v.z);
   }
 }
-/** Gives a character the extra forearm bones and shares its skin out over them. Before any clip plays; once per clone. `bare`: the sleeves are painted as skin. */
+/** Gives a character extra bones along both halves of each arm and shares its skin out over them. Before any clip plays; once per clone. `bare`: the sleeves are painted as skin. */
 export function addTwistBones(model: THREE.Object3D, bare = false) {
   const extra: THREE.Bone[] = [];
   model.traverse((o) => {
-    if (!(o as THREE.Bone).isBone || !/^(Left|Right)ForeArm$/.test(o.name) || o.getObjectByName(`${o.name}Twist0`)) return;
+    if (!(o as THREE.Bone).isBone || !/^(Left|Right)(Fore)?Arm$/.test(o.name) || o.getObjectByName(`${o.name}Twist0`)) return;
     for (let i = 0; i < SHARE.length; i++) extra.push(Object.assign(new THREE.Bone(), { name: `${o.name}Twist${i}` }));
     o.add(...extra.slice(-SHARE.length));
   });
@@ -199,8 +199,8 @@ export function addTwistBones(model: THREE.Object3D, bare = false) {
     const m = o as THREE.SkinnedMesh;
     if (!m.isSkinnedMesh) return;
     const { bones, boneInverses } = m.skeleton, n = bones.length;
-    const fores = ['Left', 'Right'].map((s) => bones.findIndex((b) => b.name === `${s}ForeArm`));
-    if (fores.some((i) => i < 0) || !usesBone(m.geometry, fores)) return;
+    const parts = ['LeftForeArm', 'RightForeArm', 'LeftArm', 'RightArm'].map((s) => bones.findIndex((b) => b.name === s));
+    if (parts.some((i) => i < 0) || !usesBone(m.geometry, parts)) return;
     const added = extra.map((b) => [b, boneInverses[bones.indexOf(b.parent as THREE.Bone)]] as const);
     m.bind(new THREE.Skeleton([...bones, ...added.map(([b]) => b)], [...boneInverses, ...added.map(([, i]) => i.clone())]), m.bindMatrix);
     let g = spread.get(m.geometry);
@@ -216,12 +216,12 @@ export function addTwistBones(model: THREE.Object3D, bare = false) {
         g.setAttribute('position', pos);
       }
       const J = new Uint16Array(pos.count * 4), W = new Float32Array(pos.count * 4);
-      const along = fores.map((f, s) => {
-        const h = bones.findIndex((b) => b.name === `${s ? 'Right' : 'Left'}Hand`), at = (i: number) => new THREE.Vector3().setFromMatrixPosition(boneInverses[i].clone().invert());
+      const along = parts.map((f) => {
+        const h = bones.findIndex((b) => b.name === (/Fore/.test(bones[f].name) ? bones[f].name.replace('ForeArm', 'Hand') : bones[f].name.replace('Arm', 'ForeArm'))), at = (i: number) => new THREE.Vector3().setFromMatrixPosition(boneInverses[i].clone().invert());
         const from = at(f), to = at(h).sub(from);
         return { f, from, by: to.divideScalar(to.lengthSq()), first: n + extra.findIndex((b) => b.parent === bones[f]) };
       });
-      if (bare) for (const { f, from, by } of along) {
+      if (bare) for (const { f, from, by } of along.slice(0, 2)) {
         const len = 1 / by.length(), hand = bones.findIndex((b) => b.name === bones[f].name.replace('ForeArm', 'Hand')), points: Parameters<typeof drawIn>[1] = [];
         for (let i = 0; i < pos.count; i++) {
           let w = 0;
@@ -239,7 +239,7 @@ export function addTwistBones(model: THREE.Object3D, bare = false) {
           const k = has.findIndex(([b]) => b === f);
           if (k < 0) continue;
           _v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix).sub(from);
-          // from the elbow, which only bends, to the wrist
+          // from the elbow, which only bends, to the wrist; and from the shoulder to the elbow
           const u = THREE.MathUtils.clamp((_v.dot(by) - 0.12) / 0.8, 0, 1) * SHARE.length, a = Math.min(SHARE.length - 1, Math.floor(u)), t = u - a, w = has[k][1];
           has.splice(k, 1);
           if (t < 1) has.push([a ? first + a - 1 : f, w * (1 - t)]);
@@ -267,9 +267,8 @@ export function forearmOf(fore: THREE.Object3D, hand: THREE.Object3D, side: numb
 export function twistOf(x: Forearm, hand: THREE.Object3D): number {
   _q1.copy(hand.quaternion).multiply(x.rest);
   let a = 2 * Math.atan2(_v.set(_q1.x, _q1.y, _q1.z).dot(x.axis), _q1.w);
-  // (measured over all acts: hardly a hand is ever turned some 115 degrees the one way, so that's where it goes round the other way;
-  // one that hovers there stays with the way it went)
-  const middle = -1.13 * x.side, late = 0.7;
+  // (none is turned as far as half round, and where one comes near that it stays with the way it went)
+  const middle = 0, late = 0.7;
   while (a > middle + Math.PI) a -= 2 * Math.PI;
   while (a < middle - Math.PI) a += 2 * Math.PI;
   if (a - x.last > Math.PI && a - 2 * Math.PI > middle - Math.PI - late) a -= 2 * Math.PI;
@@ -289,16 +288,28 @@ export function twistForearm(x: Forearm, hand: THREE.Object3D, dt: number) {
 /** the fastest a hand turns, radians a second */
 export const TURNS = 16;
 /** a wrist bends this far, up and down and to either side (radians) */
-const BENDS = 1.05, SIDEWAYS = 0.42;
-/** A hand goes no further than its wrist does. Did it have to give? */
-export function limitWrist(fore: THREE.Object3D, hand: THREE.Object3D, h: HandShape): boolean {
+const BENDS = 0.92, SIDEWAYS = 0.4, ROUND = 1.6;
+/** A hand goes no further than its wrist and its forearm do (`ease`: a hand that holds nothing goes only so far of that). Did it have to give? */
+export function limitWrist(arm: { upper: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D; side: number } & HandShape, ease = 1): boolean {
+  const { fore, hand } = arm, h: HandShape = arm;
+  let gave = false;
+  // round the forearm, from a handshake: palm down or palm up and no further (a straight arm turns in the shoulder as well)
+  const E = _p.setFromMatrixPosition(fore.matrixWorld), U = _h1.setFromMatrixPosition(arm.upper.matrixWorld).sub(E).negate().normalize(), F = _h2.setFromMatrixPosition(hand.matrixWorld).sub(E).normalize();
+  const free = 1.5 * (1 - THREE.MathUtils.smoothstep(Math.sqrt(Math.max(0, 1 - U.dot(F) ** 2)), 0.1, 0.5)), t = turnOf(U, F, _v.copy(h.across).applyQuaternion(worldTurn(hand, _q1)), arm.side), over = Math.abs(t) - ROUND - free;
+  if (over > 1e-3) {
+    // (what is over by most of the way round is nearer the other way)
+    turnBone(hand, F, -arm.side * Math.sign(t) * over);
+    hand.updateMatrix();
+    hand.matrixWorld.multiplyMatrices(hand.parent!.matrixWorld, hand.matrix);
+    gave = true;
+  }
   worldTurn(hand, _q1);
   worldTurn(fore, _q2);
   // the forearm as the hand sees it: which way it comes in, in the hand's own frame
   const at = _u.copy(hand.position).normalize().applyQuaternion(_q2).applyQuaternion(_q3.copy(_q1).invert());
   const along = at.dot(h.fingers), up = Math.atan2(at.dot(h.palm), along), aside = Math.atan2(at.dot(h.across), Math.hypot(along, at.dot(h.palm)));
-  const u = THREE.MathUtils.clamp(up, -BENDS, BENDS), s = THREE.MathUtils.clamp(aside, -SIDEWAYS, SIDEWAYS);
-  if (Math.abs(u - up) + Math.abs(s - aside) < 1e-3) return false;
+  const u = THREE.MathUtils.clamp(up, -BENDS * ease, BENDS * ease), s = THREE.MathUtils.clamp(aside, -SIDEWAYS * ease, SIDEWAYS * ease);
+  if (Math.abs(u - up) + Math.abs(s - aside) < 1e-3) return gave;
   const want = _w.copy(h.fingers).multiplyScalar(Math.cos(s) * Math.cos(u)).addScaledVector(h.palm, Math.cos(s) * Math.sin(u)).addScaledVector(h.across, Math.sin(s));
   // turn the hand so that the forearm comes in along `want`
   hand.quaternion.multiply(_q3.setFromUnitVectors(want, at));
@@ -311,6 +322,72 @@ export function link(arm: { upper: THREE.Object3D; fore: THREE.Object3D; hand: T
     o.updateMatrix();
     o.matrixWorld.multiplyMatrices(o.parent!.matrixWorld, o.matrix);
   }
+}
+
+/**
+ * An elbow is a hinge: it bends one way only, towards its pit. The arms here are aimed by turning each half the shortest way,
+ * which leaves that to chance; this is where the two halves are turned about themselves so that the elbow bends as it should,
+ * and what the hand is turned beyond that goes into the forearm.
+ */
+export interface Elbow {
+  /** in each half's own frame: along it, and to the side of the pit */
+  u: THREE.Vector3; f: THREE.Vector3; pu: THREE.Vector3; pf: THREE.Vector3;
+  /** where the pit faces now (seen from the body), and how far the upper arm is turned for it */
+  pit: THREE.Vector3; roll: number; set: boolean;
+  twist: THREE.Object3D[];
+  side: number;
+}
+/** measured from the resting pose: arms out, palms down, pits to the front (`front`, world) */
+export function elbowOf(upper: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, side: number, front: THREE.Vector3): Elbow {
+  const u = fore.position.clone().normalize(), f = hand.position.clone().normalize();
+  const pit = (bone: THREE.Object3D, along: THREE.Vector3) => { const p = front.clone().applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion()).invert()); return p.addScaledVector(along, -p.dot(along)).normalize(); };
+  return { u, f, pu: pit(upper, u), pf: pit(fore, f), pit: new THREE.Vector3(), roll: 0, set: false, side, twist: SHARE.map((_, i) => upper.getObjectByName(`${upper.name}Twist${i}`)).filter((b): b is THREE.Object3D => !!b) };
+}
+const _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3(), _h3 = new THREE.Vector3(), _h4 = new THREE.Vector3(), _h5 = new THREE.Vector3(), _hq = new THREE.Quaternion(), _hb = new THREE.Quaternion();
+/** how far it is from `a` to `b` round `axis` (radians) */
+const round = (axis: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3) => Math.atan2(_h5.crossVectors(a, b).dot(axis), a.dot(b) - a.dot(axis) * b.dot(axis));
+/**
+ * How far a hand is turned about the forearm from a handshake: 90 degrees palm down (more than that no arm does), -90 palm up.
+ * `U`, `F`: along the upper arm and the forearm; `A`: from little finger to index finger.
+ */
+export function turnOf(U: THREE.Vector3, F: THREE.Vector3, A: THREE.Vector3, side: number) {
+  return side * round(F, _h4.copy(F).multiplyScalar(U.dot(F)).sub(U), A);
+}
+/** When the hand is where it will be, `body`: how the player stands (world). */
+export function bendElbow(arm: { upper: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D } & HandShape, e: Elbow, body: THREE.Quaternion, dt: number) {
+  arm.upper.parent!.updateWorldMatrix(true, false);
+  link(arm);
+  const E = _p.setFromMatrixPosition(arm.fore.matrixWorld), U = _h1.setFromMatrixPosition(arm.upper.matrixWorld).sub(E).negate().normalize(), F = _h2.setFromMatrixPosition(arm.hand.matrixWorld).sub(E).normalize();
+  // the pit is on the side the upper arm comes from; of a straight arm nobody can tell, so there it stays as it was
+  const pit = _h3.copy(F).multiplyScalar(U.dot(F)).sub(U), sure = THREE.MathUtils.smoothstep(pit.length(), 0.1, 0.4);
+  const is = worldTurn(arm.fore, _hq), was = _u;
+  if (e.set) was.copy(e.pit).applyQuaternion(body);
+  else was.copy(e.pf).applyQuaternion(is);
+  was.addScaledVector(F, -was.dot(F));
+  if (was.lengthSq() < 0.01) was.copy(e.pf).applyQuaternion(is);
+  was.normalize();
+  let by = sure > 0 ? round(F, was, pit) * (dt > 0 && e.set ? 1 - Math.pow(1 - sure, 60 * dt) : 1) : 0;
+  // ... unless the hand is turned further than a forearm goes: then the whole arm turns with it
+  const over = round(F, was, _v.copy(arm.across).applyQuaternion(worldTurn(arm.hand, _hb))) - by;
+  if (sure < 1 && Math.abs(over) > 1.4) by += (over - Math.sign(over) * 1.4) * (1 - sure);
+  if (e.set && dt > 0) by = THREE.MathUtils.clamp(by, -TURNS * dt, TURNS * dt);
+  was.applyAxisAngle(F, by);
+  e.pit.copy(was).applyQuaternion(_hb.copy(body).invert());
+  const turn = round(F, _v.copy(e.pf).applyQuaternion(is), was);
+  arm.fore.quaternion.multiply(_hb.setFromAxisAngle(e.f, turn));
+  arm.hand.quaternion.premultiply(_hb.setFromAxisAngle(e.f, -turn));
+  // the upper arm: nothing at the shoulder, all of it at the elbow
+  const up = _v.crossVectors(_e.crossVectors(F, was), U).normalize();
+  let roll = round(U, _w.copy(e.pu).applyQuaternion(worldTurn(arm.upper, _hb)), up);
+  if (e.set) {
+    roll += 2 * Math.PI * Math.round((e.roll - roll) / (2 * Math.PI));
+    // (nobody is wound up)
+    if (Math.abs(roll) > 3.6) roll -= 2 * Math.PI * Math.sign(roll);
+  }
+  e.roll += e.set && dt > 0 ? THREE.MathUtils.clamp(roll - e.roll, -TURNS * dt, TURNS * dt) : roll - e.roll;
+  e.set = true;
+  e.twist.forEach((b, i) => b.quaternion.setFromAxisAngle(e.u, e.roll * SHARE[i]));
+  link(arm);
 }
 
 export interface Swivel { upper: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D; side: number; w: number; swivel: number; /** looseElbow's share of this frame; whether the elbow was eased last frame */ given?: number; eased?: boolean }
@@ -351,7 +428,7 @@ export function easeElbow(arm: Swivel, h: HandShape, left: THREE.Vector3, dt: nu
   if (reach < 0.05) return;
   u.divideScalar(reach);
   worldTurn(arm.hand, _q4);
-  const F = _f.copy(h.fingers).applyQuaternion(_q4);
+  const F = _f.copy(h.fingers).applyQuaternion(_q4), A = _h1.copy(h.across).applyQuaternion(_q4);
   E.sub(S);
   const on = E.dot(u);
   E.addScaledVector(u, -on);
@@ -363,7 +440,9 @@ export function easeElbow(arm: Swivel, h: HandShape, left: THREE.Vector3, dt: nu
     _v.copy(E).multiplyScalar(Math.cos(a)).addScaledVector(across, Math.sin(a)).addScaledVector(u, on);
     const out = _v.dot(left) * arm.side, high = _v.y;
     const bent = Math.acos(THREE.MathUtils.clamp((F.dot(W) - F.dot(S) - F.dot(_v)) / Math.sqrt(_v.distanceToSquared(_q0.subVectors(W, S))), -1, 1));
-    const cost = 2.2 * Math.max(0, bent - 0.3) ** 2 + 0.22 * a * a + 30 * Math.max(0, 0.03 - out) ** 2 + 14 * Math.max(0, high) ** 2 + 0.6 * (a - arm.swivel) ** 2;
+    // (nor is a hand turned further about the forearm than it goes, some 80 degrees either way)
+    const turned = Math.abs(turnOf(_h2.copy(_v).normalize(), _h3.copy(_q0).sub(_v).normalize(), A, arm.side));
+    const cost = 2.2 * Math.max(0, bent - 0.3) ** 2 + 1.6 * Math.max(0, turned - 1.2) ** 2 + 0.22 * a * a + 30 * Math.max(0, 0.03 - out) ** 2 + 14 * Math.max(0, high) ** 2 + 0.6 * (a - arm.swivel) ** 2;
     if (cost < least) { least = cost; best = a; }
   }
   arm.swivel += (best - arm.swivel) * (1 - Math.exp(-7 * dt));

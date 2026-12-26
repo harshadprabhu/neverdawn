@@ -17,7 +17,7 @@ import { closeLoop, motionClip, type Motion } from './motions';
 import { dressHuman, faceOf } from './human';
 import { roundBody } from './smooth';
 import { fold } from './studio';
-import { addTwistBones, easeElbow, looseElbow, forearmOf, frame, limitWrist, link, measureHand, setFingers as poseFingers, TURNS, turnHand, twistForearm, type Forearm, type HandPose, type HandShape } from './hands';
+import { addTwistBones, bendElbow, easeElbow, elbowOf, looseElbow, forearmOf, frame, limitWrist, link, measureHand, setFingers as poseFingers, TURNS, turnHand, twistForearm, type Elbow, type Forearm, type HandPose, type HandShape } from './hands';
 import './skinning';
 import { Life, Spring, turnBone, wander, worldTurn, type Now } from './life';
 import { movesFor, type MoveSet } from './moves';
@@ -103,6 +103,8 @@ interface Arm extends Limb, HandShape {
   /** how far the elbow has gone round for the wrist's sake, and the forearm that turns with the hand */
   swivel: number;
   forearm: Forearm;
+  /** which way the elbow bends */
+  elbow: Elbow;
 }
 
 const _r = new THREE.Vector3(), _a = new THREE.Vector3(), _s = new THREE.Vector3(), _d = new THREE.Vector3(), _pp = new THREE.Vector3(), _e = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -199,7 +201,7 @@ const setFingers = (arm: Arm, pose: HandPose, vary?: (finger: number) => number,
 /** how a mic lies in the hand (radians off straight across the palm), and how far its ball is from the fist */
 const MIC_LEAN = 0.3, MIC_BALL = 0.1;
 /** a drumstick points on from the forearm more than a mic does; held a hand's width from its end */
-const STICK_LEAN = 0.65, STICK_GRIP = 0.1;
+const STICK_LEAN = 1.05, STICK_GRIP = 0.1, STICK = 0.42;
 
 /** spots on a triangle: its middle, the middles of its sides, and in from its corners */
 const BETWEEN = [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7]];
@@ -249,6 +251,10 @@ class Member {
   modeBeat = 0;
   /** the fretting hand's place on the neck, 0 (nut) .. 1 (12th fret) */
   fret = 0.3;
+  /** how far the fretting fingers slant towards the headstock: as the forearm does */
+  slant = 0.85;
+  /** from the pick to the wrist, along the neck, across the strings and out of the guitar */
+  readonly picks = new THREE.Vector3(-0.08, 0.1, 0.05);
   disposables: { dispose(): void }[] = [];
 
   /** how fast their own walk and run really go (m/s), and which way the sideways one goes */
@@ -297,6 +303,8 @@ class Member {
   private bpmNow = 0;
   /** has to get to the very spot (a fixed mic, a piano) */
   exact = false;
+  /** at a keyboard or the decks: they dance on the spot, or their arms wouldn't be where the keys are */
+  tied = false;
   /** how fast they are going (m/s) */
   going = 0;
   private readonly lastGoal = new THREE.Vector3();
@@ -331,6 +339,7 @@ class Member {
     this.bone = { hips: b('Hips'), spine: b('Spine'), spine2: b('Spine2') ?? b('Spine1') ?? b('Spine'), neck, head: b('Head') };
     // hands, jaw and eyelids are measured in the resting pose, before any clip plays
     const shapes = { Left: measureHand(b('LeftHand'), 'Left', 1), Right: measureHand(b('RightHand'), 'Right', -1) };
+    const front = new THREE.Vector3(0, 0, 1), elbows = { Left: elbowOf(b('LeftArm'), b('LeftForeArm'), b('LeftHand'), 1, front), Right: elbowOf(b('RightArm'), b('RightForeArm'), b('RightHand'), -1, front) };
     const forearms = { Left: forearmOf(b('LeftForeArm'), b('LeftHand'), 1), Right: forearmOf(b('RightForeArm'), b('RightHand'), -1) };
     const seed = spec.at[0] * 3.7 + spec.at[1];
     this.life = new Life(seed);
@@ -376,7 +385,7 @@ class Member {
       const upper = b(`${pre}Arm`), fore = b(`${pre}ForeArm`), hand = b(`${pre}Hand`);
       const a = upper.getWorldPosition(new THREE.Vector3()).distanceTo(fore.getWorldPosition(new THREE.Vector3()));
       const bb = fore.getWorldPosition(new THREE.Vector3()).distanceTo(hand.getWorldPosition(new THREE.Vector3()));
-      return { upper, fore, hand, a, b: bb, side, w: 0, target: new THREE.Vector3(), smooth: new THREE.Vector3(), fresh: true, collar: b(`${pre}Shoulder`) ?? upper, lift: 0, task: '', rest: [upper.quaternion.clone(), fore.quaternion.clone()], out: new THREE.Vector3(), speed: new THREE.Vector3(), trail: new THREE.Vector3(), root: this.group.worldToLocal(upper.getWorldPosition(new THREE.Vector3())), wrist: new THREE.Vector3(), held: new THREE.Vector3(), stood: new THREE.Vector3(), away: new THREE.Vector3(), aim: new THREE.Vector3(), on: 0, still: 0, turned: null, swivel: 0, forearm: forearms[pre], ...shapes[pre] };
+      return { upper, fore, hand, a, b: bb, side, w: 0, target: new THREE.Vector3(), smooth: new THREE.Vector3(), fresh: true, collar: b(`${pre}Shoulder`) ?? upper, lift: 0, task: '', rest: [upper.quaternion.clone(), fore.quaternion.clone()], out: new THREE.Vector3(), speed: new THREE.Vector3(), trail: new THREE.Vector3(), root: this.group.worldToLocal(upper.getWorldPosition(new THREE.Vector3())), wrist: new THREE.Vector3(), held: new THREE.Vector3(), stood: new THREE.Vector3(), away: new THREE.Vector3(), aim: new THREE.Vector3(), on: 0, still: 0, turned: null, swivel: 0, forearm: forearms[pre], elbow: elbows[pre], ...shapes[pre] };
     };
     this.arms = { L: arm('Left', 1), R: arm('Right', -1) };
     const hip = b('LeftUpLeg'), knee = b('LeftLeg'), ankle = b('LeftFoot');
@@ -616,7 +625,7 @@ class Member {
     mv.x = this.pos.x;
     mv.z = this.pos.z;
     mv.yaw = this.yaw;
-    mv.update(dt, { act: this.walking ? 'go' : ACT[this.clip] ?? 'stand', to, left, pace: this.exact ? Math.min(this.speed, 0.8 + left) : this.speed, face: this.faceYaw, strafe: this.strafe, keen: !!this.hail, exact: this.exact, beat: this.beatNow, bpm: this.bpmNow });
+    mv.update(dt, { act: this.walking ? 'go' : ACT[this.clip] ?? 'stand', to, left, pace: this.exact ? Math.min(this.speed, 0.8 + left) : this.speed, face: this.faceYaw, strafe: this.strafe, keen: !!this.hail || this.tied, exact: this.exact || this.tied, beat: this.beatNow, bpm: this.bpmNow });
     this.pos.set(mv.x, this.pos.y, mv.z);
     this.yaw = mv.yaw;
     this.going = this.walking ? Math.hypot(mv.v.x, mv.v.z) : 0;
@@ -721,7 +730,7 @@ class Member {
     arm.hand.quaternion.copy(arm.hand.parent!.getWorldQuaternion(_q1).invert().multiply(is));
     easeElbow(arm, arm, this.local(1, 0, 0, _v), dt);
     this.flop(arm);
-    limitWrist(arm.fore, arm.hand, arm);
+    limitWrist(arm, 0.72);
   }
 
   /** move a hand to `target` (smoothed), elbows towards `pole` (member frame) */
@@ -867,7 +876,7 @@ class Member {
   settle(arm: Arm, point: THREE.Vector3) {
     link(arm);
     const at = point.clone().applyMatrix4(arm.hand.matrixWorld), q = new THREE.Quaternion(), wrist = new THREE.Vector3(), elbow = new THREE.Vector3();
-    for (let pass = 0; pass < 4 && limitWrist(arm.fore, arm.hand, arm); pass++) {
+    for (let pass = 0; pass < 4 && limitWrist(arm); pass++) {
       link(arm);
       if (pass === 3) break;
       worldTurn(arm.hand, q);
@@ -913,9 +922,13 @@ class Member {
 
   /** When both hands are where they will be: the forearms turn with them. */
   finishArms() {
-    for (const arm of [this.arms.L, this.arms.R]) if (arm.w > 0.5) limitWrist(arm.fore, arm.hand, arm);
-    twistForearm(this.arms.L.forearm, this.arms.L.hand, tick);
-    twistForearm(this.arms.R.forearm, this.arms.R.hand, tick);
+    const mine = this.group.getWorldQuaternion(new THREE.Quaternion());
+    for (const arm of [this.arms.L, this.arms.R]) {
+      link(arm);
+      limitWrist(arm);
+      bendElbow(arm, arm.elbow, mine, tick);
+      twistForearm(arm.forearm, arm.hand, tick);
+    }
   }
 
   /**
@@ -1378,7 +1391,7 @@ export class Band {
         this.kit = K.makeDrumKit(m.sitHip, '#1d1e26', mats);
         put(this.kit.root, x, FLOOR + RISER_H, z, 0, this.kit);
         for (let i = 0; i < 2; i++) {
-          const st = K.makeStick(0.42, mats);
+          const st = K.makeStick(STICK, mats);
           this.disposables.push(st);
           m.sticks.push(st.obj);
           this.group.add(st.obj);
@@ -2193,7 +2206,8 @@ export class Band {
     if (m.guitar) this.playGuitar(m, f, dt, beatT, playing);
     // keys station (second vocalist)
     const rig = this.keys.get(m);
-    if (rig && m.mode === 'keys' && arrived) {
+    m.tied = !!rig && m.mode === 'keys' && arrived;
+    if (rig && m.tied) {
       const press = playing ? 0.01 * Math.max(0, Math.cos(f.beatPhase * Math.PI * 4)) : 0;
       leftIK = this.keyPoint(rig, 0.2 + 0.1 * hash(Math.floor(beatT / 4)), press);
       rightIK = this.keyPoint(rig, 0.62 + 0.2 * hash(Math.floor(beatT)), press);
@@ -2428,7 +2442,8 @@ export class Band {
           // held out to the crowd for their line
           m.hold(m.arms.R, rightIK, fwd.clone().multiplyScalar(0.75).addScaledVector(up, 0.66), MIC_LEAN, null, rightPole, 1, dt, 'out');
         } else if (hasMic && clapping) {
-          m.hold(m.arms.R, rightIK!, up.clone().addScaledVector(fwd, 0.25).addScaledVector(left, 0.2), MIC_LEAN, left, rightPole, 1, dt, 'clap');
+          // (the arm is up, so the fist is too, and the mic lies across it, pointing back)
+          m.hold(m.arms.R, rightIK!, up.clone().multiplyScalar(0.3).addScaledVector(fwd, -0.95), MIC_LEAN, left, rightPole, 1, dt, 'clap');
         } else {
           m.reach(m.arms.R, rightIK ?? m.arms.R.smooth, rightPole, rightIK ? 1 : 0, dt, clapping ? 60 : 14, clapping ? 'clap' : '');
           if (rightPalm) m.palmTo(m.arms.R, ...rightPalm, dt);
@@ -2563,14 +2578,19 @@ export class Band {
     if (playing) m.fret += (want - m.fret) * damp(10, dt);
     const nut = g.nut.getWorldPosition(new THREE.Vector3());
     const tw = g.twelfth.getWorldPosition(new THREE.Vector3());
-    // the wrist sits below and behind the neck; the hand comes forward under it
     const fretArm = g.lefty ? m.arms.R : m.arms.L;
     const shoulder = fretArm.upper.getWorldPosition(new THREE.Vector3());
     const reachable = (fretArm.a + fretArm.b) * 0.96;
+    // The neck lies in the palm: the hand comes from under it, fingers slanting on towards the headstock, and they curl up onto the
+    // strings. (That way, measured over all players, the wrist is straightest and the forearm turned least.) The wrist is where that leaves it.
+    const fingers = gz.clone().multiplyScalar(0.993).addScaledVector(gy, 0.12).addScaledVector(gx, m.slant).normalize(), palm = gy.clone().multiplyScalar(0.993).addScaledVector(gz, -0.12);
+    palm.addScaledVector(fingers, -palm.dot(fingers)).normalize();
+    const size = fretArm.hand.getWorldScale(new THREE.Vector3()).x, back = fingers.clone().multiplyScalar(-size * fretArm.grip.dot(fretArm.fingers)).addScaledVector(palm, -size * fretArm.grip.dot(fretArm.palm));
+    back.addScaledVector(gy, -0.012);
     const fretP = new THREE.Vector3();
     // a shorter arm on a long neck plays nearer the body, instead of stopping short of the strings
     for (let at = m.fret; at < 1.7; at += 0.04) {
-      fretP.lerpVectors(nut, tw, at).addScaledVector(gy, -0.098).addScaledVector(gz, -0.05);
+      fretP.lerpVectors(nut, tw, at).add(back);
       if (fretP.distanceTo(shoulder) <= reachable) break;
     }
     // strumming: eighths (sixteenths when it's heavy), bass plucks quarters or eighths
@@ -2578,7 +2598,9 @@ export class Band {
     // (a lead line is picked fast and small; quiet parts are played softly)
     const amp = (bass ? 0.025 : solo ? 0.022 : 0.055) * (f.song ? (0.35 + 0.65 * f.song.loud) * (0.7 + 0.6 * f.song.hit(beatT)) : 1);
     const osc = rate ? Math.sin(beatT * rate * Math.PI) * amp : 0;
-    const strumP = g.strum.getWorldPosition(new THREE.Vector3()).addScaledVector(gz, 0.055).addScaledVector(gy, 0.05 + osc).addScaledVector(gx, -0.06);
+    // (the pick is on the strings; how far behind it the wrist is depends on how the arm comes down, and is put right as they play)
+    const pickAt = g.strum.getWorldPosition(new THREE.Vector3()).addScaledVector(gz, 0.012).addScaledVector(gy, 0.004 + osc), P = m.picks;
+    const strumP = pickAt.clone().addScaledVector(gx, P.x).addScaledVector(gy, P.y).addScaledVector(gz, P.z);
     const strumArm = g.lefty ? m.arms.L : m.arms.R;
     // for a visitor the picking hand goes up over the head, to them, and comes down on the strings with the beat
     const high = m.hail ? during(clock - m.hail.from, 1.35, 2.75, 0.42) : 0;
@@ -2592,18 +2614,26 @@ export class Band {
     m.reach(strumArm, strumP, [0.9, -0.5, -0.55], 1, dt, 1e4);
     // fingers curl up round the neck onto the strings; the other hand hangs over them, palm in
     const count = Math.floor(beatT * Math.max(1, rate)), left = m.local(1, 0, 0);
-    turnHand(fretArm, _v.copy(gz).multiplyScalar(0.79).addScaledVector(gy, 0.61).addScaledVector(gx, 0.1), _v2.copy(gy).multiplyScalar(0.79).addScaledVector(gz, -0.61));
+    turnHand(fretArm, fingers, palm);
     easeElbow(fretArm, fretArm, left, dt);
     m.settle(fretArm, fretArm.grip);
+    const comes = _v.setFromMatrixPosition(fretArm.hand.matrixWorld).sub(_v2.setFromMatrixPosition(fretArm.fore.matrixWorld)), under = 0.993 * comes.dot(gz) + 0.12 * comes.dot(gy);
+    m.slant += (THREE.MathUtils.clamp(comes.dot(gx) / Math.max(0.05, under), 0.3, 1.9) - m.slant) * damp(5, dt);
     // each chord has its own fingers down, a lead line and a bass one after the other
     setFingers(fretArm, 'fret', (x) => x > 3 ? 0 : bass || solo ? (x === Math.floor(hash((solo ? count : step) * 1.7 + m.home.x) * 4) ? 0 : 0.34) : 0.42 * hash(step * 2.3 + x * 5.1), 'flat');
     // the strumming comes from the wrist: the hand goes with the stroke, in line with the forearm as far as it can be
     const F = _r.setFromMatrixPosition(strumArm.hand.matrixWorld).sub(_a.setFromMatrixPosition(strumArm.fore.matrixWorld)).normalize();
-    F.addScaledVector(gz, -F.dot(gz)).multiplyScalar(0.5).addScaledVector(gx, 0.42).addScaledVector(gy, -0.4 + (bass ? 1 : 5) * osc);
+    F.addScaledVector(gz, -F.dot(gz)).addScaledVector(gx, 0.1).addScaledVector(gy, -0.3 + (bass ? 1 : 5) * osc);
     if (high) F.lerp(_up, high);
     turnHand(strumArm, F, _v2.copy(gz).negate().lerp(_a.copy(gz), high));
     easeElbow(strumArm, strumArm, left, dt);
     if (high < 0.5) m.settle(strumArm, strumArm.touch.pinch);
+    if (!high) {
+      const off = pickAt.sub(_v.copy(strumArm.touch.pinch).applyMatrix4(strumArm.hand.matrixWorld)), k = damp(9, dt);
+      P.x = THREE.MathUtils.clamp(P.x + off.dot(gx) * k, -0.18, 0.06);
+      P.y = THREE.MathUtils.clamp(P.y + off.dot(gy) * k, -0.02, 0.2);
+      P.z = THREE.MathUtils.clamp(P.z + off.dot(gz) * k, 0.02, 0.12);
+    }
     // a pick between thumb and first finger, the others open; a bass is plucked with two fingers in turn
     if (bass) setFingers(strumArm, 'pick', (x) => (rate && x < 2 ? (x === count % 2 ? 0 : 0.5) : x > 3 ? 0.15 : 0.25), 'flat');
     else setFingers(strumArm, 'pick', (x) => [0, 0.22, 0.42, 0.55, 0][x], 'flat');
@@ -2704,12 +2734,15 @@ export class Band {
         lift = Math.pow(Math.sin(Math.PI * Math.pow(ph, 1.35)), 0.8) * Math.min(0.28, 0.08 + 0.1 / rate) * force;
         if (ph < 0.08) p.wobble = 1;
       }
-      const toward = _v.subVectors(base, m.group.position).setY(0).normalize();
-      // the fist stays low behind the drum and the stick swings from it: the tip travels further than the hand
-      const at = base.clone().addScaledVector(toward, -0.3).addScaledVector(_up, 0.06 + lift * 0.5);
-      const tip = base.clone().addScaledVector(_up, 0.01 + lift * 1.1);
+      // The forearm goes from the hanging elbow towards the drum, and the stick on from there, a little inwards: so the two sticks
+      // meet over a drum while the hands stay apart. The hand is a stick's length short of it, and the stick swings up from the hand.
+      const elbow = arm.upper.getWorldPosition(new THREE.Vector3()).addScaledVector(m.local(arm.side, 0, 0, _v), 0.1);
+      const to = base.clone().addScaledVector(m.local(arm.side, 0, 0, _v), 0.035), way = to.clone().sub(elbow).setY(0).normalize().applyAxisAngle(_up, arm.side > 0 ? -0.28 : 0.5);
+      const long = STICK - STICK_GRIP, down = 0.16, swing = Math.min(1.05, lift * 3.4) - down;
+      const at = to.clone().addScaledVector(way, -long * Math.cos(down)).addScaledVector(_up, 0.01 + long * Math.sin(down) + lift * 0.3);
+      const tip = at.clone().addScaledVector(way, long * Math.cos(swing)).addScaledVector(_up, long * Math.sin(swing));
       setFingers(arm, 'fist');
-      const palm = new THREE.Vector3(0, -1, 0);
+      const palm = m.local(-0.4 * arm.side, -1, 0, new THREE.Vector3());
       // ... and then the stick pointed at them; between songs it goes up in the air
       const aims = !hail || arm !== m.arms.R ? 0 : playing ? during(beat + f.beatPhase - hail.beat, 4.6, 7.4, 0.45) : during(since, 0.4, STAYS - 0.4);
       if (aims > 0) {
@@ -2720,7 +2753,7 @@ export class Band {
         tip.lerp(there.clone().addScaledVector(way.normalize(), 0.4), aims);
         if (!playing) palm.lerp(out.negate(), aims);
       }
-      m.hold(arm, at, tip.clone().sub(at), STICK_LEAN, palm, [1, -0.6, -0.35], 1, dt);
+      m.hold(arm, at, tip.clone().sub(at), STICK_LEAN, palm, [0.45, -1, -0.3], 1, dt);
       m.carry(arm, stick, STICK_LEAN, STICK_GRIP, tip);
     }
     // the foot on the bass drum: the first and third beat of a bar, and any eighth between that lands hard
@@ -2744,6 +2777,7 @@ export class Band {
   // ---- keys and decks -----------------------------------------------------------------------------
 
   private keysPlayer(m: Member, f: AudioFeatures, dt: number, beatT: number, time: number) {
+    m.tied = true;
     const rig = this.keys.get(m)!;
     const pulse = f.playing ? m.life.pulse(beatT, f.song?.timed ? f.song.hit : undefined) : 0;
     m.lift = -0.022 * pulse * (f.state === 'drop' ? 1.5 : 1);
@@ -2772,6 +2806,7 @@ export class Band {
 
   private dj(m: Member, f: AudioFeatures, dt: number, beatT: number, time: number) {
     const desk = this.desk!;
+    m.tied = true;
     m.lift = 0;
     m.move(dt);
     const sinceDrop = f.beatCount - this.dropBeat;

@@ -27,7 +27,7 @@ import { dressHuman, faceOf } from './human';
 import { Mover, Seam, type Act, type Take } from './mover';
 import { deckRepertoire, withTakes } from './repertoire';
 import { roundBody } from './smooth';
-import { addTwistBones, easeElbow, forearmOf, limitWrist, measureHand, setFingers, TURNS, turnHand, twistForearm, type Forearm, type HandPose, type HandShape } from './hands';
+import { addTwistBones, bendElbow, easeElbow, elbowOf, forearmOf, limitWrist, measureHand, setFingers, TURNS, turnHand, twistForearm, type Elbow, type Forearm, type HandPose, type HandShape } from './hands';
 import './skinning';
 import { STAGE } from './Stage';
 
@@ -59,6 +59,12 @@ interface Arm extends HandShape {
   w: number;
   swivel: number;
   forearm: Forearm;
+  elbow: Elbow;
+  /** which way the forearm came in (world), where the hand was to be, and how far it still has to go from there, how fast */
+  comes: THREE.Vector3;
+  aim: THREE.Vector3;
+  lag: THREE.Vector3;
+  lagging: THREE.Vector3;
   /** which way the hand is turned, eased (world), and how the clip has the arm */
   turned: THREE.Quaternion | null;
   posed: [THREE.Object3D, THREE.Quaternion][];
@@ -182,7 +188,7 @@ export class RealPerformer {
     model.updateMatrixWorld(true);
     const hands = (['Right', 'Left'] as const).map((pre) => {
       const fore = model.getObjectByName(`${pre}ForeArm`), hand = model.getObjectByName(`${pre}Hand`) as THREE.Bone | undefined, side = pre === 'Left' ? 1 : -1;
-      return fore && hand ? { ...measureHand(hand, pre, side), forearm: forearmOf(fore, hand, side) } : null;
+      return fore && hand ? { ...measureHand(hand, pre, side), forearm: forearmOf(fore, hand, side), elbow: elbowOf(fore.parent!, fore, hand, side, new THREE.Vector3(0, 0, 1)) } : null;
     });
     this.mixer = new THREE.AnimationMixer(model);
     // (the motion file the bands share: a body with longer or shorter legs scales how high the hips ride)
@@ -217,7 +223,7 @@ export class RealPerformer {
       if (!upper || !fore || !hand || !shape) continue;
       const a = upper.getWorldPosition(new THREE.Vector3()).distanceTo(fore.getWorldPosition(new THREE.Vector3()));
       const b = fore.getWorldPosition(new THREE.Vector3()).distanceTo(hand.getWorldPosition(new THREE.Vector3()));
-      this.arms.push({ upper, fore, hand, a, b, side, target: new THREE.Vector3(), weight: 0, w: 0, swivel: 0, turned: null, on: { pose: 'relax', reach: new THREE.Vector3() }, posed: [upper, fore, hand].map((x) => [x, x.quaternion.clone()]), ...shape });
+      this.arms.push({ upper, fore, hand, a, b, side, target: new THREE.Vector3(), weight: 0, w: 0, swivel: 0, comes: new THREE.Vector3(-0.3 * side, 0, 0.95), aim: new THREE.Vector3(), lag: new THREE.Vector3(), lagging: new THREE.Vector3(), turned: null, on: { pose: 'relax', reach: new THREE.Vector3() }, posed: [upper, fore, hand].map((x) => [x, x.quaternion.clone()]), ...shape });
     }
     // shorter arms stand closer to the decks
     if (this.arms.length) this.group.position.z += Math.min(0.14, Math.max(0, 0.54 - this.arms[0].a - this.arms[0].b) * 3);
@@ -416,8 +422,8 @@ export class RealPerformer {
       const arm = this.arms[i];
       const ch = arm.side < 0 ? 0 : 1; // DJ's right hand → left deck (-x)
       const move = this.moves[i] ?? 'jog';
-      const wantIK = free || (this.mode === 'decks' && move !== 'up') ? 1 : 0;
-      arm.weight += (wantIK - arm.weight) * (1 - Math.exp(-dt * 6));
+      const wantIK = free || this.mode === 'decks' ? 1 : 0;
+      arm.weight += THREE.MathUtils.clamp(wantIK - arm.weight, -dt / 0.6, dt / 0.6);
       const t = arm.target;
       if (hail) this.answer(hail, since, arm, beatT, t, pts.jog[ch]);
       else if (free) this.gesture(arm, i, beatT, pulse, t);
@@ -478,12 +484,23 @@ export class RealPerformer {
           t.set(s.x + arm.side * 0.15, s.y + 0.5 + 0.07 * (0.5 + 0.5 * Math.cos(f.beatPhase * Math.PI * 2)), s.z + 0.15);
         }
       }
-      const w = arm.w = move === 'up' && this.mode === 'decks' ? 1 : arm.weight;
+      const w = arm.w = THREE.MathUtils.smoothstep(arm.weight, 0, 1);
       if (w < 0.01) {
         arm.turned = null;
+        arm.lag.setScalar(0);
+        arm.lagging.setScalar(0);
         continue;
       }
+      const fresh = !arm.turned;
       this.planHand(arm, i, hail ? (this.says === arm ? 'greet' : 'jog') : free ? this.mode : move, beatT, time, dt, t);
+      // From one control to the next a hand gets up to speed and slows down again, lifted a little on its way.
+      if (!fresh && arm.aim.distanceTo(t) > 0.04) arm.lag.add(arm.aim).sub(t);
+      arm.aim.copy(t);
+      const k = 13, on = Math.exp(-k * dt), v = _v1.copy(arm.lagging).addScaledVector(arm.lag, k);
+      arm.lag.addScaledVector(v, dt).multiplyScalar(on);
+      arm.lagging.addScaledVector(v, -k * dt).multiplyScalar(on);
+      t.add(arm.lag);
+      t.y += 0.03 * arm.lagging.length();
       // two-bone IK in world space
       const S = arm.upper.getWorldPosition(new THREE.Vector3());
       const dir = t.clone().sub(S);
@@ -507,7 +524,9 @@ export class RealPerformer {
     for (const arm of this.arms) {
       // (with the clip's own arms up, open hands)
       if (arm.w < 0.01) setFingers(arm, this.mode === 'cheer' || this.mode === 'wave' || this.mode === 'clap' ? 'flat' : 'relax', dt, time);
+      bendElbow(arm, arm.elbow, this.group.getWorldQuaternion(_q3), dt);
       twistForearm(arm.forearm, arm.hand, dt);
+      arm.comes.lerp(_v1.setFromMatrixPosition(arm.hand.matrixWorld).sub(_v2.setFromMatrixPosition(arm.fore.matrixWorld)).normalize(), 1 - Math.exp(-12 * dt)).normalize();
     }
     this.holdMic();
     // where the hands got to: the chest goes with them
@@ -528,22 +547,28 @@ export class RealPerformer {
     on.pose = 'relax';
     on.vary = undefined;
     let touch: THREE.Vector3 | null = null;
+    // at the gear the hand goes on the way the forearm comes in, a little down from it
+    const { comes } = arm, level = Math.max(0.2, Math.hypot(comes.x, comes.z)), rise = Math.atan2(comes.y, level);
+    const onwards = (down: number, turn: number) => {
+      const p = THREE.MathUtils.clamp(rise - down, -0.75, -0.12), y = Math.atan2(comes.x, Math.max(0.15, comes.z)) + turn;
+      F.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p));
+    };
     switch (doing) {
       case 'jog': case 'scratch':
-        F.set(-0.15 * s, -0.3, 0.95);
+        onwards(0.05, 0);
         on.pose = 'flat';
         touch = arm.touch.flat;
         break;
       case 'filter': case 'eqLow': case 'xfader': case 'fader':
         // (the wrist turns the knob)
-        F.set(-0.18 * s + (doing === 'fader' ? 0 : 0.18 * Math.sin(time * 1.4 + i * 2)), -0.45, 0.88);
+        onwards(0.22, doing === 'fader' ? 0 : 0.1 * Math.sin(time * 1.4 + i * 2));
         P.set(-0.25 * s, -0.85, -0.45);
         on.pose = 'pinch';
         touch = arm.touch.pinch;
         break;
       case 'pads': {
         const n = Math.floor(beatT * 4) + i;
-        F.set(-0.1 * s, -0.42, 0.9);
+        onwards(0.15, 0);
         on.vary = (x) => (x === n % 3 ? 0 : 0.6);
         touch = arm.touch.flat;
         break;
@@ -607,7 +632,7 @@ export class RealPerformer {
     const clip = arm.hand.parent!.getWorldQuaternion(_q1).multiply(arm.posed[2][1]).slerp(arm.turned!, THREE.MathUtils.smoothstep(arm.w, 0.1, 0.9));
     arm.hand.quaternion.copy(arm.hand.parent!.getWorldQuaternion(_q2).invert().multiply(clip));
     easeElbow(arm, arm, _v1.set(1, 0, 0), dt);
-    limitWrist(arm.fore, arm.hand, arm);
+    limitWrist(arm);
     arm.hand.updateWorldMatrix(true, true);
     setFingers(arm, arm.on.pose, dt, time, arm.on.vary, 'flat');
   }
