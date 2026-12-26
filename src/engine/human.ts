@@ -44,6 +44,9 @@ function skin(m: THREE.MeshStandardMaterial, face: boolean) {
         float oily = exp(-across * across / 0.0011) * smoothstep(0.30, 0.40, at.x) * (1.0 - smoothstep(0.66, 0.72, at.x));
         float dark = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
         roughnessFactor = clamp(0.56 - 0.14 * oily, 0.3, 0.9);` : 'roughnessFactor = 0.55;'}`)
+      // the inside of the mouth is dark and red, so it shows from the field when it's open
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        ${face ? 'diffuseColor.rgb *= mix(vec3(0.16, 0.05, 0.05), vec3(1.0), smoothstep(0.12, 0.42, vColor.r));' : ''}`)
       // (no light gets into the mouth from behind)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         float open = smoothstep(0.1, 0.5, vColor.r); material.specularColor *= open; material.specularF90 *= open;`)
@@ -106,7 +109,11 @@ export function humanMaterials(root: THREE.Object3D, anisotropy = 4) {
       p.clearcoatRoughness = 0.03;
       // (the teeth and the tongue are in the right half of the picture: wet, but no glass over them)
       p.onBeforeCompile = (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        // (their shade was taken with the mouth shut: in an open one the teeth catch the light, the tongue lies in the dark)
+        sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `vec3 bare = diffuseColor.rgb;
+          #include <color_fragment>
+          vec3 inside = bare * mix(vec3(0.2, 0.1, 0.1) * (0.35 + 0.65 * smoothstep(0.0, 0.4, vColor.r)), vec3(0.62), smoothstep(0.28, 0.46, bare.g));
+          diffuseColor.rgb = mix(inside, diffuseColor.rgb, step(vMapUv.x, 0.5));`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
           float isEye = step(vMapUv.x, 0.5); material.clearcoat *= isEye; float wet = mix(vColor.r * vColor.r, 1.0, isEye); material.specularColor *= wet; material.specularF90 *= wet;`);
       };
       p.customProgramCacheKey = () => 'human-eyes';

@@ -6,7 +6,7 @@
  * the 16- and 32-bar phrases dance music is built on, with a big burst at every drop phrase.
  */
 import type { AudioFeatures, MusicState, SongNow } from './Analyzer';
-import { beatAt, loudLines, mouthCode, paceOf, partsOf, syllableTimes, unpackLevels, RAP, WRITTEN_EARLY, type Part, type Score } from './score';
+import { beatAt, loudLines, mouthCode, ownOf, paceOf, partsOf, syllableTimes, unpackLevels, RAP, SEEN_LATE, type Part, type Score } from './score';
 
 const PLAN: [MusicState, number][] = [
   ['groove', 32],
@@ -21,8 +21,8 @@ const TOTAL = PLAN.reduce((n, p) => n + p[1], 0);
 /** when the next sung line starts, seconds */
 const coming = (v: number[], t: number) => { for (let i = 0; i < v.length; i += 3) if (v[i] > t) return v[i] / 10; return undefined; };
 
-/** Lyrics are timed to be read, a little ahead of the voice (measured against the videos' own captions); the rest is the phone's own sound delay. */
-export const VOICE_LATE = WRITTEN_EARLY + 0.03;
+/** Lyrics are timed to be read, a little ahead of the voice (measured against the videos' own captions). The lips go with the sing-along's words, to the frame. */
+export const VOICE_LATE = SEEN_LATE;
 
 export class AutoPilot {
   readonly features: AudioFeatures = {
@@ -54,6 +54,7 @@ export class AutoPilot {
   private belts: number[] = [];
   /** the song's usual time for a syllable, seconds */
   private pace = 0.3;
+  private own = 1;
   /** set briefly by a crowd shout-out: a full drop-style burst */
   boost = 0;
   /** somebody is holding the lights back, about to let go: how far it has built up (0: nobody is) */
@@ -97,6 +98,7 @@ export class AutoPilot {
     this.words = s.k?.split(' ') ?? [];
     this.belts = s.v ? loudLines(s.v, this.levels, s.d, this.mouths) : [];
     this.pace = paceOf(s);
+    this.own = ownOf(s);
     const n = Math.floor(this.beats());
     this.lastBeat = this.features.beatCount = n;
   }
@@ -114,7 +116,7 @@ export class AutoPilot {
   private syllable(line: number, at: number, len: number): [number, number, number] {
     const m = this.mouths[line];
     if (!m) return [-1, 0, 0];
-    const times = syllableTimes(m, len, this.pace, this.words[line]);
+    const times = syllableTimes(m, len, this.pace, this.words[line], this.own);
     let k = 0;
     while (k < m.length - 1 && at >= times[k + 1]) k++;
     const hold = times[k + 1] - times[k];

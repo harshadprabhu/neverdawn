@@ -3,7 +3,7 @@
  * The words aren't ours and aren't kept: they come from LRCLIB (an open database of timed lyrics) when
  * the visitor turns this on. When each line and each of its words is sung comes from the song's score, as it does for the singer's lips.
  */
-import { paceOf, sungLines, wordTimes, WRITTEN_EARLY, type Score } from '../audio/score';
+import { ownOf, paceOf, sungLines, wordTimes, SEEN_LATE, type Score } from '../audio/score';
 
 /** a line comes up at `show`, just before it's sung at `from`, so there's time to read its first word */
 type Row = { show: number; from: number; to: number; text: string; words: [word: string, start: number, end: number][] };
@@ -72,15 +72,14 @@ export class SingAlong {
       const songs = (await Promise.all(parts.map(([id]) => fetchWords(id)))).map((w) => sungLines(w));
       if (turn !== this.turn || !songs[0].length) return;
       // (the score may have moved the lines to where this video sings them)
-      const v = s.v, first = v[0] / 10 - songs[0][0][0], mouths = s.m?.split(' ') ?? [], timed = s.k?.split(' ') ?? [], pace = paceOf(s);
+      const v = s.v, first = v[0] / 10 - songs[0][0][0], mouths = s.m?.split(' ') ?? [], timed = s.k?.split(' ') ?? [], pace = paceOf(s), own = ownOf(s);
       const rows = songs.flatMap((lines, i) => {
-        // (a hair before the voice: the eye wants the word as it hears it)
-        const later = (parts[i][1] < 0 ? first : parts[i][1]) + WRITTEN_EARLY - 0.03;
+        const later = (parts[i][1] < 0 ? first : parts[i][1]) + SEEN_LATE;
         return lines.map(([a, b, , , mouth, text]): Row => {
           // as the score has the line, so the words go with the singer's lips
-          const n = v.findIndex((x, n) => n % 3 === 0 && Math.abs(x / 10 + WRITTEN_EARLY - 0.03 - a - later) < 0.11) / 3;
+          const n = v.findIndex((x, n) => n % 3 === 0 && Math.abs(x / 10 + SEEN_LATE - a - later) < 0.11) / 3;
           const len = n < 0 ? b - a : v[n * 3 + 1] / 10;
-          return { show: 0, from: a + later, to: a + later + len, text, words: wordTimes(text, (n >= 0 && mouths[n]) || mouth, len, pace, n >= 0 ? timed[n] : '') };
+          return { show: 0, from: a + later, to: a + later + len, text, words: wordTimes(text, (n >= 0 && mouths[n]) || mouth, len, pace, n >= 0 ? timed[n] : '', own) };
         });
       });
       // a line takes over from the one before once that one's last word has lit

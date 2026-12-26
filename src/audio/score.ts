@@ -12,6 +12,8 @@
 
 /** timed lyrics are written to be read, a little before the line is sung: the usual, seconds. Songs differ (-0.35 to 0.45 where measured), so those have their own `late` in sources.json */
 export const WRITTEN_EARLY = 0.15;
+/** A word is on screen, on the singer's lips and in the sing-along alike, this long after its written time: a hair before it's heard, as lips are. */
+export const SEEN_LATE = WRITTEN_EARLY - 0.03;
 
 /** who carries a sung line: the lead voice, a rapped line, or backing vocals */
 export const LEAD = 0, RAP = 1, BACKING = 2;
@@ -343,10 +345,29 @@ export function paceOf(s: Score): number {
   return each[Math.floor(each.length / 2)] ?? 0.3;
 }
 /**
- * When each syllable of a sung line starts, seconds into the line, and the line's end. `k`: the line's own word times, where they're known;
- * otherwise they go at the song's pace, and the last one takes the time that's left.
+ * The time from one syllable to the next in a line nobody has timed word by word, seconds. Learnt from the 37,000 lines that are
+ * timed: tried on songs it hadn't seen, half the words are within 0.14 s, and one in ten is more than 0.44 s off (0.17 and 0.57 at the song's
+ * plain pace). `own`: how much slower or quicker this song goes than that (ownOf).
  */
-export function syllableTimes(mouth: string, len: number, pace: number, k = ''): number[] {
+const stepOf = (n: number, len: number, pace: number, own: number) => {
+  const each = Math.max(0.05, len / n), p = Math.max(0.05, pace);
+  return Math.min(0.6, own * Math.exp(-0.494 - 0.259 * Math.log(p) + 0.195 * Math.log(n) + 1.331 * Math.log(each) - 0.206 * Math.min(0, Math.log(each / p))));
+};
+/** what a song's own timed lines say about the ones that aren't: 1 is as expected */
+export function ownOf(s: Score): number {
+  if (!s.k || !s.m || !s.v) return 1;
+  const k = s.k.split(' '), pace = paceOf(s), all: number[] = [];
+  s.m.split(' ').forEach((m, i) => {
+    const w = unpackWords(k[i] ?? ''), before = w.slice(0, -1).reduce((a, x) => a + x[0], 0);
+    if (before && w.reduce((a, x) => a + x[0], 0) === m.length) all.push(w[w.length - 1][1] / before / stepOf(m.length, s.v![i * 3 + 1] / 10, pace, 1));
+  });
+  return all.length < 4 ? 1 : Math.max(0.6, Math.min(1.6, all.sort((a, b) => a - b)[all.length >> 1]));
+}
+/**
+ * When each syllable of a sung line starts, seconds into the line, and the line's end. `k`: the line's own word times, where they're known;
+ * otherwise as lines like it usually go, and the last one takes the time that's left.
+ */
+export function syllableTimes(mouth: string, len: number, pace: number, k = '', own = 1): number[] {
   // an unstressed syllable goes by quicker than the one beside it; all of them together take as long as before
   const spread = (c: string, step: number) => {
     const long = Array.from(c, (x) => (mouthCode(x) % 7 === VOWEL.WEAK ? 0.7 : 1.15)), even = c.length / long.reduce((a, b) => a + b, 0);
@@ -363,13 +384,13 @@ export function syllableTimes(mouth: string, len: number, pace: number, k = ''):
     return [...at, Math.max(len, at[at.length - 1] + 0.05)];
   }
   const n = mouth.length;
-  return [...spread(mouth, n > 1 ? Math.min(len / (n + 1), pace * 1.15, 0.36) : len), len];
+  return [...spread(mouth, n > 1 ? Math.min((0.97 * len) / n, stepOf(n, len, pace, own)) : len), len];
 }
 /** the words of a sung line and when each is sung, seconds into the line: as timed (`k`), else as the singer's mouth goes through it */
-export function wordTimes(text: string, mouth: string, len: number, pace: number, k = ''): [word: string, start: number, end: number][] {
+export function wordTimes(text: string, mouth: string, len: number, pace: number, k = '', own = 1): [word: string, start: number, end: number][] {
   const words = text.split(/\s+/).filter(Boolean), timed = unpackWords(k);
   if (timed.length && timed.length === words.length) return words.map((w, i) => [w, timed[i][1], timed[i + 1]?.[1] ?? Math.max(len, timed[i][1] + 0.1)]);
-  const at = syllableTimes(mouth || LETTERS[0], len, pace), last = at.length - 1;
+  const at = syllableTimes(mouth || LETTERS[0], len, pace, '', own), last = at.length - 1;
   // (the mouth may count a word's syllables a little differently from its spelling)
   const counts = words.map((w) => mouthShapes(w).length), all = counts.reduce((a, b) => a + b, 0) || 1;
   const when = (n: number) => { const x = (n / all) * last, i = Math.min(last - 1, Math.floor(x)); return at[i] + (at[i + 1] - at[i]) * (x - i); };

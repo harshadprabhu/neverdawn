@@ -349,8 +349,11 @@ export function makeStrap(path: THREE.Vector3[], out: THREE.Vector3[], held: num
   return strap;
 }
 
-/** Straight mic stand with a mic angled back towards the singer (who stands at -Z). Mic tip at (0, h, 0). */
-export function makeMicStand(h: number, mats: KitMaterials) {
+/** a mic on a stand: `ball` is where its grille is, in the stand's own axes (the singer is at -Z); `set` puts the pole, the arm and the mic to it */
+export interface MicStand { root: THREE.Group; ball: THREE.Vector3; parts: THREE.Object3D[]; set(): void }
+
+/** A mic stand, its mic pointing at the singer's mouth from a little below. One whose foot stands to the side has an arm across. */
+export function makeMicStand(mats: KitMaterials, ball: THREE.Vector3): MicStand {
   const g = new THREE.Group();
   for (let i = 0; i < 3; i++) {
     const leg = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.32, 6), mats.black, 0, 0.06, 0);
@@ -361,12 +364,30 @@ export function makeMicStand(h: number, mats: KitMaterials) {
     holder.add(leg);
     g.add(holder);
   }
-  g.add(mesh(new THREE.CylinderGeometry(0.011, 0.011, h - 0.08, 8), mats.chrome, 0, (h - 0.08) / 2 + 0.06, 0.02));
-  const mic = makeHandMic(mats);
-  mic.position.set(0, h - 0.05, -0.02);
-  mic.rotation.x = -0.9;
-  g.add(mic);
-  return g;
+  const rod = (r: number) => mesh(new THREE.CylinderGeometry(r, r, 1, 8), mats.chrome), pole = rod(0.011), arm = rod(0.008), mic = makeHandMic(mats);
+  g.add(pole, arm, mic);
+  const from = new THREE.Vector3(), way = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  const stand: MicStand = {
+    root: g, ball: ball.clone(), parts: [pole, arm, mic],
+    set() {
+      const b = stand.ball, across = Math.hypot(b.x, b.z) > 0.3;
+      from.set(0, b.y - (across ? 0.02 : 0.075), 0);
+      pole.scale.y = from.y;
+      pole.position.y = from.y / 2;
+      way.copy(b).sub(from).normalize();
+      if (across) way.addScaledVector(Y, 0.35).normalize();
+      mic.quaternion.setFromUnitVectors(Y, way);
+      mic.position.copy(b).addScaledVector(way, -0.1);
+      way.multiplyScalar(-0.18).add(b).sub(from); // (to the mic's tail)
+      const long = way.length();
+      arm.visible = across;
+      arm.scale.y = Math.max(0.01, long);
+      arm.position.copy(from).addScaledVector(way, 0.5);
+      arm.quaternion.setFromUnitVectors(Y, way.divideScalar(Math.max(0.01, long)));
+    },
+  };
+  stand.set();
+  return stand;
 }
 
 export interface KeysRig {

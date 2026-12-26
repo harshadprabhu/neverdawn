@@ -54,16 +54,16 @@ type Sided = 'MouthCorner' | 'Upperlip' | 'MouthBottom' | 'InnerEyebrow' | 'Oute
 
 /**
  * The sound being sung now: the consonant before (`on`), the vowel, what follows (`off`); each share is 0..1. `swell` and
- * `power`: how far the vowel has opened, how loud it is.
+ * `power`: how far the vowel has opened, how loud it is; `quick`: 1 for a syllable that is over in a moment.
  */
 export function soundsOf(song: SongNow, time: number, belt: number) {
   const p = song.through, vowel = song.shape % 7, before = Math.floor(song.shape / 7) % 6, after = Math.floor(song.shape / 42), held = Math.max(0.08, song.hold);
-  const on = before ? Math.min(0.34, 0.1 / held) : 0, glide = after === CODA.TO_I || after === CODA.TO_U, off = after ? Math.min(glide ? 0.5 : 0.32, (glide ? 0.22 : 0.1) / held) : 0;
+  const on = before ? Math.min(0.28, 0.09 / held) : 0, glide = after === CODA.TO_I || after === CODA.TO_U, off = after ? Math.min(glide ? 0.45 : 0.26, (glide ? 0.22 : 0.09) / held) : 0;
   const a = on ? 1 - smooth(p, on * 0.55, on * 1.5) : 0, z = off ? smooth(p, 1 - off * 1.4, 1 - off * 0.35) * (1 - a) : 0;
   // a long note stays open to its end, trembling a little; a short one closes a bit towards the next
   const long = smooth(held, 0.35, 0.6), power = (vowel === VOWEL.WEAK ? 0.8 : 0.9) + 0.25 * song.loud + 0.45 * belt;
   const swell = smooth(p, 0, before ? 0.3 : 0.16) * (1 - (0.35 - 0.25 * belt) * smooth(p, 0.6 + 0.3 * long, 1)) * (1 + 0.07 * long * Math.sin(time * 34));
-  return { vowel, before, after, on: a, off: z, swell, power };
+  return { vowel, before, after, on: a, off: z, swell, power, quick: 1 - smooth(held, 0.12, 0.35) };
 }
 
 /** what a face has to show at this moment; `blink` and `narrow`: how far the lids are down for a blink, and by mood */
@@ -76,6 +76,8 @@ export abstract class Acting {
   /** effort (brows down, eyes narrowed, nose up), feeling (brows up in the middle, eyes shut), smile, brows up: eased */
   /** pleased to see somebody (0..1) */
   glad = 0;
+  /** seen from up close (0) or from across the field (1): the lips are played larger, as on any stage */
+  far = 0;
   protected readonly mood = { strain: 0, soul: 0, smile: 0, brow: 0, shut: 0 };
   protected readonly gaze = { x: 0, y: 0, toX: 0, toY: 0, until: 0 };
   /** where the body's own eyes go (life.ts): the eyes lead, the head comes after; without it they look about by themselves */

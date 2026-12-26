@@ -597,10 +597,18 @@ class Member {
   /** how high the hips are in the resting pose */
   private standing = HIPS;
 
+  /** how long they have been a step away from where they mean to stand; and shifting over to it on the spot */
+  private about = 0;
+  private shifts = false;
   /** the recording carries them: over the floor, round, and to a stop */
   private ride(dt: number) {
     const mv = this.mover!, left = Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z), fast = Math.hypot(mv.v.x, mv.v.z);
-    this.walking = this.walking ? left > (this.exact ? 0.07 : 0.16 + 0.24 * fast) : left > (this.exact ? 0.14 : 0.42);
+    // (nobody goes round and round the very spot they mean to stand on: once that near, they stop, and shift over to it)
+    this.about = this.walking && this.exact && left < 0.8 ? this.about + dt : 0;
+    if (this.about > 0.7 && left < 0.5) this.shifts = true;
+    else if (left < 0.1 || left > 0.6) this.shifts = false;
+    // (at the mic they lean to it before they take a step)
+    this.walking = !this.shifts && (this.walking ? left > (this.exact ? 0.07 : 0.16 + 0.24 * fast) : left > (this.exact ? (this.atIt > 0.5 ? 0.26 : 0.14) : 0.42));
     // no headway for a while: they leave it, and are fine where they are
     if (!this.walking || left < this.nearest - 0.08 || this.goal.distanceToSquared(this.lastGoal) > 0.1) { this.nearest = this.walking ? left : 99; this.tired = 0; }
     else if ((this.tired += dt) > (this.exact ? 4 : 1.8)) { this.tired = 0; if (!this.exact) this.goal.set(this.pos.x, this.goal.y, this.pos.z); }
@@ -608,7 +616,7 @@ class Member {
     mv.x = this.pos.x;
     mv.z = this.pos.z;
     mv.yaw = this.yaw;
-    mv.update(dt, { act: this.walking ? 'go' : ACT[this.clip] ?? 'stand', to, left, pace: this.speed, face: this.faceYaw, strafe: this.strafe, keen: !!this.hail, exact: this.exact, beat: this.beatNow, bpm: this.bpmNow });
+    mv.update(dt, { act: this.walking ? 'go' : ACT[this.clip] ?? 'stand', to, left, pace: this.exact ? Math.min(this.speed, 0.8 + left) : this.speed, face: this.faceYaw, strafe: this.strafe, keen: !!this.hail, exact: this.exact, beat: this.beatNow, bpm: this.bpmNow });
     this.pos.set(mv.x, this.pos.y, mv.z);
     this.yaw = mv.yaw;
     this.going = this.walking ? Math.hypot(mv.v.x, mv.v.z) : 0;
@@ -934,7 +942,20 @@ class Member {
     }
   }
 
-  face(singing: boolean, song: SongNow | undefined, time: number, dt: number, effort = 0) {
+  /**
+   * The mic at the mouth, from below and the right: its ball in front of the chin, so the lips are seen from the crowd, which looks
+   * up at them. Where the fist goes, which way the mic points, and the face's own forward and left.
+   */
+  micAt() {
+    const lips = new THREE.Vector3(), face = new THREE.Vector3();
+    this.mouth(lips, face);
+    const side = new THREE.Vector3().crossVectors(_up, face).normalize();
+    const axis = face.clone().multiplyScalar(-0.62).addScaledVector(_up, 0.7).addScaledVector(side, 0.34).normalize();
+    return { at: lips.addScaledVector(face, 0.058).addScaledVector(_up, -0.066).addScaledVector(side, -0.014).addScaledVector(axis, -MIC_BALL), axis, face, side };
+  }
+
+  face(singing: boolean, song: SongNow | undefined, time: number, dt: number, effort = 0, eye?: THREE.Vector3) {
+    if (eye) this.mouthParts.far = THREE.MathUtils.smoothstep(eye.distanceTo(this.pos), 3, 14);
     this.mouthParts.glad = this.hail ? during(time - this.hail.from, 0.15, STAYS) : 0;
     this.mouthParts.update(singing, song, time, dt, this.belt, effort);
   }
@@ -1135,6 +1156,27 @@ class Member {
     this.group.updateMatrixWorld(true);
   }
 
+  /** how far they bend to a mic that stands there (forward, left), and how much of that */
+  private readonly bent = new THREE.Vector2();
+  private atIt = 0;
+  /** singing into a mic that stands there: they bend to it, or draw back from it, so the mouth stays at `ball` whatever else the body does */
+  toMic(ball: THREE.Vector3 | null, dt: number) {
+    this.atIt += ((ball ? 1 : 0) - this.atIt) * damp(5, dt);
+    if (this.atIt < 0.01) { this.bent.set(0, 0); return; }
+    if (ball) {
+      const lips = new THREE.Vector3(), way = new THREE.Vector3(), c = THREE.MathUtils.clamp;
+      this.mouth(lips, way);
+      const from = this.waist.getWorldPosition(new THREE.Vector3()), up = Math.max(0.25, lips.y - from.y), fwd = this.local(0, 0, 1, new THREE.Vector3());
+      const now = lips.clone().sub(from).dot(fwd), d = ball.clone().sub(lips), to = now + d.dot(fwd) - 0.075, r = Math.hypot(now, up);
+      // (the neck makes up for part of it, so the waist does a little more)
+      const x = c(1.12 * (Math.asin(c(to / r, -0.9, 0.9)) - Math.atan2(now, up)), -0.6, 0.4), y = c(d.dot(this.local(1, 0, 0, way)) / up, -0.35, 0.35), k = damp(16, dt);
+      this.bent.x += (x - this.bent.x) * k;
+      this.bent.y += (y - this.bent.y) * k;
+    }
+    this.lean(this.bent.x * this.atIt, 0);
+    this.sway(-this.bent.y * this.atIt);
+  }
+
   /** the weight goes from one leg to the other: the chest tips to the side, the head stays level */
   sway(a: number) {
     const axis = this.local(0, 0, 1, new THREE.Vector3());
@@ -1313,6 +1355,11 @@ export class Band {
       this.group.add(o);
       return o;
     };
+    const micStand = (x: number, z: number, yaw: number, ball: THREE.Vector3) => {
+      const s = K.makeMicStand(mats, ball);
+      put(s.root, x, FLOOR, z, yaw, s.parts);
+      this.stands.push({ s, usual: ball.clone() });
+    };
     // drum riser and kit
     if (this.members.some((m) => m.spec.role === 'drums')) put(K.makeRiser(5.2, 3.4, RISER_H, mats), 0, FLOOR, -19.7);
     if (spec.lamps) {
@@ -1343,9 +1390,8 @@ export class Band {
         put(K.makeAmp(r === 'bass' ? 'bass' : 'guitar', mats), x - Math.sign(x || 1) * 0.3, FLOOR, z - 2.4);
       }
       if (m.spec.backing) {
-        const stand = K.makeMicStand(m.headH + 0.02, mats);
         const spot = new THREE.Vector3(x, 0, z + 0.62);
-        put(stand, spot.x, FLOOR, spot.z, Math.PI);
+        micStand(spot.x, spot.z, 0, new THREE.Vector3(0, m.headH - 0.1, -0.1));
         this.backingSpots.set(m, spot);
         this.things.push({ x: spot.x, z: spot.z, r: 0.14 });
       }
@@ -1356,7 +1402,7 @@ export class Band {
         m.faceYaw = yaw;
         m.yaw = yaw;
         this.keys.set(m, rig);
-        if (r === 'mc') put(K.makeMicStand(m.headH + 0.02, mats), x + 0.05, FLOOR, z + 0.18, Math.PI + yaw);
+        if (r === 'mc') micStand(x + Math.cos(yaw) * 0.72 + Math.sin(yaw) * 0.4, z + Math.cos(yaw) * 0.4 - Math.sin(yaw) * 0.72, yaw, new THREE.Vector3(-0.72, m.headH - 0.1, -0.1));
       }
       if (r === 'dj') {
         const desk = K.makeDjDesk(mats);
@@ -1392,7 +1438,8 @@ export class Band {
       const [px, pz] = spec.piano.at;
       const rig = K.makePiano(v.sitHip - 0.1, v.sitHip + 0.25, mats);
       put(rig.root, px, FLOOR, pz, spec.piano.facing, rig);
-      put(K.makeMicStand(v.sitHip + 0.75, mats), px + Math.sin(spec.piano.facing) * 0.55 + Math.cos(spec.piano.facing) * 0.45, FLOOR, pz + Math.cos(spec.piano.facing) * 0.55 - Math.sin(spec.piano.facing) * 0.45, spec.piano.facing + Math.PI);
+      const at = spec.piano.facing, s = Math.sin(at), c = Math.cos(at);
+      micStand(px + s * 0.4 + c * 0.86, pz + c * 0.4 - s * 0.86, at, new THREE.Vector3(-0.86, v.sitHip + 0.68, -0.1));
       this.piano = { ...rig, seat: new THREE.Vector3(px, 0, pz), facing: spec.piano.facing };
       const { seat, facing } = this.piano;
       for (const m of this.members) m.route = (from, to) => around(from, to, seat, facing);
@@ -1413,7 +1460,7 @@ export class Band {
     if (v) {
       const spots: [number, number][] = spec.mics ?? (v.spec.guitar ? [v.spec.at] : []);
       for (const [x, z] of spots) {
-        put(K.makeMicStand(v.headH + 0.02, mats), x, FLOOR, z + 0.42, Math.PI);
+        micStand(x, z + 0.46, 0, new THREE.Vector3(0, v.headH - 0.1, -0.1));
         this.things.push({ x, z: z + 0.42, r: 0.14 });
         this.micSpots.push(new THREE.Vector3(x, 0, z));
       }
@@ -1471,6 +1518,8 @@ export class Band {
 
   // ---------------------------------------------------------------------------------------------
 
+  /** where the visitor looks from */
+  readonly eye = new THREE.Vector3(0, 3, 12);
   update(dt: number, f: AudioFeatures, time: number) {
     tick = dt;
     clock = time;
@@ -1519,9 +1568,11 @@ export class Band {
       if (m.spec.role !== 'vocals' && m.spec.role !== 'mc' && m.spec.role !== 'hype') {
         // a player's face goes with the playing: most of all in their own solo
         const solo = m === this.leader && this.leadFor > 0, hit = m.spec.role === 'drums' && f.state === 'drop' ? 0.55 : 0;
-        m.face(false, undefined, time, dt, f.playing ? Math.max(solo ? 0.85 : 0, hit, f.state === 'drop' ? 0.25 : f.state === 'groove' ? 0.1 : 0) : 0);
+        const song = f.playing && f.song?.timed ? f.song : undefined, along = !!song && this.along(m, song);
+        m.face(along, along ? song : undefined, time, dt, along ? 0 : f.playing ? Math.max(solo ? 0.85 : 0, hit, f.state === 'drop' ? 0.25 : f.state === 'groove' ? 0.1 : 0) : 0, this.eye);
       }
     }
+    this.setStands(dt);
     // cymbals and the big drum shake after a hit
     if (this.kit) for (const p of Object.values(this.kit.pieces)) {
       p.wobble *= Math.exp(-dt * 7);
@@ -1592,11 +1643,19 @@ export class Band {
     }
   }
 
-  /** does this sung line belong to this singer? (lead voice, rapped, backing) */
+  /** a player at the backing mic, ready to sing */
+  private atMic(m: Member) {
+    const b = this.backingSpots.get(m);
+    return !!b && !m.walking && Math.hypot(m.pos.x - b.x, m.pos.z - b.z + 0.42) < 0.35;
+  }
+  /** at a backing mic they sing the backing lines, and the loud ones along with the lead */
+  private along(m: Member, song: SongNow) { return this.atMic(m) && (song.voice === BACKING || (song.voice === LEAD && song.belt > 0.45)); }
+  /** does this sung line belong to this singer? (lead voice, rapped, backing: the lead sings that too when nobody else is there for it) */
   private sings(m: Member, line: number) {
     if (line < 0) return false;
     if (m.spec.role === 'mc') return line !== LEAD;
     if (m.spec.role === 'hype') return line === BACKING;
+    if (line === BACKING) return !this.members.some((o) => o.spec.role === 'mc' || o.spec.role === 'hype' || this.atMic(o));
     return line === LEAD || (line === RAP && !this.members.some((o) => o.spec.role === 'mc'));
   }
 
@@ -1657,6 +1716,37 @@ export class Band {
     return { x: hx + nx * side * (wide + 0.2), z: Math.min(-11.25, hz + nz * side * (wide + 0.2)) };
   }
 
+  private readonly stands: { s: K.MicStand; usual: THREE.Vector3 }[] = [];
+  /** the grille of the mic on a stand in front of them, if there is one */
+  private micBy(m: Member) {
+    let best: THREE.Vector3 | null = null, near = 0.55;
+    for (const { s } of this.stands) {
+      const at = s.root.localToWorld(s.ball.clone()), far = Math.hypot(at.x - m.pos.x, at.z - m.pos.z);
+      if (far < near) { near = far; best = at; }
+    }
+    return best;
+  }
+  /**
+   * The mics on stands are as high as whoever is at them holds their head while they play (that goes slowly: nobody sees the stand
+   * move), and never go through a face.
+   */
+  private setStands(dt: number) {
+    const lips = new THREE.Vector3(), face = new THREE.Vector3(), c = THREE.MathUtils.clamp;
+    for (const { s, usual } of this.stands) for (const m of this.members) {
+      if (Math.hypot(m.pos.x - s.root.position.x, m.pos.z - s.root.position.z) > 1.1) continue;
+      m.mouth(lips, face);
+      s.root.worldToLocal(lips);
+      const b = s.ball, x = lips.x - usual.x, z = lips.z - usual.z, far = Math.abs(usual.x) > 0.3;
+      if (Math.abs(x) > 0.3 || z > 0.12 || z < -0.4) continue;
+      b.y += (lips.y - 0.08 - b.y) * damp(1.2, dt);
+      // (one with an arm is pulled to where they sit; any gives way to a face that comes too near)
+      b.z = Math.max(b.z + (usual.z + (far ? c(z + 0.07, -0.14, 0.14) : 0) - b.z) * damp(3, dt), Math.min(lips.z + 0.045, usual.z + 0.16));
+      if (far) b.x += (usual.x + c(x, -0.12, 0.12) - b.x) * damp(1.2, dt);
+      s.set();
+      break;
+    }
+  }
+
   /** which of the mic stands the singer is at */
   private micNow = 0;
   /**
@@ -1715,7 +1805,8 @@ export class Band {
     }
     if (this.micSpots.length) {
       // a singer on guitar sings at a mic stand; what they do when there's nothing to sing is up to them
-      const free = song ? song.voice < 0 && song.next > 4.5 : st === 'drop' && !this.spec.mics && hash(block * 1.7) < 0.35;
+      // (and back in time for the next line without having to run)
+      const spot = this.micSpots[Math.min(this.micNow, this.micSpots.length - 1)], free = song ? song.voice < 0 && song.next > 3.5 + Math.hypot(spot.x - v.pos.x, spot.z - v.pos.z) / 1.3 : st === 'drop' && !this.spec.mics && hash(block * 1.7) < 0.35;
       if (free) return false;
       v.mode = 'stand';
       v.exact = true;
@@ -1724,8 +1815,8 @@ export class Band {
       // (another stand only when there's time to walk over before the next words; never in the middle of a line)
       const next = this.spec.mics ? Math.floor(hash(Math.floor(block / 4) + 0.5) * this.micSpots.length) : 0, other = this.micSpots[next];
       if (!song || (song.voice < 0 && song.next > 1.2 + Math.hypot(other.x - v.pos.x, other.z - v.pos.z) / 1.7)) this.micNow = next;
-      const spot = this.micSpots[Math.min(this.micNow, this.micSpots.length - 1)];
-      v.goal.set(spot.x, 0, spot.z);
+      const at = this.micSpots[Math.min(this.micNow, this.micSpots.length - 1)];
+      v.goal.set(at.x, 0, at.z);
       v.speed = song && song.voice < 0 ? THREE.MathUtils.clamp(v.pos.distanceTo(v.goal) / Math.max(0.8, song.next - 0.8), this.spec.stage?.speed ?? 1.3, 3) : (this.spec.stage?.speed ?? 1.4);
       return true;
     }
@@ -2091,6 +2182,7 @@ export class Band {
     m.plant(E.step > 0.02 || seated || m.trick ? 0 : Math.max(0, -m.lift), stands && E.step < 0.02, dt);
     E.sway += ((playing && arrived && clip === 'idle' && m.mode !== 'footup' ? 1 : 0) - E.sway) * damp(3, dt);
     if (E.sway > 0.02 && !m.rides) m.sway(0.02 * E.sway * (1 - 0.6 * m.belt) * Math.sin((beatT * Math.PI) / 2 + m.home.x));
+    m.toMic(playing && arrived && micUp && !m.trick && (m.mode === 'stand' || m.mode === 'piano' || m.mode === 'keys') ? this.micBy(m) : null, dt);
 
     const foot = m.mode === 'footup' && arrived && playing && !!this.wedge;
     m.footUp(foot ? _v3.copy(this.wedge!).add(_v2.set(0, m.ankle, -0.02)) : null, 0.05 * pulse, dt);
@@ -2204,10 +2296,8 @@ export class Band {
       if (does === 'both') {
         // both hands around the mic
         round = true;
-        const lips = new THREE.Vector3(), face = new THREE.Vector3();
-        m.mouth(lips, face);
-        const side = new THREE.Vector3().crossVectors(up, face).normalize();
-        leftIK = lips.addScaledVector(face, 0.115).addScaledVector(up, -0.075).addScaledVector(side, 0.045);
+        const { at, face, side } = m.micAt();
+        leftIK = at.addScaledVector(side, 0.092).addScaledVector(up, -0.012);
         palm = [side.multiplyScalar(-1).addScaledVector(up, 0.35), face.clone().multiplyScalar(-1)];
         leftPole = [0.9, -0.75, 0.2];
         leftPose = 'fist';
@@ -2304,10 +2394,10 @@ export class Band {
       const at = leftIK ?? m.arms.L.hand.getWorldPosition(new THREE.Vector3()), by = m.aside(m.arms.L, at);
       if (by > 0.015) leftIK = at.addScaledVector(L0, by).addScaledVector(up, -0.3 * by);
     }
-    const hasMic = !!m.handMic && !mallets && !onKeys && m.mode !== 'piano';
+    const hasMic = !!m.handMic && !mallets && !onKeys && !(m.mode === 'piano' && arrived);
     // the mouth moves whenever they're singing: into the hand mic, a stand or the piano's mic
     const singing = playing && (song ? mine : !(hype && hash(Math.floor(beatT / 4) * 1.9 + m.home.x) > 0.3) && !clapping && clip !== 'cheer' && st !== 'breakdown' && (m === this.vocalist || micToMouth));
-    m.face(singing, song ?? undefined, time, dt);
+    m.face(singing, song ?? undefined, time, dt, 0, this.eye);
     if (clapping && !m.guitar) {
       // hands meet over the head on the beat: palm on palm, or the free palm against the fist with the mic
       const apart = 0.3 * Math.abs(Math.sin(f.beatPhase * Math.PI));
@@ -2332,12 +2422,7 @@ export class Band {
         }
       } else {
         if (hasMic && micToMouth && !rightIK) {
-          // the mic comes up to the lips from below and the right; the ball stays just off the mouth
-          const lips = new THREE.Vector3(), face = new THREE.Vector3();
-          m.mouth(lips, face);
-          const side = new THREE.Vector3().crossVectors(up, face).normalize();
-          const axis = face.clone().multiplyScalar(-0.78).addScaledVector(up, 0.52).addScaledVector(side, 0.3).normalize();
-          const at = lips.addScaledVector(face, 0.045).addScaledVector(up, -0.012).addScaledVector(axis, -MIC_BALL);
+          const { at, axis } = m.micAt();
           m.hold(m.arms.R, at, axis, MIC_LEAN, null, [0.55, -1, 0.1], 1, dt, 'lips');
         } else if (hasMic && rightIK && !clapping) {
           // held out to the crowd for their line
@@ -2454,6 +2539,7 @@ export class Band {
     if (clip !== 'crouch') m.lean(E.tip + (playing && st === 'drop' ? 0.05 * hb0 * pulse * loose : 0), 0);
     E.sway += ((playing && !m.walking && clip === 'idle' ? loose : 0) - E.sway) * damp(3, dt);
     if (E.sway > 0.02) m.sway(0.03 * E.sway * Math.sin((beatT * Math.PI) / 2 + m.home.x));
+    m.toMic(playing && !m.trick && f.song?.timed && this.atMic(m) && (this.along(m, f.song) || (f.song.voice < 0 && f.song.next < 0.7)) ? this.micBy(m) : null, dt);
     this.playGuitar(m, f, dt, beatT, playing);
   }
 

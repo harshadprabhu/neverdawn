@@ -1032,6 +1032,7 @@ export class FestivalEngine {
     this.fx.update(dt, f, this.time, this.show.reduceFlashing);
     if (this.booth.group.visible) this.booth.update(dt, f, this.show.u.uColA.value, this.show.u.uColC.value);
     if (this.band) {
+      this.band.eye.copy(this.camera.position);
       this.band.update(dt, f, this.time);
       if (this.crowd instanceof RealCrowd) this.crowd.override = this.band.crowdMood;
     } else this.performer.update(dt, f, this.time);
