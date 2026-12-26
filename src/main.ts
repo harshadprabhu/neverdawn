@@ -5,6 +5,7 @@ import { getAudioEngine } from './audio/AudioEngine';
 import { PERFORMERS } from './config/performers';
 import { leaveHome, renderHome } from './ui/home';
 import { SPOTIFY_ARTISTS } from './config/spotify';
+import { keepAct, keptAct, renew, renewing } from './ui/fresh';
 import { loadPrefs } from './ui/prefs';
 import { isPhone } from './ui/device';
 import { startMusic, stopMusic, warmMusic } from './ui/player';
@@ -34,7 +35,7 @@ function firstPick() {
 
 /** A pointer reached Enter: fetch the show's code and get ready to play the first act's music. */
 function preload() {
-  void loadExperience();
+  void loadExperience().catch(() => undefined); // (it's asked for again on the way in)
   warmMusic(firstPick().songs[0][0]);
 }
 
@@ -43,6 +44,7 @@ async function enter(performerId?: string, act?: number) {
   // the first tap counts: on a slow phone people tap again, and the next name over isn't who they asked for
   if (entering) return;
   if (act !== undefined) chooseAct(act);
+  if (renewing()) return keepAct(firstPick().name); // the fresh page is on its way, and enters by itself
   // the song starts inside the tap, before anything else: the stage joins in when it's there
   startMusic(firstPick().songs.map(([id]) => id));
   entering = true;
@@ -67,6 +69,7 @@ async function enterShow(performerId?: string) {
   const resumed = audio.resume().catch(() => undefined);
   void audio.ctx.resume().catch(() => undefined); // unlock audio inside the Enter tap, for your own tracks later
   const experience = loadExperience();
+  experience.catch(() => undefined); // (seen to below, when it's needed)
   // the homepage flies through the gate while the show's code arrives
   const dived = leaveHome();
   // without a tap the browser may hold audio back forever: don't wait on it
@@ -111,9 +114,10 @@ async function enterShow(performerId?: string) {
     doors.remove();
     entered();
   } catch {
+    stopMusic();
+    if (await renew(__BUILD_ID__, () => true, firstPick().name)) return; // an old copy of the page: its show's code is gone
     entered();
     doors.remove();
-    stopMusic();
     root.innerHTML =
       '<div class="loading"><p>The 3D stage could not load. Check your connection and try again.</p><button class="ghost" id="back">Back</button></div>';
     root.querySelector('#back')!.addEventListener('click', exit);
@@ -169,24 +173,11 @@ function exit() {
 }
 
 showHome();
-// Enter or a name was tapped before this code had arrived (index.html notes which)
+// a name (or Enter) was tapped on the older copy of this page, or before this code had arrived (index.html notes which)
 const early = window as unknown as { ndReady?: boolean; ndEarly?: string };
 early.ndReady = true;
-if (early.ndEarly) void enter(undefined, early.ndEarly === 'enter' ? undefined : +early.ndEarly);
+const kept = keptAct(), wanted = kept ? SPOTIFY_ARTISTS.findIndex((a) => a.name === kept) : -1;
+if (wanted >= 0) void enter(undefined, wanted);
+else if (early.ndEarly) void enter(undefined, early.ndEarly === 'enter' ? undefined : +early.ndEarly);
 
-// ---- stale-copy check -------------------------------------------------------------------
-// If the live site has a newer build than the one this page loaded (a phone holding an old
-// cached copy), reload once to pick it up.
-{
-  const KEY = 'neverdawn-reloaded-for';
-  fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((v: { build?: string } | null) => {
-      if (!v?.build || v.build === __BUILD_ID__) return;
-      if (sessionStorage.getItem(KEY) === v.build) return;
-      if (entering || !root.querySelector('.home')) return; // someone is on their way in: next time
-      sessionStorage.setItem(KEY, v.build);
-      location.reload();
-    })
-    .catch(() => undefined);
-}
+void renew(__BUILD_ID__, () => !entering && !!root.querySelector('.home')); // (someone on their way in goes on: next time)
