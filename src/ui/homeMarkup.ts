@@ -68,7 +68,7 @@ ${a ? setlist(a) : ''}
 
     <footer class="foot nd-foot">
       <p>${SOUNDCLOUD ? "The music plays in SoundCloud's own player, from the artists' pages there. SoundCloud and the artists don't endorse this site." : "The songs play from YouTube, almost all from official uploads, which can carry YouTube's adverts."} The people on stage are digital performers dressed in each artist's style; their faces are made up. <a href="about">Questions and answers</a></p>
-      <p class="credits">Crowd, bands and DJs: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>). Song timing: <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>. Built with three.js.</p>
+      <p class="credits">Crowd: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (© 2020 Microsoft, <a href="licenses/rocketbox.txt" target="_blank" rel="noopener">MIT licence</a>). Performers' clothes and moves: <a href="licenses/credits.txt" target="_blank" rel="noopener">their makers</a>. Song timing: <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>. Built with three.js.</p>
     </footer>
   </div>`;
 }

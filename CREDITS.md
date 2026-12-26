@@ -13,6 +13,7 @@
   - **Mindfront (Sweden):** long cardigan, knitted sweaters 01 and 02, tank top 01, Oxford shoes (CC BY 4.0).
   - **culturalibre:** sneakers.
   - CC0, with thanks: MRT (toigo), cortu, jujube, scailman, Mindfront (skin detail) and the MakeHuman team.
+  The site itself names them at `licenses/credits.txt` (`public/licenses/credits.txt`): keep the two alike.
 - **Walks:** The 100STYLE Dataset - Ian Mason (CC BY 4.0, https://ianxmason.github.io/100style),
   put on our own skeleton and cut into walks, side steps and waiting.
 - **Dances and gestures:** the CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu), created with funding from NSF

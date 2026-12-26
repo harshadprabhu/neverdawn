@@ -1,13 +1,17 @@
 /**
  * Visit and "here now" counters for a static site, with no server of our own: the free Abacus
  * counting service (abacus.jasoncameron.dev, no account or key). Visits: one hit per browser
- * session. Here now: every open tab pings a counter named after the current minute, once a
+ * session. Here now: every open browser pings a counter named after the current minute, once a
  * minute; the people here now are the pings in the last complete minute (or this one, if more).
- * The dev server counts under its own name, so testing never touches the live numbers.
+ * Only neverdawn.live counts under the live name: the dev server and Cloudflare's previews of
+ * other branches count under their own, so testing never touches the live numbers.
  */
 const API = 'https://abacus.jasoncameron.dev';
-const NS = import.meta.env.DEV ? 'neverdawn-dev' : 'neverdawn-live';
+/** which set of numbers a page counts in, by the address it's opened at */
+export const countsIn = (host: string) => (/^(www\.)?neverdawn\.live$/.test(host) ? 'neverdawn-live' : 'neverdawn-dev');
+const NS = countsIn(typeof location === 'undefined' ? '' : location.hostname);
 const MIN = 60_000;
+const PINGED = 'neverdawn-pinged';
 
 export interface Counts { visits: number | null; online: number | null }
 
@@ -37,7 +41,13 @@ async function presence() {
   const m = Math.floor(Date.now() / MIN);
   if (m !== lastMinute && document.visibilityState === 'visible') {
     lastMinute = m;
-    const [now, before] = await Promise.all([call('hit', `online-${m}`), call('get', `online-${m - 1}`)]);
+    // one ping a minute for each browser, however often the page is opened or reloaded in it
+    let pinged = false;
+    try {
+      pinged = Number(localStorage.getItem(PINGED)) === m;
+      if (!pinged) localStorage.setItem(PINGED, String(m));
+    } catch { /* storage unavailable */ }
+    const [now, before] = await Promise.all([call(pinged ? 'get' : 'hit', `online-${m}`), call('get', `online-${m - 1}`)]);
     if (now !== null || before !== null) emit({ online: Math.max(1, now ?? 0, before ?? 0) });
   }
 }

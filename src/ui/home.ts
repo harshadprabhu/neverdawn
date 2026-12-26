@@ -51,12 +51,13 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
     const a = b?.dataset.dj !== undefined ? SPOTIFY_ARTISTS[+b.dataset.dj!] : null;
     scene?.setPalette(a ? (a.tribute ? ['#fff1d6', '#f5c26b', '#3fd0c9'] : a.look.palette) : null);
     // what you'd hear, under the poster
-    caption.innerHTML = a ? `<b>${a.name}</b>: ${a.genre}, ${a.bpm} BPM. ${a.tribute ? `In memory of ${a.tributeTo}. ` : a.band ? `Line-up from ${a.band.basis}. ` : ''}Plays ${a.songs.slice(0, 3).map(([, t]) => t).join(', ')}${a.songs.length > 3 ? ` and ${a.songs.length - 3} more` : ''}.` : today;
+    caption.innerHTML = a ? `<b>${a.name}</b>: ${a.genre}. ${a.tribute ? `In memory of ${a.tributeTo}. ` : a.band ? `Line-up from ${a.band.basis}. ` : ''}Plays ${a.songs.slice(0, 3).map(([, t]) => t).join(', ')}${a.songs.length > 3 ? ` and ${a.songs.length - 3} more` : ''}.` : today;
   };
-  rows.addEventListener('pointerover', (e) => lightFor((e.target as HTMLElement).closest<HTMLElement>('[data-dj]')));
-  rows.addEventListener('pointerleave', () => lightFor(null));
-  rows.addEventListener('focusin', (e) => lightFor((e.target as HTMLElement).closest<HTMLElement>('[data-dj]')));
-  rows.addEventListener('focusout', () => lightFor(null));
+  // (only for a mouse or the keyboard: under a finger the caption grew, the names moved down, and the tap missed)
+  rows.addEventListener('pointerover', (e) => { if (e.pointerType !== 'touch') lightFor((e.target as HTMLElement).closest<HTMLElement>('[data-dj]')); });
+  rows.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') lightFor(null); });
+  rows.addEventListener('focusin', (e) => { const t = e.target as HTMLElement; if (t.matches(':focus-visible')) lightFor(t.closest<HTMLElement>('[data-dj]')); });
+  rows.addEventListener('focusout', (e) => { if ((e.target as HTMLElement).closest('[data-dj]')) lightFor(null); });
   // Enter: the page falls away and the camera flies through the gate
   leave = () => {
     root.querySelector('.nd')?.classList.add('is-leaving');

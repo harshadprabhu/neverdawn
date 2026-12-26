@@ -11,7 +11,7 @@ import type { CameraMode } from '../engine/CameraRig';
 import { mountSeason } from './seasonal';
 import { FestivalEngine } from '../engine/FestivalEngine';
 import { holdParsing } from '../engine/characters';
-import { youtubePlayer, type MusicPlayer, type NowPlaying, type PlayerEvents } from './player';
+import { songOn, youtubePlayer, type MusicPlayer, type NowPlaying, type PlayerEvents } from './player';
 import { SoundCloudPlayer } from './soundcloudPlayer';
 import { mountPerfHud, wantsPerfHud } from './perfHud';
 import { loadPrefs, savePrefs } from './prefs';
@@ -83,7 +83,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <button class="now glass" data-act="change" aria-haspopup="dialog" title="Change the song, the act or the kind of music">
         <span class="now-dj"><span class="live-dot"></span><b></b><span class="muted dj-genre-hud"></span><svg class="now-more" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
         <span class="now-track"><span class="title"></span><span class="muted artist"></span></span>
-        <span class="now-meta"><span class="state"></span><span class="muted bpm"></span></span>
+        <span class="now-meta"><span class="state"></span></span>
       </button>
       <div class="top-actions">
         <button class="icon glass" data-act="full" aria-label="Full screen" title="Full screen (F)">${ICON.full}</button>
@@ -107,7 +107,6 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     </div>
     <div class="hint glass">${isPhone() ? 'Cameras are on the right. In Free, swipe to look around.' : 'Cameras are on the right. In Free, drag to look around and scroll to zoom.'}</div>
     <div class="toast glass" hidden></div>
-    <button class="tap-start" hidden><span class="tap-ring"></span><b>Tap for sound</b><small>Browsers keep pages quiet until you tap.</small></button>
     <div class="scrim" hidden></div>
     <div class="panel glass settings-panel" role="dialog" aria-label="Settings" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
@@ -174,10 +173,12 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   $<HTMLElement>('.now-dj b').textContent = performer.name;
   $<HTMLElement>('.dj-genre-hud').textContent = performer.genre;
 
+  let toastOff = 0;
   const showToast = (msg: string | null, ms = 4000) => {
+    window.clearTimeout(toastOff);
     toast.hidden = !msg;
     toast.textContent = msg ?? '';
-    if (msg && ms) window.setTimeout(() => (toast.hidden = true), ms);
+    if (msg && ms) toastOff = window.setTimeout(() => (toast.hidden = true), ms);
   };
 
   // ---- engine: exactly one, fully disposed on exit ---------------------------------
@@ -215,12 +216,10 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
 
   // ---- now playing / state ------------------------------------------------------
   const stateEl = $<HTMLSpanElement>('.state');
-  const bpmEl = $<HTMLSpanElement>('.bpm');
   const perfEl = $<HTMLParagraphElement>('.perf');
   engine.setStatsListener((s) => {
     stateEl.textContent = STATE_LABEL[s.state];
     stateEl.className = `state state-${s.state}`;
-    bpmEl.textContent = s.bpm > 0 ? `${Math.round(s.bpm)} BPM` : '';
     perfEl.textContent = `${s.fps} fps · ${s.crowd.toLocaleString()} dancers${s.realistic ? '' : ' (simple)'} · ${s.quality} quality`;
   });
   const syncAudio = () => {
@@ -420,16 +419,21 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     isPlaying = on;
     player.classList.toggle('playing', on);
     musicPanel.classList.toggle('is-playing', on);
-    if (on) { tapStart.hidden = true; player.classList.remove('nudge'); }
+    if (on) { starting(false); heardOnce = true; if (toast.textContent === TAP) showToast(null); }
   };
+  /** the song has been asked for and is on its way: the play button waits with it instead of asking to be pressed */
+  const starting = (on: boolean) => player.classList.toggle('starting', on);
+  /** this visit has heard music: the browser no longer holds sound back */
+  let heardOnce = false;
+  const TAP = 'Tap anywhere to hear the music';
   /** where the song is, by the player's own clock */
   let heard = 0, heardAt = 0;
   const songAt = () => (isPlaying && heardAt ? heard + Math.min(1, (performance.now() - heardAt) / 1000) : engine.autopilot.at);
   const events: PlayerEvents = {
-    onPlaying(on) {
+    onPlaying(on, waiting) {
       setPlaying(on);
       if (on) { window.clearTimeout(slow); blocked = 0; showBy(); musicReady(); }
-      else engine.autopilot.setPlayback(false);
+      else { engine.autopilot.setPlayback(false); if (waiting && !userPaused) starting(true); }
     },
     onTime(at, length) {
       if (isPlaying) engine.autopilot.setPlayback(true, at);
@@ -454,7 +458,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     },
     onNeedsTap() {
       if (isPlaying || userPaused) return;
-      tapStart.hidden = false;
+      showToast(TAP, 0); // (any tap does it: see below)
       musicReady(); // don't hold the show for it
     },
     // labels block some videos in some countries: go to the next song, and stop trying if none will play
@@ -463,12 +467,14 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       if (spare) return loadSong(SPOTIFY_ARTISTS[current], spare);
       if (++blocked < 10) return step(1);
       musicReady();
+      starting(false);
       blocked = 0;
       by.textContent = "These songs won't play here";
       showToast(`${site} is not letting these songs play here. Try another act.`, 8000);
     },
     onDead() {
       musicReady();
+      starting(false);
       by.textContent = `${site} didn't load`;
       offerLink();
       showToast(`${site} didn't load. Check your connection, or whether something is blocking it.`, 8000);
@@ -495,6 +501,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     engine.autopilot.setPlayback(false);
     engine.autopilot.setTrack(a.bpm);
     setPlaying(false);
+    starting(true);
     heardAt = 0;
     title.textContent = name;
     onNow = null;
@@ -533,31 +540,19 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     slow = window.setTimeout(() => {
       if (isPlaying || userPaused || !spotifyOn) return;
       musicReady();
-      if (tapStart.hidden) by.textContent = `${a.name}. Starting…`;
+      by.textContent = `${a.name}. Starting…`;
     }, 5000);
   };
   seek.addEventListener('input', () => { dragging = true; seek.style.setProperty('--at', `${+seek.value / 10}%`); time.textContent = `${fmt((+seek.value / 1000) * duration)} / ${fmt(duration)}`; });
   seek.addEventListener('change', () => { dragging = false; music?.seek((+seek.value / 1000) * duration); });
-  // Browsers only start sound after a tap. If the music hasn't started by itself, ask for one tap and
-  // start it inside that tap; if the phone still holds it back, point to the video, which always works.
-  const tapStart = $<HTMLButtonElement>('.tap-start');
-  tapStart.addEventListener('click', (e) => {
-    e.stopPropagation();
-    tapStart.hidden = true;
-    if (!music || isPlaying) return;
-    music.play();
-    window.setTimeout(() => {
-      if (isPlaying || userPaused) return;
-      player.classList.add('nudge');
-      showToast(site === 'SoundCloud' ? 'Press play in the SoundCloud player to start the music.' : 'Press play to start the music.', 7000);
-    }, 3000);
-  });
-  let firstTap = true;
-  exp.addEventListener('pointerdown', () => {
-    if (!firstTap) return;
-    firstTap = false;
-    if (music && !isPlaying && !userPaused) music.play();
-  }, { capture: true });
+  // The song starts inside the tap that entered the show. Should a browser hold it back even so, whatever
+  // is touched next starts it, the doors included: there's no second button to find.
+  const anyTap = (e: Event) => {
+    if (heardOnce || isPlaying || userPaused || (e.target as Element | null)?.closest?.('.pl-ctl')) return;
+    music?.play();
+  };
+  document.addEventListener('pointerup', anyTap, true);
+  document.addEventListener('keydown', anyTap, true);
   // the controls fold away to one small button; YouTube's video has to stay in view
   const HIDE = 'neverdawn.player';
   const fold = (on: boolean) => {
@@ -619,7 +614,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     const i = others[Math.floor(Math.random() * others.length)];
     openSpotify(SPOTIFY_ARTISTS[i]);
   };
-  const playPause = () => { userPaused = isPlaying; if (isPlaying) music?.pause(); else music?.play(); };
+  const playPause = () => { userPaused = isPlaying; starting(!isPlaying); if (isPlaying) music?.pause(); else music?.play(); };
   root.querySelectorAll<HTMLButtonElement>('[data-mc]').forEach((b) =>
     b.addEventListener('click', () => {
       const act = b.dataset.mc;
@@ -660,7 +655,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   // the act picked on the homepage plays first; otherwise a random one of the chosen kind
   const first = pickAct();
   sessionStorage.removeItem('neverdawn-dj'); // used up: the next Enter picks afresh
-  openSpotify(SPOTIFY_ARTISTS[first]);
+  openSpotify(SPOTIFY_ARTISTS[first], songOn(SPOTIFY_ARTISTS[first].songs.map(([id]) => id)));
 
   // ---- realistic characters: load after the stage is up and the first act is known -----
   // (an act with its own model stands in for the default DJ, which then never downloads)
@@ -807,6 +802,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     window.removeEventListener('popstate', onPop);
     watcher.disconnect();
   window.removeEventListener('keydown', onKey);
+    document.removeEventListener('pointerup', anyTap, true);
+    document.removeEventListener('keydown', anyTap, true);
     document.removeEventListener('securitypolicyviolation', onCsp);
     window.clearTimeout(idleTimer);
     window.clearTimeout(hintTimer);

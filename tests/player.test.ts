@@ -26,7 +26,7 @@ Object.assign(globalThis, {
   location: { origin: 'http://here' },
   window: { YT: { Player }, setInterval: (f: () => void) => ((poll = f), 1), clearInterval: () => { poll = null; }, setTimeout: (f: () => void) => { f(); return 1; } },
 });
-const { startMusic, stopMusic, warmMusic, youtubePlayer } = await import('../src/ui/player');
+const { songOn, startMusic, stopMusic, warmMusic, youtubePlayer } = await import('../src/ui/player');
 const { SPOTIFY_ARTISTS, SPARE } = await import('../src/config/spotify');
 const STARTS = JSON.parse(readFileSync(new URL('../src/config/starts.json', import.meta.url), 'utf8')) as Record<string, number>;
 const soon = () => new Promise((r) => setTimeout(r, 0));
@@ -38,11 +38,11 @@ warmMusic(queen);
 await soon();
 ev.onReady();
 check('a song stands by on the homepage, silent', took() === `new ${queen} quiet`);
-startMusic(queen);
+startMusic([queen]);
 check('Enter plays it within the tap', took() === 'play');
-startMusic(eminem);
+startMusic([eminem]);
 check('a name tapped plays that act within the tap', took() === `load ${eminem}`);
-startMusic(drake);
+startMusic([drake]);
 check('the last name tapped wins', took() === `load ${drake}`);
 
 // the show opens a few seconds later: the song goes on, and the show hears where it is
@@ -60,24 +60,42 @@ show.load(drake);
 check('picking the same song again starts it over', took() === `load ${drake}`);
 show.destroy();
 check('leaving the show stops the music', took() === 'stop' && poll === null);
-warmMusic(queen); startMusic(queen);
+warmMusic(queen); startMusic([queen]);
 check('and the next Enter is as quick', took() === `cue ${queen}, play` && made === 1);
 
 // a refused song: its other upload, also before the show is there
 stopMusic(); took();
 const faint = 'NU61CbO9u6o', uploads = (id: string) => { const l = [id]; while (SPARE.has(l[l.length - 1]) && l.length < 9) l.push(SPARE.get(l[l.length - 1])!); return l; };
-startMusic(drake); ev.onError();
+startMusic([drake]); ev.onError();
 check('a refused song plays from its other upload at once', took() === uploads(drake).slice(0, 2).map((x) => `load ${x}`).join(', '), uploads(drake).join(' '));
 const show2 = youtubePlayer();
 show2.listen(on); show2.load(show2.pick(drake));
 check('and the show joins that one', took() === '');
 stopMusic(); took();
-warmMusic(faint); ev.onError(); startMusic(faint);
+warmMusic(faint); ev.onError(); startMusic([faint]);
 check('refused while standing by: Enter has the next one ready', took() === `cue ${faint}, cue ${SPARE.get(faint)}, play`);
+stopMusic();
+// a song with no other upload: the act's next one, still before the show is there, and the show opens on that one
+took();
+const alone = SPOTIFY_ARTISTS.map((a) => a.songs.map(([id]) => id)).find((l) => !SPARE.has(l[0]) && !SPARE.has(l[1]))!;
+startMusic(alone); took(); ev.onError(); ev.onError(); // (asked twice before it's given up)
+check("a song that's refused on the way in: the act's next one plays", took() === `load ${alone[0]}, load ${alone[1]}` && songOn(alone) === 1);
+startMusic(alone);
+check('a second tap on the same name changes nothing', took() === '');
+const show3 = youtubePlayer();
+show3.listen(on); show3.load(show3.pick(alone[songOn(alone)]));
+check('and the show opens on the song that is on', took() === '');
+stopMusic(); took();
+// a player that was asked to play and just stands there
+startMusic([queen]); took(); state = -1; at = 0;
+for (let i = 0; i < 9; i++) poll!();
+const waits = took() === '';
+poll!();
+check("a song that doesn't begin is asked again", waits && took() === 'play');
 stopMusic();
 // a video that opens with a film scene starts at the song
 const [film, from] = Object.entries(STARTS)[0];
-took(); startMusic(film);
+took(); startMusic([film]);
 check('a video with a scene before the song starts at the song', took() === `load ${film} from ${from}`);
 const all = new Set(SPOTIFY_ARTISTS.flatMap((a) => a.songs.map(([id]) => id)).flatMap(uploads));
 check('every start point belongs to a song in the set', Object.entries(STARTS).every(([id, s]) => all.has(id) && s > 0 && s < 200), `${Object.keys(STARTS).length}`);

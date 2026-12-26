@@ -12,7 +12,8 @@ import { soundcloudApi } from './soundcloudPlayer';
 export interface PlayerEvents {
   /** the song itself is moving: position and length, seconds (about four times a second) */
   onTime(at: number, length: number): void;
-  onPlaying(on: boolean): void;
+  /** (waiting: it has only run out of data for a moment) */
+  onPlaying(on: boolean, waiting?: boolean): void;
   onEnded(): void;
   /** this song can't be played here (blocked in the visitor's country, taken down, not embeddable) */
   onBlocked(): void;
@@ -60,9 +61,12 @@ function youtubeApi(): Promise<YTApi> {
   }));
 }
 
-const ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3;
+const UNSTARTED = -1, ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3, CUED = 5;
 /** a music video that opens with a scene: where the song itself begins, seconds */
 const startOf = (id: string) => (STARTS as Record<string, number>)[id] ?? 0;
+/** which of these songs an upload belongs to (its own, or one of its spares); -1 when none */
+const songOf = (upload: string, songs: string[]) =>
+  songs.findIndex((s) => { for (let k: string | undefined = s; k; k = SPARE.get(k)) if (k === upload) return true; return false; });
 const QUIET: PlayerEvents = { onTime() {}, onPlaying() {}, onEnded() {}, onBlocked() {}, onNeedsTap() {}, onDead() {} };
 
 export class YouTubePlayer implements MusicPlayer {
@@ -74,6 +78,10 @@ export class YouTubePlayer implements MusicPlayer {
   private last = -1;
   private moving = false;
   private retried = '';
+  /** the act's songs, in order: before the show is there, the next one plays if YouTube refuses this one */
+  private line: string[] = [];
+  /** looks in a row at a song that was asked for but hasn't begun */
+  private idle = 0;
   /** uploads refused a moment ago, and when */
   private refused = new Map<string, number>();
   private on = QUIET;
@@ -100,7 +108,7 @@ export class YouTubePlayer implements MusicPlayer {
             if (!this.go) return;
             if (e.data === ENDED && this.moving) { this.stopMoving(); this.on.onEnded(); }
             // (waiting for data is a pause too: nothing on stage may run ahead of the song)
-            else if (e.data === PAUSED || e.data === BUFFERING) this.stopMoving();
+            else if (e.data === PAUSED || e.data === BUFFERING) this.stopMoving(e.data === BUFFERING);
           },
           onAutoplayBlocked: () => { if (this.go) this.fail('onNeedsTap'); },
           onError: () => {
@@ -121,9 +129,10 @@ export class YouTubePlayer implements MusicPlayer {
   private fail(what: NonNullable<YouTubePlayer['trouble']>) {
     this.trouble = what;
     this.on[what]();
-    // nobody there yet: the song's other upload, at once
-    const spare = SPARE.get(this.want);
-    if (what === 'onBlocked' && this.on === QUIET && spare) this.load(spare);
+    // nobody there yet: the song's other upload at once, then the act's next songs
+    if (what !== 'onBlocked' || this.on !== QUIET) return;
+    const next = SPARE.get(this.want) ?? this.line[songOf(this.want, this.line) + 1];
+    if (next) this.load(this.pick(next));
   }
   private start() {
     const o = { videoId: this.want, startSeconds: startOf(this.want) };
@@ -133,6 +142,10 @@ export class YouTubePlayer implements MusicPlayer {
   /** during an advert the song's own clock stands still, so the show only starts once it moves */
   private look() {
     const t = this.yt?.getCurrentTime?.() ?? 0;
+    // asked to play and still standing there: ask again now and then (it's no trouble to an advert)
+    const state = this.yt?.getPlayerState?.();
+    this.idle = !this.trouble && (state === UNSTARTED || state === CUED) ? this.idle + 1 : 0;
+    if (this.idle && this.idle % 10 === 0) this.yt!.playVideo();
     if (this.yt?.getPlayerState?.() === PLAYING && t > 0.05 && t !== this.last) {
       this.trouble = null;
       if (!this.moving) { this.moving = true; this.on.onPlaying(true); }
@@ -140,15 +153,21 @@ export class YouTubePlayer implements MusicPlayer {
     }
     this.last = t;
   }
-  private stopMoving() {
+  private stopMoving(waiting = false) {
     if (!this.moving) return;
     this.moving = false;
-    this.on.onPlaying(false);
+    this.on.onPlaying(false, waiting);
   }
   /** which of a song's uploads to play: the first one that wasn't refused in the last few minutes */
   pick(id: string): string {
     for (let k: string | undefined = id; k; k = SPARE.get(k)) if (Date.now() - (this.refused.get(k) ?? -Infinity) > 300000) return k;
     return id;
+  }
+  /** start an act's set inside the visitor's tap; if one of its songs is on already, it plays on */
+  startSet(songs: string[]) {
+    if (this.go && songOf(this.want, songs) >= 0) return;
+    this.line = songs.slice(0, 6);
+    this.load(this.pick(songs[0]));
   }
   /** the video that's sounding, or about to */
   get playing() { return this.go ? this.want : ''; }
@@ -174,6 +193,7 @@ export class YouTubePlayer implements MusicPlayer {
     this.go = true;
     this.retried = '';
     this.trouble = null;
+    this.idle = 0;
     this.moving = false;
     this.last = -1;
     this.poll ||= window.setInterval(() => this.look(), 250);
@@ -189,6 +209,7 @@ export class YouTubePlayer implements MusicPlayer {
     this.on = QUIET;
     this.go = this.moving = this.handed = false;
     this.want = '';
+    this.line = [];
     this.trouble = null;
     window.clearInterval(this.poll);
     this.poll = 0;
@@ -212,11 +233,12 @@ export function warmMusic(song: string) {
   const p = youtubePlayer();
   p.cue(p.pick(song));
 }
-/** Start a song now, inside the visitor's tap: the show joins in once it's there. */
-export function startMusic(song: string) {
-  if (onSoundCloud(song)) return void soundcloudApi().catch(() => undefined);
-  const p = youtubePlayer(), id = p.pick(song);
-  if (p.playing !== id) p.load(id);
+/** Start an act's music now, inside the visitor's tap: the show joins in once it's there. */
+export function startMusic(songs: string[]) {
+  if (onSoundCloud(songs[0])) return void soundcloudApi().catch(() => undefined);
+  youtubePlayer().startSet(songs.filter((s) => !onSoundCloud(s)));
 }
+/** Which of an act's songs is on already (the show opens with that one). */
+export const songOn = (songs: string[]) => Math.max(0, kept?.playing ? songOf(kept.playing, songs) : 0);
 /** No show after all. */
 export const stopMusic = () => kept?.destroy();

@@ -43,7 +43,7 @@ let entering = false;
 async function enter(performerId?: string) {
   // the song starts inside the tap, before anything else: the stage joins in when it's there
   // (a name tapped while the show is on its way in is who plays: the last tap counts)
-  startMusic(firstPick().songs[0][0]);
+  startMusic(firstPick().songs.map(([id]) => id));
   if (entering) return;
   entering = true;
   try {
@@ -147,7 +147,7 @@ function doorsMarkup(dj: (typeof SPOTIFY_ARTISTS)[number]) {
     <div class="nd-horizon" aria-hidden="true"></div>
     <div class="nd-doors-text">
       <p class="nd-next"><span>On now</span> ${esc(dj.name)}</p>
-      <p class="nd-fine">${esc(dj.genre)}, ${dj.bpm} BPM</p>
+      <p class="nd-fine">${esc(dj.genre)}</p>
     </div>
     <div class="nd-buffer" aria-hidden="true">
       <div class="nd-buf-arc"><i></i></div>
@@ -187,6 +187,7 @@ if (early.ndEarly) {
     .then((v: { build?: string } | null) => {
       if (!v?.build || v.build === __BUILD_ID__) return;
       if (sessionStorage.getItem(KEY) === v.build) return;
+      if (entering || !root.querySelector('.home')) return; // someone is on their way in: next time
       sessionStorage.setItem(KEY, v.build);
       location.reload();
     })
