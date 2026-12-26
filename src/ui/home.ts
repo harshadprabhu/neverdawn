@@ -2,15 +2,21 @@ import { startHeroCanvas } from './heroCanvas';
 import { startHeroScene, type HeroScene } from './heroScene';
 
 import { SPOTIFY_ARTISTS, type Category } from '../config/spotify';
-import { chooseAct, chooseCategory, loadCategory } from './category';
+import { chooseCategory, loadCategory } from './category';
 import { homeMarkup } from './homeMarkup';
 import { mountSeason } from './seasonal';
 import { onCounts, startCounters } from './counters';
 import { mountSupport } from './support';
 
-export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => void; onPreload: () => void; act?: number | null }) {
+export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string, act?: number) => void; onPreload: () => void; act?: number | null }) {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  root.innerHTML = homeMarkup(opts.act ?? null, today);
+  // the page came with this very markup in it: it stays as it is, where the visitor has it and may be tapping it
+  const act = opts.act ?? null, here = root.querySelector<HTMLElement>(':scope > .home');
+  if (here && (here.dataset.act ?? '') === String(act ?? '')) here.querySelector('.nd-caption')!.textContent = today;
+  else {
+    root.innerHTML = homeMarkup(act, today);
+    window.scrollTo(0, 0);
+  }
 
   // the 3D gate; the 2D night sky stands in where WebGL isn't available
   const sky = root.querySelector<HTMLDivElement>('.nd-sky')!;
@@ -77,15 +83,20 @@ export function renderHome(root: HTMLElement, opts: { onEnter: (id?: string) => 
       chooseCategory(c);
       showKind(c);
     }));
-  showKind(loadCategory());
+  const kind = loadCategory();
+  chooseCategory(kind); // (it may have been picked before this code was there)
+  showKind(kind);
   mountSupport(root.querySelector<HTMLElement>('.home')!, root.querySelector<HTMLElement>('.nd-support')!);
   // each name is a link to the act's own page; a plain click walks straight in
   root.querySelectorAll<HTMLAnchorElement>('[data-dj]').forEach((b) => {
     b.addEventListener('click', (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      chooseAct(+b.dataset.dj!);
-      opts.onEnter();
+      // the first name tapped is the one that opens, and it shows at once
+      if (b.closest('.is-opening')) return;
+      b.classList.add('is-picked');
+      b.closest('.home')!.classList.add('is-opening');
+      opts.onEnter(undefined, +b.dataset.dj!);
     });
     b.addEventListener('pointerenter', opts.onPreload, { once: true });
     b.addEventListener('focus', opts.onPreload, { once: true });

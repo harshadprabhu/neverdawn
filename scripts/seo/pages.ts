@@ -9,7 +9,7 @@
  *
  * Link previews: public/og/<act>.jpg (1200x630), or og/neverdawn.jpg where an act has none.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { CATEGORIES, SPOTIFY_ARTISTS, categoryOf, type SpotifyArtist } from '../../src/config/spotify';
 import { ORIGIN, TITLE } from '../../src/config/site';
 import { slug } from '../../src/config/slug';
@@ -18,6 +18,8 @@ import { homeMarkup, lineUp } from '../../src/ui/homeMarkup';
 const DIST = new URL('../../dist/', import.meta.url);
 const read = (f: string) => readFileSync(new URL(f, DIST), 'utf8');
 const write = (f: string, text: string) => writeFileSync(new URL(f, DIST), text);
+/** the built file of one of the site's fonts (src/fonts) */
+const font = (name: string) => { const f = readdirSync(new URL('assets/', DIST)).find((x) => x.startsWith(`${name}-`) && x.endsWith('.woff2')); if (!f) throw new Error(`no ${name} font in the build`); return f; };
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
 const day = new Date().toISOString().slice(0, 10);
@@ -113,20 +115,24 @@ const about: Page = {
 const built = read('index.html');
 const HEAD = /<!--head-->[\s\S]*?<!--\/head-->/, BODY = /<div id="root">[\s\S]*?<\/div><!--\/root-->/;
 if (!HEAD.test(built) || !BODY.test(built)) throw new Error('index.html has lost its <!--head--> or root markers');
-const page = (p: Page, body: string) => built.replace(HEAD, () => head(p)).replace(BODY, () => `<div id="root">${body}</div>`);
-write('index.html', page(main, homeMarkup()));
+// (without JavaScript every list shows)
+const EVERY = '<noscript><style>[data-bill][hidden] { display: flex !important; }</style></noscript>';
+const text = `<link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/${font('instrument-sans')}" />`;
+const page = (p: Page, body: string, then = '') => built.replace(HEAD, () => `${head(p)}\n${text}`).replace(BODY, () => `<div id="root">${body}</div>${then}${EVERY}`);
+// the main page opens with the kind of act picked on an earlier visit, before it's first drawn
+write('index.html', page(main, homeMarkup(), '<script>ndKind()</script>'));
 SPOTIFY_ARTISTS.forEach((a, i) => write(`${slug(a.name)}.html`, page(actPage(a), homeMarkup(i))));
 
 const shell = built.slice(built.indexOf('<link rel="icon"'), built.indexOf('<!--/icons-->'));
-const fonts = built.match(/<link href="https:\/\/fonts[^>]*>/)![0];
+const face = (name: string, weight: string, file: string) => `@font-face{font-family:'${name}';font-weight:${weight};font-display:swap;src:url(assets/${file}) format('woff2')}`;
 write('about.html', `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 ${head(about)}
-${shell}${fonts}
-<style>
+${shell}<style>
+${face('Big Shoulders Display', '100 900', font('big-shoulders'))}${face('Instrument Sans', '400 700', font('instrument-sans'))}
 body{margin:0;background:#07061a;color:#ece9ff;font:17px/1.6 'Instrument Sans',system-ui,sans-serif}
 main,header{max-width:66ch;margin:0 auto;padding:0 20px}
 header{padding-top:24px}

@@ -20,7 +20,6 @@ if (pageAct !== null) chooseAct(pageAct);
 
 function showHome() {
   disposeView?.();
-  window.scrollTo(0, 0);
   disposeView = renderHome(root, { onEnter: enter, onPreload: preload, act: pageAct });
   // once the page has settled, the first song stands by in the player, so Enter starts it at once
   window.clearTimeout(settled);
@@ -40,11 +39,12 @@ function preload() {
 }
 
 let entering = false;
-async function enter(performerId?: string) {
-  // the song starts inside the tap, before anything else: the stage joins in when it's there
-  // (a name tapped while the show is on its way in is who plays: the last tap counts)
-  startMusic(firstPick().songs.map(([id]) => id));
+async function enter(performerId?: string, act?: number) {
+  // the first tap counts: on a slow phone people tap again, and the next name over isn't who they asked for
   if (entering) return;
+  if (act !== undefined) chooseAct(act);
+  // the song starts inside the tap, before anything else: the stage joins in when it's there
+  startMusic(firstPick().songs.map(([id]) => id));
   entering = true;
   try {
     await enterShow(performerId);
@@ -172,10 +172,7 @@ showHome();
 // Enter or a name was tapped before this code had arrived (index.html notes which)
 const early = window as unknown as { ndReady?: boolean; ndEarly?: string };
 early.ndReady = true;
-if (early.ndEarly) {
-  if (early.ndEarly !== 'enter') chooseAct(+early.ndEarly);
-  void enter();
-}
+if (early.ndEarly) void enter(undefined, early.ndEarly === 'enter' ? undefined : +early.ndEarly);
 
 // ---- stale-copy check -------------------------------------------------------------------
 // If the live site has a newer build than the one this page loaded (a phone holding an old

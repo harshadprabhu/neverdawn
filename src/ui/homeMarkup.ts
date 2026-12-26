@@ -31,14 +31,18 @@ function setlist(a: SpotifyArtist): string {
     </section>`;
 }
 
-/** act = the act this page is about (its own address, like /eminem); none = the main page */
+/**
+ * act = the act this page is about (its own address, like /eminem); none = the main page.
+ * One kind of act shows at a time, here as well: the page a visitor can see before the code is there must be the
+ * page they get, or names move away under a finger.
+ */
 export function homeMarkup(act: number | null = null, today = ''): string {
-  const a = act === null ? null : SPOTIFY_ARTISTS[act];
+  const a = act === null ? null : SPOTIFY_ARTISTS[act], on: Category = a ? categoryOf(a) : 'dj';
   // DJs, bands or rap: the same choice sits by Enter and over the lineup
-  const kinds = (where: string) => `<div class="nd-kinds" role="group" aria-label="${where}">${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}">${c.label}</button>`).join('')}</div>`;
+  const kinds = (where: string) => `<div class="nd-kinds" role="group" aria-label="${where}">${CATEGORIES.map((c) => `<button type="button" data-kind="${c.id}" aria-pressed="${c.id === on}">${c.label}</button>`).join('')}</div>`;
   const word = (tag: string) => `<${tag} class="nd-word"${tag === 'h1' ? '' : ' role="img"'} aria-label="Neverdawn">NEVER<span>DAWN</span></${tag}>`;
   return `
-  <div class="home nd">
+  <div class="home nd"${a ? ` data-act="${act}"` : ''}>
     <div class="nd-sky" aria-hidden="true"><canvas class="nd-gl"></canvas></div>
     <section class="nd-hero">
       <header class="nd-top">
@@ -61,7 +65,7 @@ export function homeMarkup(act: number | null = null, today = ''): string {
 ${a ? setlist(a) : ''}
     <section id="lineup" class="nd-lineup" aria-label="Tonight's lineup">
       <header class="nd-head"><h2>Tonight</h2><p class="nd-caption" aria-live="polite">${today}</p>${kinds("Show in the lineup")}</header>
-      ${CATEGORIES.map((c) => `<ul class="nd-poster" data-bill="${c.id}">${billed(c.id).map(([x, i]) => `
+      ${CATEGORIES.map((c) => `<ul class="nd-poster" data-bill="${c.id}"${c.id === on ? '' : ' hidden'}>${billed(c.id).map(([x, i]) => `
         <li><a class="nd-act${x.tribute ? ' is-tribute' : ''}" href="${slug(x.name)}" data-dj="${i}">${esc(x.name)}</a></li>`).join('')}
       </ul>`).join('')}
     </section>

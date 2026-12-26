@@ -37,6 +37,8 @@ export default defineConfig({
     target: 'es2020',
     sourcemap: false,
     minify: true,
+    // the poster face goes into the stylesheet (see styles.css), everything else stays a file
+    assetsInlineLimit: (file) => file.endsWith('big-shoulders-900.woff2'),
     rollupOptions: {
       external: [/^three($|\/)/],
     },

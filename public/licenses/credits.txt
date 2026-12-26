@@ -18,5 +18,9 @@ Movement
   Walks: The 100STYLE Dataset, Ian Mason, CC BY 4.0, https://ianxmason.github.io/100style (put on our own skeleton and cut)
   Dances and gestures: CMU Graphics Lab Motion Capture Database, http://mocap.cs.cmu.edu, created with funding from NSF EIA-0196217
 
+Lettering
+  Big Shoulders Display, Copyright 2019 The Big Shoulders Project Authors; Instrument Sans, Copyright 2022 The Instrument Sans
+  Project Authors; SIL Open Font License 1.1 (ofl.txt)
+
 Song timing: LRCLIB, https://lrclib.net
 3D engine: three.js, MIT licence, https://threejs.org

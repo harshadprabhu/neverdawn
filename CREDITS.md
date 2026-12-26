@@ -19,6 +19,7 @@
 - **Dances and gestures:** the CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu), created with funding from NSF
   EIA-0196217, free for all uses; put on our own skeleton.
 - **Sitting, drumming and a few short poses:** motion capture from Microsoft Rocketbox (MIT, as above).
+- **Lettering:** Big Shoulders Display and Instrument Sans (SIL Open Font License 1.1, served at `licenses/ofl.txt`), from `src/fonts`.
 - **3D engine:** three.js (MIT).
 - **Music:** plays from each DJ's own SoundCloud through SoundCloud's player. Neverdawn hosts no audio.
 

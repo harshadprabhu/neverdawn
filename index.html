@@ -11,16 +11,19 @@
 <link rel="manifest" href="/site.webmanifest" />
 <!--/icons-->
 <meta name="theme-color" content="#05050a" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
   "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
 } }
 </script>
-<script>addEventListener('click',function(e){var t=!window.ndReady&&!(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)&&e.target.closest&&e.target.closest('[data-enter],[data-dj]');if(t){window.ndEarly=t.getAttribute('data-dj')||'enter';e.preventDefault()}},true)</script>
+<!-- until the code is there: the kinds switch, and the first name (or Enter) tapped is kept, and shown to be kept (main.ts goes on from there) -->
+<script>(function(d,w){var K='neverdawn.kind.v2';
+function show(k){d.querySelectorAll('[data-bill]').forEach(function(u){u.hidden=u.dataset.bill!==k});d.querySelectorAll('[data-kind]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.kind===k)})}
+w.ndKind=function(){try{var k=localStorage.getItem(K);if(d.querySelector('[data-bill="'+k+'"]'))show(k)}catch(e){}};
+addEventListener('click',function(e){if(w.ndReady||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;var t=e.target.closest&&e.target.closest('[data-enter],[data-dj],[data-kind]');if(!t)return;e.preventDefault();
+if(t.dataset.kind){show(t.dataset.kind);try{localStorage.setItem(K,t.dataset.kind)}catch(e){}return}
+if(w.ndEarly)return;w.ndEarly=t.dataset.dj||'enter';t.classList.add('is-picked');t.closest('.home').classList.add('is-opening')},true)})(document,window)</script>
 </head>
 <body>
 <div id="root"><div class="boot">NEVERDAWN</div></div><!--/root-->
