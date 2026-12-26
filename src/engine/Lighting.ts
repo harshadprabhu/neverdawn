@@ -29,7 +29,7 @@ function rowOf(geo: THREE.BufferGeometry, mat: THREE.Material, n: number) {
   mesh.frustumCulled = false;
   return { mesh, tint };
 }
-const _m = new THREE.Matrix4(), _part = new THREE.Matrix4(), _q = new THREE.Quaternion(), _one = new THREE.Vector3(1, 1, 1), _o = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _glow = new THREE.Color();
+const _to = new THREE.Vector3(), _m = new THREE.Matrix4(), _part = new THREE.Matrix4(), _q = new THREE.Quaternion(), _one = new THREE.Vector3(1, 1, 1), _o = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _glow = new THREE.Color();
 /** standing at `at`, its +z along `dir` */
 const aimed = (at: THREE.Vector3, dir: THREE.Vector3, size = _one) => _m.compose(at, _q.setFromRotationMatrix(_m.lookAt(dir, _o, _up)), size);
 
@@ -113,6 +113,13 @@ export class Lighting {
   /** the picture shows the whole stage: more light from the front, so that the ones who don't lead are seen from there too */
   wide = false;
   private wash = 0;
+  /** somebody out there points at a spot: the moving lights turn to it, as much as `k` (0..1), brighter with `up` */
+  readonly called = { at: new THREE.Vector3(), k: 0, up: 0, until: -1 };
+  /** look there for a moment */
+  call(at: THREE.Vector3, until: number) {
+    this.called.at.copy(at);
+    this.called.until = until;
+  }
 
   constructor(private readonly show: Show, beamCount: number, laserCount: number, shadows = false) {
     // ---- real lights (few, so mobile GPUs cope) --------------------------------
@@ -272,11 +279,14 @@ export class Lighting {
     const e = f.energy;
     const pal = this.show.palette;
     let pool = 0;
-    const flash = u.uFlash.value;
+    const flash = u.uFlash.value, asked = this.called, on = time < asked.until ? 1 : 0;
+    asked.k += (on - asked.k) * (1 - Math.exp(-dt * (on ? 12 : 3)));
 
     for (const fx of this.fixtures) {
       this.aim(fx, f, time, this.tmp);
-      fx.dir.lerp(this.tmp, 1 - Math.exp(-dt * (f.state === 'drop' ? 9 : 4))).normalize();
+      const calls = fx.kind === 'sky' ? 0 : asked.k;
+      if (calls > 0.02) this.tmp.lerp(_to.copy(asked.at).sub(fx.head).normalize(), calls);
+      fx.dir.lerp(this.tmp, 1 - Math.exp(-dt * (calls > 0.5 ? 11 : f.state === 'drop' ? 9 : 4))).normalize();
 
       // colour: alternate palette per fixture, white on drop beats
       const ci = (fx.index + Math.floor(f.beatCount / 4)) % Math.max(1, pal.length - 3);
@@ -291,6 +301,7 @@ export class Lighting {
       else k = 0.18 + 0.45 * f.bass * e + 0.45 * f.beatPulse * e + flash * 0.5;
       // in a build the beams brighten and chase toward the drop
       if (f.state === 'build') k = 0.2 + 0.7 * f.buildUp * (0.5 + 0.5 * Math.sin(this.sweepT * (6 + 14 * f.buildUp) + fx.index));
+      if (calls > 0.02) k = Math.max(k, calls * (0.3 + 0.36 * asked.up * (0.75 + 0.25 * Math.sin(this.sweepT * (5 + 13 * asked.up) + fx.index))));
       // instant attack, smooth release: a kick hits the beams on the beat, not a few frames after it
       fx.intensity = k > fx.intensity ? k : fx.intensity + (k - fx.intensity) * (1 - Math.exp(-dt * 14));
       // the head's +z points along the beam
@@ -307,7 +318,7 @@ export class Lighting {
         const tHit = -p.y / fx.dir.y;
         if (tHit < BEAM_LEN * 1.1) {
           const hx = p.x + fx.dir.x * tHit, hz = p.z + fx.dir.z * tHit;
-          u.uPools.value[pool].set(hx, hz, Math.max(0.6, tHit * Math.tan(fx.halfAngle) * 1.4), fx.intensity * 1.6);
+          u.uPools.value[pool].set(hx, hz, Math.max(0.6, tHit * Math.tan(fx.halfAngle) * 1.4), fx.intensity * (1.6 - 1.2 * calls));
           u.uPoolCol.value[pool].copy(fx.color);
           pool++;
         }

@@ -206,6 +206,19 @@ export class Pyro {
     this.launch(time, count);
   }
 
+  /** One shell that bursts at a place somebody pointed at: it is nearly there already when they do. */
+  burstAt(at: THREE.Vector3, time: number) {
+    const s = this.nextShell++ % SHELLS, pal = this.show.palette;
+    this.shellT[s] = time - 0.95;
+    this.shellPos[s].copy(at);
+    this.shellCol[s].copy(pal[this.nextShell % 3] ?? new THREE.Color(1, 1, 1)).lerp(new THREE.Color(1, 1, 1), 0.2);
+  }
+
+  /** the spark machines at the front of the stage */
+  fountains(time: number) {
+    if (time - this.sparkMat.uniforms.uFire.value > 1.5) this.sparkMat.uniforms.uFire.value = time;
+  }
+
   private launch(time: number, count: number) {
     const pal = this.show.palette;
     for (let i = 0; i < count; i++) {

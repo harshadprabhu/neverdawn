@@ -104,6 +104,8 @@ export interface Wish {
   /** which way to face once there, or all along (`strafe`) */
   face: number;
   strafe: boolean;
+  /** with somebody: they keep facing that way, whatever the recording turns to */
+  keen?: boolean;
   /** has to be at the very spot */
   exact: boolean;
   /** the music: beats since it began, and how fast; 0 when it's quiet */
@@ -369,8 +371,8 @@ export class Mover {
       // on the spot: wherever the recording wanders, it comes back; most of it while the feet are moving anyway
       const slack = w.exact ? 0.04 : 0.3, over = Math.max(0, far - slack), pull = Math.min(over, over * (w.exact ? 3 : 0.5 + 6 * step) * dt);
       if (far > 1e-4) { mx += (gx / far) * pull; mz += (gz / far) * pull; }
-      const turned = cut.off !== undefined ? cut.off + wrap(place(next, 2) - root[cut.from * 3 + 2]) : wrap(place(next, 2) - root[cut.from * 3 + 2]), to = w.face + THREE.MathUtils.clamp(turned, -0.9, 0.9) * 0.75;
-      more = THREE.MathUtils.clamp(wrap(to - this.yaw) * (1 - Math.exp(-2.6 * dt)), -2.1 * dt, 2.1 * dt);
+      const turned = cut.off !== undefined ? cut.off + wrap(place(next, 2) - root[cut.from * 3 + 2]) : wrap(place(next, 2) - root[cut.from * 3 + 2]), to = w.face + THREE.MathUtils.clamp(turned, -0.9, 0.9) * (w.keen ? 0.15 : 0.75);
+      more = THREE.MathUtils.clamp(wrap(to - this.yaw) * (1 - Math.exp(-2.6 * dt)), -2.1 * dt, 2.1 * dt) - (w.keen ? 0.8 * own : 0);
     }
     // nobody spins like a top
     if (more * own > 0) more = Math.sign(more) * Math.max(0, Math.min(Math.abs(more), 3 * dt - Math.abs(own)));

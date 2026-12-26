@@ -19,6 +19,7 @@ import { loadPrefs, savePrefs } from './prefs';
 import { isPhone, isTablet } from './device';
 import { lineupCards } from './lineup';
 import { SingAlong } from './singAlong';
+import { mountPhoto, PHOTO_CARD, sizeOf } from './photo';
 import { CATEGORIES, SPARE, SPOTIFY_ARTISTS, categoryOf, onSoundCloud, scoreId, watchUrl, type Category, type SpotifyArtist } from '../config/spotify';
 import { indexesIn, pickAct, saveCategory, stepAct } from './category';
 
@@ -42,6 +43,7 @@ const QUALS: (QualityLevel | 'auto')[] = ['auto', 'low', 'medium', 'high', 'ultr
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 const ICON = {
+  photo: '<svg viewBox="0 0 24 24"><path d="M3 8.5h4L8.6 6h6.8L17 8.5h4V19H3z"/><circle cx="12" cy="13.4" r="3.3"/></svg>',
   full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   gear: '<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -96,6 +98,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
     </div>
     <nav class="view-rail glass" aria-label="Camera view">
       ${CAMS.map(([m, l, s]) => `<button data-cam="${m}" aria-label="${l}" title="${l} (C cycles)">${CAM_ICON[m]}<span>${s}</span></button>`).join('')}
+      <button class="photo-btn" data-act="photo" aria-label="Take a photo" title="Take a photo (P)">${ICON.photo}<span>Photo</span></button>
     </nav>
     <div class="phone-sheet glass" role="dialog" aria-label="Menu" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
@@ -106,7 +109,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <button class="sheet-row" data-proxy="settings">${ICON.gear}<span>Sound and graphics</span></button>
       <button class="sheet-row" data-proxy="exit">${ICON.close}<span>Leave the festival</span></button>
     </div>
-    <div class="hint glass">${isPhone() ? 'Cameras are on the right. In Free, swipe to look around.' : 'Cameras are on the right. In Free, drag to look around and scroll to zoom.'}</div>
+    <div class="hint glass">${isPhone() ? 'Tap the stage or a performer. Hold and let go for more.' : 'Click the stage or a performer. Hold and let go for more.'}</div>
     <div class="toast glass" hidden></div>
     <div class="scrim" hidden></div>
     <div class="panel glass settings-panel" role="dialog" aria-label="Settings" hidden>
@@ -120,7 +123,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <div class="seg wide quals">${QUALS.map((q) => `<button data-q="${q}">${cap(q)}</button>`).join('')}</div>
       <p class="fine perf"></p>
       <label class="check"><input type="checkbox" id="reduce-flash"> Reduce flashing lights</label>
-      <p class="fine">Keyboard: Space play or pause · C camera · F full screen · H hide controls</p>
+      <p class="fine">Keyboard: Space play or pause · C camera · P photo · F full screen · H hide controls</p>
     </div>
     <div class="panel glass music-panel" role="dialog" aria-label="Tonight's lineup" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
@@ -131,6 +134,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       <div class="lineup" role="listbox" aria-label="Acts">${lineupCards()}
       </div>
     </div>
+    ${PHOTO_CARD}
+    <div class="shutter" aria-hidden="true"></div>
     <div class="sing-along" aria-live="off" hidden></div>
     <div class="player slim" hidden>
       <button class="pl-sing" role="switch" aria-checked="false">Sing along<i aria-hidden="true"></i></button>
@@ -224,7 +229,8 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
   // Their models are unpacked as they arrive, once the stage's first frame is up.
   holdParsing(Promise.race([engine.firstFrame, sleep(10000)]));
   const disposeHud = wantsPerfHud() ? mountPerfHud(document.body, engine, () => isPlaying) : null;
-  const hintTimer = window.setTimeout(() => hint.remove(), 9000);
+  // (counted from when there is something to see)
+  let hintTimer = 0;
 
   // ---- now playing / state ------------------------------------------------------
   const stateEl = $<HTMLSpanElement>('.state');
@@ -687,7 +693,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       loader.hidden = true;
       showToast(`Couldn't load the full crowd (${(e as Error)?.message ?? e}). Showing the simple one.`, 7000);
     });
-  void Promise.all([characters, engine.studioReady, actReady]).then(() => { showOpen = true; opts.onShowReady?.(); });
+  void Promise.all([characters, engine.studioReady, actReady]).then(() => { showOpen = true; hintTimer = window.setTimeout(() => hint.remove(), 10000); opts.onShowReady?.(); });
 
 
   // ---- spectrum strip ---------------------------------------------------------------
@@ -718,6 +724,33 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       closeMenusForShow();
     }));
 
+  // ---- a photo of the show ----
+  const photoCard = $<HTMLDivElement>('.photo-card'), photo = mountPhoto(photoCard), shutter = $<HTMLDivElement>('.shutter');
+  let taking = false;
+  const takePhoto = async () => {
+    if (taking || !showOpen) return;
+    taking = true;
+    try {
+      const a = SPOTIFY_ARTISTS[current], own = audio.sourceKind === 'file', size = sizeOf(holder.clientWidth, holder.clientHeight, isPhone());
+      const pic = engine.photo(size.w, size.h);
+      if (!reduce.checked) shutter.animate([{ opacity: 0.75 }, { opacity: 0 }], { duration: 320, easing: 'ease-out' });
+      closeAll();
+      await photo.show(pic, { artist: a.name, song: own ? audio.trackTitle : a.songs[songIndex]?.[1] ?? '' });
+    } catch {
+      showToast("The photo didn't work this time. Try once more.");
+    } finally {
+      taking = false;
+    }
+  };
+  $<HTMLButtonElement>('[data-act="photo"]').addEventListener('click', () => void takePhoto());
+
+  // ---- touching the stage ----
+  // (a phone gives a small knock back)
+  engine.onTouch = (what, much) => {
+    hint.remove();
+    try { navigator.vibrate?.(what === 'fire' ? 20 + Math.round(60 * much) : what === 'hold' ? 6 : 10); } catch { /* not on this one */ }
+  };
+
   // ---- phone layout -------------------------------------------------------------------
   const sheet = $<HTMLDivElement>('.phone-sheet');
   const layout = () => {
@@ -740,9 +773,9 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
 
   // ---- closing menus: Close button, tap outside, swipe down, Esc, and the phone's Back --
   const scrim = $<HTMLDivElement>('.scrim');
-  const overlays = [panel, musicPanel, sheet];
+  const overlays = [panel, musicPanel, sheet, photoCard];
   const anyOpen = () => overlays.some((o) => !o.hidden);
-  const closeAll = () => { togglePanel(false); toggleMusic(false); openSheet(false); };
+  const closeAll = () => { togglePanel(false); toggleMusic(false); openSheet(false); photoCard.hidden = true; };
   closeMenusForShow = closeAll;
   let backEntry = false;
   const syncOverlays = () => {
@@ -804,6 +837,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
       const order = CAMS.map((c) => c[0]);
       setCam(order[(order.indexOf(engine.rig.mode) + 1) % order.length], true);
     } else if (k === 'f') void toggleFull();
+    else if (k === 'p') void takePhoto();
     else if (k === 'h') exp.classList.toggle('idle');
     else if (e.key === 'Escape') togglePanel(false);
   };
@@ -811,6 +845,7 @@ export function mountExperience(root: HTMLElement, performer: PerformerConfig, o
 
   return () => {
     gone = true;
+    photo.forget();
     music?.destroy();
     awake.stop();
     window.clearTimeout(slow);

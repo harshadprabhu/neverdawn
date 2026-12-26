@@ -125,12 +125,17 @@ export class Show {
       u.uColC.value.lerp(pc, k);
     }
 
-    // Flash on strong beats in a drop, rate-limited (≤ 3 per second)
+    // Flash on strong beats in a drop, rate-limited (≤ 3 per second; see `flashed`)
     if (f.beat && f.state === 'drop' && !this.reduceFlashing && time - this.lastFlash > 0.34) {
       u.uFlash.value = 0.6 + 0.4 * f.dropPulse;
       this.lastFlash = time;
     }
     u.uFlash.value *= Math.exp(-dt * 10);
+  }
+
+  /** something else has just lit everything up: the next beat leaves it at that, so the two never add up to a white screen */
+  flashed(time: number) {
+    this.lastFlash = time + 0.2;
   }
 }
 

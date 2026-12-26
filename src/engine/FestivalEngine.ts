@@ -14,7 +14,10 @@ import type { AudioFeatures } from '../audio/Analyzer';
 import type { PerformerConfig } from '../config/performers';
 import { QUALITY_ORDER, settingsFor, type QualityLevel, type QualitySettings } from '../config/quality';
 import { Booth } from './Booth';
-import { CameraRig, type CameraMode } from './CameraRig';
+import { CameraRig, sideOf, type CameraMode } from './CameraRig';
+import { STAYS } from './hail';
+import { nextBurst, spotOf, Touch, type Spot } from './touch';
+import { nearestTo, type Someone } from './pick';
 import { Crowd } from './Crowd';
 import { Lighting } from './Lighting';
 import { Particles } from './Particles';
@@ -129,6 +132,7 @@ export class FestivalEngine {
   private performer!: Performer | RealPerformer;
   private crowd!: Crowd | RealCrowd;
   private pyro!: Pyro;
+  private touch!: Touch;
   private assets: { dj: GLTF | null; crowd: GLTF[] } | null = null;
   readonly autopilot = new AutoPilot();
   /** 'audio' = analyse what's playing; 'autopilot' = generic clock (used while Spotify plays) */
@@ -182,6 +186,12 @@ export class FestivalEngine {
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
     this.camera.position.set(0, 1.7, 9);
     this.rig = new CameraRig(this.camera, this.renderer.domElement);
+    Object.assign(this.rig.pressed, {
+      tap: (x: number, y: number, finger: boolean) => this.touched(x, y, finger),
+      hold: (x: number, y: number) => { this.held = { at: this.spotAt(x, y).at, k: 0 }; },
+      carry: (x: number, y: number) => this.held?.at.copy(this.spotAt(x, y).at),
+      let: (_x: number, _y: number, off: boolean) => this.letGo(off),
+    });
 
     this.envRT = makeEnvironment(this.renderer);
     this.scene.environment = this.envRT.texture;
@@ -214,6 +224,7 @@ export class FestivalEngine {
     this.mega = new MegaStage(this.show, { flags: q.flags, towerLasers: q.towerLasers });
     this.fx = new ShowFx(this.show, { fixtures: q.beamFans, sheets: q.laserSheets, phones: q.phones });
     this.pyro = new Pyro(this.show);
+    this.touch = new Touch(this.show, this.qualityLevel === 'low' ? 120 : 220, q.bloom ? 0.4 : 1);
     this.lighting = new Lighting(this.show, q.beams, q.lasers, q.shadows);
     this.renderer.shadowMap.enabled = q.shadows;
     this.renderer.shadowMap.autoUpdate = q.shadowEvery === 1;
@@ -250,7 +261,7 @@ export class FestivalEngine {
       })
       .catch(() => undefined);
     void Promise.all([boothIn, paIn]).then(() => this.studioDone());
-    this.scene.add(this.stage.group, this.mega.group, this.fx.group, this.booth.group, this.lighting.group, this.particles.group, this.speakers.group, this.pyro.group);
+    this.scene.add(this.stage.group, this.mega.group, this.fx.group, this.booth.group, this.lighting.group, this.particles.group, this.speakers.group, this.pyro.group, this.touch.group);
     if (this.act) {
       const text = (this.act.message ?? this.act.name).toUpperCase();
       this.stage.setText(text, !!this.act.message);
@@ -670,8 +681,11 @@ export class FestivalEngine {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     this.resized = false;
+    this.shape(w, h, Math.min(window.devicePixelRatio || 1, this.q.pixelRatioCap) * this.sharpness);
+  }
+
+  private shape(w: number, h: number, pr: number) {
     const q = this.q;
-    const pr = Math.min(window.devicePixelRatio || 1, q.pixelRatioCap) * this.sharpness;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -686,6 +700,7 @@ export class FestivalEngine {
     // point sprites are sized in pixels: keep them consistent across screen sizes
     this.particles?.setScale((h * pr) / 900);
     this.pyro?.setScale((h * pr) / 900);
+    this.touch?.setScale((h * pr) / 900);
     this.fx?.setScale((h * pr) / 900);
     this.snow?.setScale((h * pr) / 900);
   }
@@ -809,6 +824,139 @@ export class FestivalEngine {
     this.hype(6);
   }
 
+  // ---- the visitor's own hand on the show: a tap, a hold, a tap on one of the performers ----------------
+  /** something was touched: a performer (who), or a place */
+  onTouch: ((what: 'performer' | 'place' | 'hold' | 'fire', much: number) => void) | null = null;
+  private taps = 0;
+  private held: { at: THREE.Vector3; k: number } | null = null;
+  private readonly guestHead = new THREE.Vector3();
+  private following: (() => void) | null = null;
+
+  private rayAt(x: number, y: number) {
+    this.camera.updateMatrixWorld();
+    const c = new THREE.Raycaster();
+    c.setFromCamera(new THREE.Vector2(x, y), this.camera);
+    return c.ray;
+  }
+  private spotAt(x: number, y: number): Spot {
+    return spotOf(this.rayAt(x, y));
+  }
+
+  /** everybody on stage there is to pick, with the place of the head and the feet */
+  private onStage(): (Someone & { greet: (after: number) => void; head: (out: THREE.Vector3) => void; far: number; rise: number; least: number; fov: number })[] {
+    const eye = this.camera.position;
+    if (this.band) {
+      const band = this.band;
+      return band.members.map((m) => {
+        const role = m.spec.role, sits = role === 'drums', gear = role === 'keys' || role === 'dj';
+        return {
+          top: m.bone.head.getWorldPosition(new THREE.Vector3()), foot: m.group.position, greet: (after) => band.greet(m, eye, this.time + after), head: (out) => void m.bone.head.getWorldPosition(out),
+          // (over the drums and round the cymbals; over the keys)
+          far: sits ? 3 : gear ? 2.8 : 2.6, rise: sits ? 0.62 : gear ? 0.25 : -0.02, least: sits ? 0.5 : 0, fov: sits ? 40 : 36,
+        };
+      });
+    }
+    const p = this.performer;
+    if (!(p instanceof RealPerformer)) return [];
+    return [{ top: p.headAt(new THREE.Vector3()), foot: p.group.position, greet: (after) => p.greet(eye, this.time + after), head: (out) => void p.headAt(out), far: 2.7, rise: 0.12, least: 0, fov: 38 }];
+  }
+
+  private touched(x: number, y: number, finger: boolean) {
+    const all = this.onStage(), size = { w: this.container.clientWidth, h: this.container.clientHeight };
+    const i = nearestTo(x, y, all, this.camera, size, finger);
+    if (i >= 0) {
+      const one = all[i], head = this.guestHead, eye = this.camera.position;
+      const there = !!this.following && this.rig.with === head && one.top.distanceTo(head) < 0.4;
+      if (!there) {
+        this.rig.leave();
+        one.head(head);
+        this.following = () => one.head(head);
+        // (held upright a phone shows more above and below: a step closer)
+        const far = one.far * (this.camera.aspect < 1 ? 0.84 : 1), round = sideOf(head, eye, far, all.filter((o) => o !== one).map((o) => o.foot), one.least);
+        this.rig.visit({ head, round, away: far, rise: one.rise, fov: one.fov }, STAYS + 0.6);
+      } else this.rig.visit({ head, round: 0, away: one.far, rise: one.rise, fov: one.fov }, STAYS + 0.6);
+      // (they look up at once; the hand comes as the camera gets there)
+      one.greet(there ? 0 : 0.6);
+      this.onTouch?.('performer', 1);
+      return;
+    }
+    const spot = this.spotAt(x, y);
+    if (spot.on === 'sky') this.pyro.burstAt(spot.at, this.time);
+    else {
+      const near = all.some((o) => Math.hypot(o.foot.x - spot.at.x, o.foot.z - spot.at.z) < 1.3), is = nextBurst(this.taps++, spot.on, near);
+      this.touch.fire(spot.at, is, this.time, this.sizeAt(spot.at));
+      this.lighting.call(spot.at, this.time + 1.1);
+    }
+    this.onTouch?.('place', 1);
+  }
+
+  /** seen from far off (high over the grounds) it all goes off bigger, or nobody would see it */
+  private sizeAt(at: THREE.Vector3) {
+    return THREE.MathUtils.clamp(this.camera.position.distanceTo(at) / 15, 0.9, 4.5);
+  }
+
+  /** the finger is down: the lights come to it, and the whole show builds up for as long as it stays */
+  private gather(dt: number) {
+    this.following?.();
+    if (!this.rig.with) this.following = null;
+    const h = this.held, source = this.featureSource === 'audio' ? this.audio.analyzer : this.autopilot;
+    if (h) {
+      if (!h.k) this.onTouch?.('hold', 0);
+      h.k = Math.min(1, h.k + dt / 2.6);
+      this.lighting.call(h.at, this.time + 0.2);
+      this.rig.steady = 'held';
+    }
+    this.lighting.called.up += ((h?.k ?? 0) - this.lighting.called.up) * (1 - Math.exp(-dt * 6));
+    source.swell = h ? 0.12 + 0.88 * h.k : 0;
+    this.touch.gather(h?.at ?? null, h ? 0.25 + 0.75 * h.k : 0);
+  }
+
+  /** ... and lets go: all of it at once, as much as was gathered */
+  private letGo(off: boolean) {
+    const h = this.held;
+    this.held = null;
+    this.rig.steady = h && !off && h.k > 0.55 ? 'wide' : null;
+    if (!h || off) return;
+    const { at, k } = h, size = this.sizeAt(at) * (0.9 + 0.5 * k), low = at.y < 14;
+    if (low) {
+      this.touch.fire(at, 'light', this.time, size);
+      this.touch.fire(at, 'confetti', this.time, size);
+      if (at.y >= STAGE.floorY && at.z < STAGE.frontZ && k > 0.3) {
+        const all = this.onStage(), z = Math.max(at.z, -13);
+        for (const s of k > 0.7 ? [-1, 0, 1] : [0]) {
+          const x = at.x + 2.4 * s;
+          if (!all.some((o) => Math.hypot(o.foot.x - x, o.foot.z - z) < 1.6)) this.touch.fire(new THREE.Vector3(x, STAGE.floorY, z), 'flame', this.time, size * (s ? 0.8 : 1));
+        }
+      }
+    } else this.pyro.burstAt(at, this.time);
+    this.show.flashed(this.time);
+    this.lighting.call(at, this.time + 0.5);
+    this.pyro.fountains(this.time);
+    // (a full one is a drop of its own: fireworks, jets, flames, the band and the crowd with it)
+    if (k > 0.55) this.hype(1.5 + 3 * k);
+    else this.pyro.celebrate(this.time, 1 + Math.round(4 * k));
+    this.onTouch?.('fire', k);
+  }
+
+  /** One clean picture of the show as it is now, in a size of its own: no buttons on it, and nothing on screen moves for it. */
+  photo(w: number, h: number): HTMLCanvasElement {
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    try {
+      this.shape(w, h, 1);
+      if (this.composer) this.composer.render(0);
+      else this.renderer.render(this.scene, this.camera);
+      out.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0, w, h);
+    } finally {
+      this.resize();
+      // (the picture on the page was wiped with the new size: drawn again before anybody sees it)
+      if (this.composer) this.composer.render(0);
+      else this.renderer.render(this.scene, this.camera);
+    }
+    return out;
+  }
+
   setCameraMode(m: CameraMode) {
     this.rig.setMode(m);
   }
@@ -887,7 +1035,7 @@ export class FestivalEngine {
       this.band.update(dt, f, this.time);
       if (this.crowd instanceof RealCrowd) this.crowd.override = this.band.crowdMood;
     } else this.performer.update(dt, f, this.time);
-    this.lighting.wide = this.rig.mode === 'front';
+    this.lighting.wide = this.rig.mode === 'front' && !this.rig.with;
     this.lighting.update(dt, f, this.time);
     // from high up the haze thins, or the crowd would drown in it
     this.show.u.uFogDensity.value = 0.0095 * (1 - 0.6 * THREE.MathUtils.smoothstep(this.camera.position.y, 18, 80));
@@ -897,6 +1045,8 @@ export class FestivalEngine {
     this.particles.update(f, this.time);
     this.snow?.update(this.time, this.camera);
     this.pyro.update(dt, f, this.time, this.show.reduceFlashing);
+    this.gather(dt);
+    this.touch.update(this.time);
     if (this.crowd instanceof RealCrowd) this.crowd.setView(this.camera, dt);
     this.crowd.update(dt, f);
     this.speakers.update(f.bass, f.beatPulse);
@@ -908,11 +1058,11 @@ export class FestivalEngine {
     if (this.lens) {
       // soft background on close shots of the DJ, sharp everywhere else
       const mode = this.rig.mode;
-      const want = mode === 'booth' ? 0.55 : mode === 'cinematic' && this.camera.fov < 42 ? 1 : 0;
+      const want = this.rig.with ? 1 : mode === 'booth' ? 0.55 : mode === 'cinematic' && this.camera.fov < 42 ? 1 : 0;
       const u = this.lens.uniforms;
       u.uAmount.value += (want - u.uAmount.value) * (1 - Math.exp(-dt * 3));
-      const djDist = this.camera.position.distanceTo(FOCUS.head);
-      u.uFocus.value = mode === 'booth' ? 1.6 : djDist;
+      const djDist = this.camera.position.distanceTo(this.rig.with ?? FOCUS.head);
+      u.uFocus.value = mode === 'booth' && !this.rig.with ? 1.6 : djDist;
       this.lens.enabled = u.uAmount.value > 0.01;
     }
     this.feed?.update(this.renderer, this.scene, f, this.time, this.crowd.group, this.speakers.group);
@@ -958,7 +1108,7 @@ export class FestivalEngine {
     }
     this.feed?.dispose();
     this.feed = null;
-    for (const part of [this.stage, this.mega, this.fx, this.booth, this.performer, this.crowd, this.lighting, this.particles, this.speakers, this.grounds, this.pyro]) {
+    for (const part of [this.stage, this.mega, this.fx, this.booth, this.performer, this.crowd, this.lighting, this.particles, this.speakers, this.grounds, this.pyro, this.touch]) {
       if (!part) continue;
       this.scene.remove(part.group);
       part.dispose();

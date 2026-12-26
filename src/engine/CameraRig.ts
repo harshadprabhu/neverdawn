@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import type { AudioFeatures } from '../audio/Analyzer';
 import { FOCUS, STAGE } from './Stage';
+import { Press, type Pressing } from './press';
 
 export type CameraMode = 'free' | 'cinematic' | 'booth' | 'eagle' | 'front';
 
@@ -105,6 +106,30 @@ const DRUM_SHOTS: Shot[] = [
   { beats: 8, fov: 50, pos: (t, o) => o.set(STAR.head.x + 1.1 - 0.5 * t, STAR.head.y + 0.6, STAR.head.z - 1.5), look: (_t, o) => o.set(STAR.head.x, STAR.head.y - 0.5, STAR.head.z + 1.6) },
 ];
 
+/** somebody on stage the camera has gone over to: where the head is now, how far off it stands, how much higher, and the lens */
+export interface Guest {
+  head: THREE.Vector3;
+  /** which way round them it stands (radians, 0 = straight in front) */
+  round: number;
+  away: number;
+  rise: number;
+  fov: number;
+}
+
+/** in front of them, on the side the camera is on already, and where nobody stands between: `others` are the rest on stage */
+export function sideOf(head: { x: number; z: number }, from: { x: number; z: number }, away: number, others: { x: number; z: number }[], least = 0) {
+  const is = Math.atan2(from.x - head.x, from.z - head.z), side = Math.sign(is) || 1, want = side * THREE.MathUtils.clamp(Math.abs(is), least, 0.62);
+  const clear = (a: number) => others.every((o) => {
+    const dx = Math.sin(a), dz = Math.cos(a), ox = o.x - head.x, oz = o.z - head.z, along = ox * dx + oz * dz;
+    return along < 0.3 || along > away + 0.4 || Math.abs(ox * dz - oz * dx) > 0.5;
+  });
+  for (const off of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) {
+    const a = want + off * side;
+    if (Math.abs(a) >= least && Math.abs(a) < 1.05 && clear(a)) return a;
+  }
+  return want;
+}
+
 export class CameraRig {
   mode: CameraMode = 'free';
   private turn = 0;
@@ -144,6 +169,16 @@ export class CameraRig {
   private readonly keys = new Set<string>();
   private readonly cleanup: (() => void)[] = [];
   onInteract: (() => void) | null = null;
+  /** taps and holds, with the place on the picture (-1..1, up is positive) */
+  readonly pressed: Pressing = {};
+  private readonly press = new Press({
+    tap: (x, y, touch) => this.pressed.tap?.(...this.onPicture(x, y), touch),
+    hold: (x, y) => this.pressed.hold?.(...this.onPicture(x, y)),
+    carry: (x, y) => this.pressed.carry?.(...this.onPicture(x, y)),
+    let: (x, y, off) => this.pressed.let?.(...this.onPicture(x, y), off),
+  });
+  /** whom the camera is with now, until when, and where round them it came from */
+  private guest: (Guest & { left: number; at: THREE.Vector3; from: { round: number; away: number; rise: number }; come: number }) | null = null;
 
   constructor(private readonly camera: THREE.PerspectiveCamera, private readonly el: HTMLElement) {
     el.style.touchAction = 'none';
@@ -154,13 +189,22 @@ export class CameraRig {
     on('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (e.button === 0) this.press.start(e.pointerId, e.clientX, e.clientY, performance.now(), e.pointerType !== 'mouse');
       if (this.pointers.size === 2) this.pinchDist = this.pinchSpan();
       this.onInteract?.();
     });
     on('pointermove', (e) => {
       const p = this.pointers.get(e.pointerId);
       if (!p) return;
+      this.press.move(e.pointerId, e.clientX, e.clientY);
       this.lastTouch = performance.now();
+      // (a swipe takes the view back)
+      if (this.guest && !this.press.waiting) this.leave();
+      if (this.press.holding) {
+        p.x = e.clientX;
+        p.y = e.clientY;
+        return;
+      }
       if (this.mode === 'eagle') {
         if (this.pointers.size === 1) {
           const k = e.pointerType === 'touch' ? 0.006 : 0.005;
@@ -209,8 +253,10 @@ export class CameraRig {
       this.pointers.delete(e.pointerId);
       if (this.pointers.size < 2) { this.pinchDist = 0; this.panMid = null; }
     };
-    on('pointerup', up);
-    on('pointercancel', up);
+    on('pointerup', (e) => { up(e); this.press.end(e.pointerId, performance.now()); });
+    on('pointercancel', (e) => { up(e); this.press.stop(); });
+    // (a long press is ours: no menu, no picking out text)
+    on('contextmenu', (e) => e.preventDefault());
     on(
       'wheel',
       (e) => {
@@ -240,7 +286,67 @@ export class CameraRig {
     return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
+  /** a place on the screen as one on the picture: -1..1 across and up */
+  private onPicture(x: number, y: number): [number, number] {
+    const r = this.el.getBoundingClientRect();
+    return [((x - r.left) / Math.max(1, r.width)) * 2 - 1, 1 - ((y - r.top) / Math.max(1, r.height)) * 2];
+  }
+
+  /** over to somebody on stage for a while, then back to the view that was on; again while there: it stays longer */
+  visit(who: Guest, seconds: number) {
+    const now = this.guest;
+    if (now && now.head === who.head) {
+      now.left = Math.max(now.left, seconds);
+      return;
+    }
+    const c = this.camera.position, h = who.head;
+    this.guest = { ...who, left: seconds, at: h.clone(), come: 0, from: { round: Math.atan2(c.x - h.x, c.z - h.z), away: Math.hypot(c.x - h.x, c.z - h.z), rise: c.y - h.y } };
+    this.fromLook.copy(this.lookNow);
+  }
+
+  /** the head the camera is on, while it's with somebody */
+  get with() {
+    return this.guest?.head ?? null;
+  }
+
+  leave() {
+    if (!this.guest) return;
+    this.guest = null;
+    // (an operator's shots are cut; anywhere else the way back is flown, but not through whoever stands there)
+    const cut = this.mode === 'cinematic' || this.mode === 'booth';
+    this.fromPos.copy(this.camera.position);
+    this.fromLook.copy(this.lookNow);
+    this.transition = cut ? 1 : 0;
+    this.newShot = this.mode === 'cinematic';
+  }
+  private newShot = false;
+
+  /** no cuts while somebody has their finger on the picture; let go, it stays a moment to see it go off, and then (`wide`) shows all of it */
+  steady: 'held' | 'wide' | null = null;
+  private steadyFor = 0;
+
+  /** round to their front in an arc, and there with them, wherever they go */
+  private stay(dt: number, time: number) {
+    const g = this.guest!, k = (r: number) => 1 - Math.exp(-dt * r);
+    g.left -= dt;
+    g.come = Math.min(1, g.come + dt / 1.25);
+    g.at.lerp(g.head, k(7));
+    const e = g.come * g.come * (3 - 2 * g.come);
+    let turn = g.round - g.from.round;
+    turn = THREE.MathUtils.euclideanModulo(turn + Math.PI, Math.PI * 2) - Math.PI;
+    // on someone's shoulder: it breathes, and drifts a little way round them
+    const a = g.from.round + turn * e + 0.05 * Math.sin(time * 0.5) * e, away = THREE.MathUtils.lerp(g.from.away, g.away, e);
+    // (all the way in from high up, it comes down to them last)
+    this.pos.set(g.at.x + Math.sin(a) * away, Math.max(0.6, g.at.y + THREE.MathUtils.lerp(g.from.rise, g.rise, e) + 0.02 * Math.sin(time * 1.3)), g.at.z + Math.cos(a) * away);
+    this.look.set(g.at.x, g.at.y - 0.22, g.at.z);
+    this.camera.position.copy(this.pos);
+    this.lookNow.lerpVectors(this.fromLook, this.look, Math.min(1, e * 1.6));
+    if (g.left <= 0) this.leave();
+    return g.fov;
+  }
+
   setMode(m: CameraMode) {
+    if (this.guest) this.leave();
     if (m === this.mode) return;
     this.fromPos.copy(this.camera.position);
     this.fromLook.copy(this.lookNow);
@@ -268,6 +374,7 @@ export class CameraRig {
   }
 
   update(dt: number, f: AudioFeatures, time: number) {
+    this.press.tick(performance.now());
     // keyboard
     const kr = 1.6 * dt;
     if (this.keys.has('ArrowLeft')) this.yaw += kr;
@@ -311,24 +418,33 @@ export class CameraRig {
       targetFov = 50;
     } else if (this.mode === 'cinematic') {
       const shots = !FOCUS.band ? SHOTS : FOCUS.plays === 'drums' ? DRUM_SHOTS : BAND_SHOTS;
-      if (this.shot >= shots.length) this.cut(0, f, time);
+      if (this.shot >= shots.length || this.newShot) this.cut(0, f, time);
+      this.newShot = false;
       const ease2 = 1 - Math.exp(-dt * 4.5);
       STAR.head.lerp(FOCUS.head, ease2);
       STAR.hands.lerp(FOCUS.hands, ease2);
-      if (FOCUS.band && FOCUS.turn !== this.turn) {
+      if (this.steady) this.shotStartBeat = f.beatCount;
+      else if (FOCUS.band && FOCUS.turn !== this.turn) {
         // straight there, not a pan across the stage; a guitar or bass break opens on the strings
         STAR.head.copy(FOCUS.head);
         STAR.hands.copy(FOCUS.hands);
         this.cut(FOCUS.plays === 'strings' ? 3 : 0, f, time);
       }
       else if (f.dropPulse > 0.95 && this.lastDrop <= 0.95) this.cut(!FOCUS.band ? DROP_SHOT : FOCUS.plays === 'drums' ? 0 : 4, f, time);
+      if (this.steady) {
+        this.steadyFor = this.steady === 'held' ? 1.3 : this.steadyFor - dt;
+        if (this.steadyFor <= 0) {
+          this.steady = null;
+          this.cut(FOCUS.band ? (FOCUS.plays === 'drums' ? 0 : 4) : DROP_SHOT, f, time);
+        }
+      }
       this.turn = FOCUS.turn;
       const s = shots[this.shot];
       const elapsedBeats = f.beatCount - this.shotStartBeat;
       // time fallback keeps shots moving if no beats are detected
       // (on the loud parts of a song the cuts come twice as fast)
       const hold = FOCUS.band && f.state === 'drop' ? Math.max(4, s.beats / 2) : s.beats;
-      if ((f.beat && elapsedBeats >= hold) || time - this.shotStartTime > s.beats * 0.6) this.cut((this.shot + 1 + (f.beatCount % 2)) % shots.length, f, time);
+      if ((f.beat && elapsedBeats >= hold) || (!this.steady && time - this.shotStartTime > s.beats * 0.6)) this.cut((this.shot + 1 + (f.beatCount % 2)) % shots.length, f, time);
       const sh = shots[this.shot];
       const t = Math.min(1, (time - this.shotStartTime) / (sh.beats * 0.48));
       const ease = t * t * (3 - 2 * t);
@@ -384,7 +500,8 @@ export class CameraRig {
     this.lastDrop = f.dropPulse;
 
     // smooth transitions between modes / shots that ease rather than snap
-    if (this.transition < 1) {
+    if (this.guest) targetFov = this.stay(dt, time);
+    else if (this.transition < 1) {
       this.transition = Math.min(1, this.transition + dt / 1.1);
       const k = this.transition * this.transition * (3 - 2 * this.transition);
       this.camera.position.lerpVectors(this.fromPos, this.pos, k);

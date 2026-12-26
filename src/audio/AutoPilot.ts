@@ -56,6 +56,8 @@ export class AutoPilot {
   private pace = 0.3;
   /** set briefly by a crowd shout-out: a full drop-style burst */
   boost = 0;
+  /** somebody is holding the lights back, about to let go: how far it has built up (0: nobody is) */
+  swell = 0;
 
   /** Tempo for the current track, and optional known drop times (seconds). */
   setTrack(bpm: number, drops: number[] = []) {
@@ -267,7 +269,7 @@ export class AutoPilot {
     }
     f.beatPulse *= Math.exp(-dt * 7);
     const sec = this.sectionAt(beats);
-    const state: MusicState = this.boost > 0 ? 'drop' : paused ? 'calm' : sec.state;
+    const state: MusicState = this.boost > 0 ? 'drop' : this.swell > 0 ? 'build' : paused ? 'calm' : sec.state;
     // a burst as each drop lands, and again every 16 bars inside a drop
     if (state === 'drop' && (f.state !== 'drop' || (f.beat && (this.score ? Math.floor(sec.inSec) > 0 && Math.floor(sec.inSec) % 32 === 0 : n % 32 === 0)))) f.dropPulse = 1;
     f.dropPulse *= Math.exp(-dt * 0.55);
@@ -276,7 +278,7 @@ export class AutoPilot {
     f.playing = this.playing === true;
     f.song = this.score ? this.songNow() : undefined;
     const loud = f.song?.loud ?? 1;
-    f.buildUp = state === 'build' ? Math.min(1, this.score ? sec.inSec / sec.len : (sec.inSec + f.beatPhase) / sec.len) : 0;
+    f.buildUp = state !== 'build' ? 0 : this.swell > 0 ? this.swell : Math.min(1, this.score ? sec.inSec / sec.len : (sec.inSec + f.beatPhase) / sec.len);
     // a hard kick on every beat; build-ups roll faster (8ths, then 16ths) into the drop
     let kick = !paused && (state === 'drop' || state === 'groove') ? Math.exp(-f.beatPhase * 7) : 0;
     if (!paused && state === 'build') {

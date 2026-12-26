@@ -25,6 +25,7 @@ import { Mover, Seam, type Act, type Repertoire, type Take } from './mover';
 import { repertoires, withTakes } from './repertoire';
 import { Brain, type Mate, type Plan, type Senses } from './brain';
 import { around, type Spot } from './around';
+import { during, FIRST, greetingOf, nods, STAYS, towards, type Greeting, type Hail } from './hail';
 import { FOCUS, STAGE } from './Stage';
 import { BACKING, LEAD, RAP } from '../audio/score';
 import { Face, type Acting } from './Face';
@@ -282,6 +283,9 @@ class Member {
   set = true;
   /** who they have their eyes on */
   watching: string | null = null;
+  /** a visitor has picked them, and how they said hello the last time (hail.ts) */
+  hail: Hail | null = null;
+  greeted: Greeting | null = null;
   /** long recordings to go through instead of loops, once they have come (mover.ts) */
   mover: Mover | null = null;
   private seam: Seam | null = null;
@@ -604,7 +608,7 @@ class Member {
     mv.x = this.pos.x;
     mv.z = this.pos.z;
     mv.yaw = this.yaw;
-    mv.update(dt, { act: this.walking ? 'go' : ACT[this.clip] ?? 'stand', to, left, pace: this.speed, face: this.faceYaw, strafe: this.strafe, exact: this.exact, beat: this.beatNow, bpm: this.bpmNow });
+    mv.update(dt, { act: this.walking ? 'go' : ACT[this.clip] ?? 'stand', to, left, pace: this.speed, face: this.faceYaw, strafe: this.strafe, keen: !!this.hail, exact: this.exact, beat: this.beatNow, bpm: this.bpmNow });
     this.pos.set(mv.x, this.pos.y, mv.z);
     this.yaw = mv.yaw;
     this.going = this.walking ? Math.hypot(mv.v.x, mv.v.z) : 0;
@@ -931,6 +935,7 @@ class Member {
   }
 
   face(singing: boolean, song: SongNow | undefined, time: number, dt: number, effort = 0) {
+    this.mouthParts.glad = this.hail ? during(time - this.hail.from, 0.15, STAYS) : 0;
     this.mouthParts.update(singing, song, time, dt, this.belt, effort);
   }
 
@@ -1014,6 +1019,10 @@ class Member {
       if (dt > 0) h.vy += (THREE.MathUtils.clamp((arm.wrist.y - h.y) / dt, -4, 4) - h.vy) * damp(20, dt);
       h.y = arm.wrist.y;
     });
+    if (this.hail) {
+      now = { ...now, at: towards(this.hail.eye, this.bone.head.getWorldPosition(_v), this.yaw), work: undefined, free: Math.max(now.free, now.free < 0.2 ? 0 : 0.95) };
+      hold = Math.max(hold, 0.85);
+    }
     // where the clip has the feet, before the hips move over them
     if (this.rides) now = { ...now, stands: false };
     for (const [i, x] of this.feet.entries()) {
@@ -1270,6 +1279,8 @@ export class Band {
   private readonly vocalist: Member | null;
   private leader: Member | null = null;
   private leadFor = 0;
+  /** who is with a visitor now: the spot, the screens and the cameras go to them */
+  private guest: Member | null = null;
   /** where each of them stands (the floor darkens under their feet) */
   readonly standing: THREE.Vector3[] = [];
   /** the crowd answers the singer (call and response): a crowd mood to show, or null */
@@ -1492,6 +1503,7 @@ export class Band {
       if (changed || m.exact || !m.set) m.set = this.staged(m, f, block);
       if (!m.set && m.brain) this.mind(m, f, dt, time);
       else m.plan = null;
+      if (m.hail) this.attend(m, time);
       if (m.walking) this.stepAround(m, dt);
       // (the players are tighter than the rest, and the drummer is the beat)
       const role = m.spec.role, h = m.hear(f, time, role === 'drums' ? 0 : role === 'guitar' || role === 'bass' || role === 'keys' || role === 'dancer' ? 0.4 : 1), beatT = h.beatCount + h.beatPhase;
@@ -1519,7 +1531,7 @@ export class Band {
     if (this.desk) for (const [i, p] of this.desk.platters.entries()) p.rotation.y -= dt * (f.playing ? 3.5 : 0) * (i ? 1 : 1.02);
     this.confetti?.update(dt, time);
     // the stage cameras follow whoever leads
-    const star = this.leader ?? this.vocalist;
+    const star = this.guest ?? this.leader ?? this.vocalist;
     if (star) {
       FOCUS.band = true;
       FOCUS.plays = star.spec.role === 'drums' ? 'drums' : star.guitar && star !== this.vocalist ? 'strings' : '';
@@ -1528,6 +1540,34 @@ export class Band {
       // a singer's hand may hang by their side: their close-up is the face and the mic
       if (!star.guitar && (star.spec.role === 'vocals' || star.spec.role === 'mc')) FOCUS.hands.lerp(FOCUS.head, 0.8);
     }
+  }
+
+  /** a visitor has picked one of them */
+  greet(m: Member, eye: THREE.Vector3, time: number) {
+    const T = m.brain?.temper, sings = m === this.vocalist || m.spec.role === 'mc' || m.spec.role === 'hype';
+    m.greeted = greetingOf(T?.warmth ?? 0.6, T?.fire ?? 0.5, m.greeted, hash(time * 1.7 + m.life.seed));
+    m.hail = { from: time, until: time + STAYS, first: m.greeted, calls: sings, beat: NaN, eye };
+    m.trick = null;
+    if (this.guest !== m) FOCUS.turn++;
+    if (this.guest && this.guest !== m) this.guest.hail = null;
+    this.guest = m;
+  }
+
+  /** ... and stops for them, turned their way (unless they have a place to be: at the drums, at a mic of their own) */
+  private attend(m: Member, time: number) {
+    const h = m.hail!;
+    if (time > h.until) {
+      m.hail = null;
+      if (this.guest === m) {
+        this.guest = null;
+        FOCUS.turn++;
+      }
+      return;
+    }
+    if (!m.brain || m.set || m.exact || m.mode === 'kneel') return;
+    m.goal.set(m.pos.x, 0, m.pos.z);
+    m.strafe = false;
+    m.faceYaw = THREE.MathUtils.clamp(Math.atan2(h.eye.x - m.pos.x, h.eye.z - m.pos.z), -1.15, 1.15) * 0.8;
   }
 
   /** somebody on the stage worth a glance, for a while: whoever leads, or one of the others in turn */
@@ -1774,7 +1814,7 @@ export class Band {
     if (flow) {
       const loud = st === 'drop', part = hash(Math.floor(beatT / 16) * 3.3 + 0.2);
       // running round in circles, hopping as they go
-      circling = !!own && m.plan?.idea === 'circles';
+      circling = !!own && m.plan?.idea === 'circles' && !m.hail;
       if (circling) {
         const a = beatT * 1.25;
         m.goal.set(1.5 * Math.cos(a), 0, -12.7 + 0.95 * Math.sin(a));
@@ -1800,7 +1840,7 @@ export class Band {
       m.lift = -E.bend * (0.018 * pulse + 0.075 * m.belt * (1 - m.headUp));
       if (way && playing && m.mode === 'roam' && !m.trick) {
         // round and round on the loud parts, and hopping along
-        circling = m.plan?.idea === 'circles' && !out;
+        circling = m.plan?.idea === 'circles' && !out && !m.hail;
         if (circling) {
           const a = beatT * 1.15;
           m.goal.set(1.8 * Math.cos(a), 0, -12.7 + 0.95 * Math.sin(a));
@@ -2011,6 +2051,12 @@ export class Band {
     const telling = m.tells && playing && arrived && !circling && !clapping && !m.trick && !m.guitar && (clip === 'idle' || clip === 'groove') && (m.mode === 'roam' || m.mode === 'aside') && (micUp || (!song && micToMouth)) && E.step < 0.1 && E.jump < 0.3 && m.headUp < 0.5;
     if (telling) clip = 'talk';
     if (!playing && m.mode !== 'throne' && !(m.mode === 'piano' && arrived)) clip = m.walking ? m.stride : 'idle';
+    // with a visitor: no jumping about, and the hands are free for them
+    const hail = m.hail, since = hail ? time - hail.from : 0;
+    if (hail) {
+      clapping = false;
+      if (clip === 'cheer' || clip === 'bounce' || clip === 'howl' || clip === 'talk' || clip === 'wave' || (clip === 'groove' && flow) || since < FIRST) clip = m.walking ? m.stride : 'idle';
+    }
     // (not all of them jump up together)
     if (clip === 'cheer' && m !== this.vocalist && hash(this.dropBeat * 0.7 + m.life.seed) < 0.5) clip = 'bounce';
     if (clip === 'cheer' || clapping) micToMouth = false;
@@ -2211,6 +2257,43 @@ export class Band {
         palm = [dir(0.2, 0.3 + 0.5 * rise, 1), dir(-0.2, 1, -0.2)];
       }
     }
+    if (hail) m.nod(nods(since));
+    // hello to whoever picked them; then (the ones with a mic) the whole crowd: louder, and it is theirs to sing
+    if (hail && since > 0 && !m.guitar && !onKeys && !mallets && !m.walking) {
+      const S = shoulder(m.arms.L), to = _v3.copy(hail.eye).sub(S).normalize();
+      round = false;
+      leftPole = [0.6, -1, 0.1];
+      if (since < FIRST || !hail.calls) {
+        const does = since > 2 * FIRST ? 'up' : hail.first === 'heart' && since > 1 ? 'point' : hail.first;
+        if (does === 'wave') {
+          const w = Math.sin(since * 8.5);
+          leftIK = S.addScaledVector(up, 0.42).addScaledVector(L0, 0.17 + 0.12 * w).addScaledVector(fwd, 0.16);
+          palm = [up.clone().addScaledVector(L0, 0.35 * w), to.clone()];
+          leftPose = 'flat';
+        } else if (does === 'heart') {
+          leftIK = S.addScaledVector(L0, -0.12).addScaledVector(up, -0.13).addScaledVector(fwd, 0.21);
+          palm = [dir(-1, 0.25, 0.1), dir(0, 0, -1)];
+          leftPose = 'flat';
+        } else if (does === 'up') {
+          leftIK = S.addScaledVector(up, 0.4 + 0.12 * pulse).addScaledVector(fwd, 0.15).addScaledVector(L0, 0.1);
+          leftPose = metal ? 'horns' : 'fist';
+        } else {
+          leftIK = S.addScaledVector(to, 0.5 + 0.03 * pulse);
+          palm = [to.clone(), dir(-0.45, -0.9, 0)];
+          leftPose = 'point';
+        }
+      } else {
+        if (playing) this.crowdMood = 3;
+        if (playing && !micUp && !micNow && m.handMic) {
+          micToMouth = false;
+          rightIK = shoulder(m.arms.R).addScaledVector(fwd, 0.5).addScaledVector(up, 0.14);
+        }
+        const rise = playing ? 0.5 - 0.5 * Math.cos(beatT * Math.PI) : 0.5 - 0.5 * Math.cos(since * 5);
+        leftIK = S.addScaledVector(up, -0.2 + 0.5 * rise).addScaledVector(fwd, 0.34 - 0.08 * rise).addScaledVector(L0, 0.18);
+        palm = [dir(0.25, 0.3 + 0.6 * rise, 1), dir(-0.3, 1, -0.2)];
+        leftPose = 'flat';
+      }
+    }
     // a hand that tells the line along (the recording has none of the fingers): open, picking a word out, counting off..
     if (clip === 'talk' && !leftIK) {
       const says = hash(Math.floor(beatT / 2) * 0.73 + m.life.seed);
@@ -2311,9 +2394,22 @@ export class Band {
     m.plant(0, !on && !m.walking, dt);
     if (on) m.nod(0.1 * (1 - snapTo(beatT)) * m.life.strength(beatT) + (figure === 2 ? 0.12 : 0));
     for (const [i, arm] of [m.arms.L, m.arms.R].entries()) {
+      if (m.hail && !i && time > m.hail.from) {
+        this.wave(m, arm, m.hail, time, dt);
+        continue;
+      }
+      arm.turned = null;
       m.reach(arm, figureHand(m, arm, i, beatT), [0.6, -1, 0.1], on ? 1 : 0, dt, 26);
       setFingers(arm, figure === 0 || figure === 3 ? 'fist' : on ? 'flat' : 'relax');
     }
+  }
+
+  /** a hand that has nothing to play waves to the visitor */
+  private wave(m: Member, arm: Arm, h: Hail, time: number, dt: number) {
+    const w = Math.sin((time - h.from) * 8.5), out = m.local(arm.side, 0, 0, new THREE.Vector3()), S = arm.upper.getWorldPosition(new THREE.Vector3()), to = h.eye.clone().sub(S).normalize();
+    m.reach(arm, S.addScaledVector(_up, 0.4).addScaledVector(out, 0.17 + 0.11 * w).addScaledVector(m.local(0, 0, 1), 0.17), [0.6, -1, 0.1], 1, dt, 26);
+    m.palmTo(arm, _up.clone().addScaledVector(out, 0.35 * w), to, dt);
+    setFingers(arm, 'flat');
   }
 
   // ---- guitar and bass --------------------------------------------------------------------------
@@ -2335,6 +2431,7 @@ export class Band {
     else if (playing && m.brain && m.mover) clip = m.brain.body === 'stand' ? 'idle' : m.brain.body === 'loud' && style !== 'still' ? 'bounce' : 'groove';
     else if (playing && m.mode !== 'jam' && (st === 'groove' || st === 'drop')) clip = st === 'drop' && style !== 'still' ? 'bounce' : 'groove';
     if (!playing) clip = m.walking ? m.stride : 'idle';
+    if (m.hail && clip === 'bounce') clip = 'groove';
     m.play(clip);
     m.sync(f, dt);
     m.animate(dt);
@@ -2348,8 +2445,9 @@ export class Band {
     if (playing) {
       const hb = hb0;
       const amount = st === 'drop' ? 1 : st === 'groove' ? 0.45 : st === 'build' ? 0.3 : 0.12;
-      m.nod(m.mode === 'front' ? 0.16 + 0.08 * Math.sin(beatT * 0.8) : hb * 0.42 * amount * pulse);
+      m.nod(m.mode === 'front' ? 0.16 + 0.08 * Math.sin(beatT * 0.8) : hb * 0.42 * amount * pulse * (m.hail ? 0.3 : 1));
     }
+    if (m.hail) m.nod(nods(time - m.hail.from));
     // the body plays, too: leaning back with a solo, down over the strings when it's heavy, the weight going from leg to leg
     const E = m.ease, solo = playing && m === this.leader, loose = style === 'still' ? 0.4 : 1;
     E.tip += ((!playing || clip === 'crouch' ? 0 : solo ? -0.13 - 0.05 * Math.sin((beatT * Math.PI) / 4) : st === 'drop' ? 0.05 + 0.13 * hb0 : 0.03) * loose - E.tip) * damp(4, dt);
@@ -2396,6 +2494,13 @@ export class Band {
     const osc = rate ? Math.sin(beatT * rate * Math.PI) * amp : 0;
     const strumP = g.strum.getWorldPosition(new THREE.Vector3()).addScaledVector(gz, 0.055).addScaledVector(gy, 0.05 + osc).addScaledVector(gx, -0.06);
     const strumArm = g.lefty ? m.arms.L : m.arms.R;
+    // for a visitor the picking hand goes up over the head, to them, and comes down on the strings with the beat
+    const high = m.hail ? during(clock - m.hail.from, 1.35, 2.75, 0.42) : 0;
+    if (high) {
+      const S = strumArm.upper.getWorldPosition(new THREE.Vector3()), side = m.local(strumArm.side, 0, 0, new THREE.Vector3());
+      // (round by the side, not through the guitar)
+      strumP.lerp(S.addScaledVector(_up, 0.44).addScaledVector(side, 0.16).addScaledVector(m.local(0, 0, 1), 0.2), high).addScaledVector(side, 0.3 * high * (1 - high) * 4 * 0.35);
+    }
     // (both stay locked to the guitar, however the player jumps: only the chord changes are eased)
     m.reach(fretArm, fretP, [0.5, -1, -0.15], 1, dt, 1e4);
     m.reach(strumArm, strumP, [0.9, -0.5, -0.55], 1, dt, 1e4);
@@ -2409,9 +2514,10 @@ export class Band {
     // the strumming comes from the wrist: the hand goes with the stroke, in line with the forearm as far as it can be
     const F = _r.setFromMatrixPosition(strumArm.hand.matrixWorld).sub(_a.setFromMatrixPosition(strumArm.fore.matrixWorld)).normalize();
     F.addScaledVector(gz, -F.dot(gz)).multiplyScalar(0.5).addScaledVector(gx, 0.42).addScaledVector(gy, -0.4 + (bass ? 1 : 5) * osc);
-    turnHand(strumArm, F, _v2.copy(gz).negate());
+    if (high) F.lerp(_up, high);
+    turnHand(strumArm, F, _v2.copy(gz).negate().lerp(_a.copy(gz), high));
     easeElbow(strumArm, strumArm, left, dt);
-    m.settle(strumArm, strumArm.touch.pinch);
+    if (high < 0.5) m.settle(strumArm, strumArm.touch.pinch);
     // a pick between thumb and first finger, the others open; a bass is plucked with two fingers in turn
     if (bass) setFingers(strumArm, 'pick', (x) => (rate && x < 2 ? (x === count % 2 ? 0 : 0.5) : x > 3 ? 0.15 : 0.25), 'flat');
     else setFingers(strumArm, 'pick', (x) => [0, 0.22, 0.42, 0.55, 0][x], 'flat');
@@ -2440,7 +2546,11 @@ export class Band {
     let rRate = 2, lRate = 0.5, lOff = 1;
     const drumSolo = f.song?.lead === 'drums';
     // no drums in the quiet parts of a song: the hands wait over the kit
-    const rest = !!f.song && !drumSolo && (st === 'breakdown' || st === 'calm') && f.song.loud < 0.3;
+    const hail = m.hail, since = hail ? time - hail.from : 0;
+    // for a visitor: a fill of a whole bar, all the way round, and a crash at the end of it
+    if (hail && playing && Number.isNaN(hail.beat) && since > 0.5) hail.beat = beat + 1;
+    const fill = hail && playing ? beat - hail.beat : NaN;
+    const rest = !(fill >= 0 && fill <= 4) && !!f.song && !drumSolo && (st === 'breakdown' || st === 'calm') && f.song.loud < 0.3;
     if (!playing || rest) {
       rRate = 0;
       lRate = 0;
@@ -2477,6 +2587,16 @@ export class Band {
         lOff = 0.125;
       }
     }
+    if (fill >= 0 && fill < 4) {
+      [rPiece, lPiece] = ([['snare', 'snare'], ['tom1', 'snare'], ['tom2', 'tom1'], ['floor', 'tom2']] as [Piece, Piece][])[fill];
+      rRate = lRate = 2;
+      lOff = 0.25;
+    } else if (fill === 4) {
+      rPiece = 'ride';
+      lPiece = 'crash';
+      rRate = lRate = 1;
+      lOff = 0;
+    }
     if (rPiece === 'hihat') rPiece = 'ride'; // the hi-hat is on the left: the right hand stays on the ride side
     for (const [arm, piece, rate, off, stick] of [
       [m.arms.R, rPiece, rRate, 0, m.sticks[0]],
@@ -2503,7 +2623,18 @@ export class Band {
       const at = base.clone().addScaledVector(toward, -0.3).addScaledVector(_up, 0.06 + lift * 0.5);
       const tip = base.clone().addScaledVector(_up, 0.01 + lift * 1.1);
       setFingers(arm, 'fist');
-      m.hold(arm, at, tip.clone().sub(at), STICK_LEAN, new THREE.Vector3(0, -1, 0), [1, -0.6, -0.35], 1, dt);
+      const palm = new THREE.Vector3(0, -1, 0);
+      // ... and then the stick pointed at them; between songs it goes up in the air
+      const aims = !hail || arm !== m.arms.R ? 0 : playing ? during(beat + f.beatPhase - hail.beat, 4.6, 7.4, 0.45) : during(since, 0.4, STAYS - 0.4);
+      if (aims > 0) {
+        const S = arm.upper.getWorldPosition(new THREE.Vector3()), to = hail!.eye.clone().sub(S).normalize(), out = m.local(arm.side, 0, 0, new THREE.Vector3());
+        const way = playing ? to.clone().addScaledVector(_up, 0.25) : _up.clone().addScaledVector(out, 0.1 + 0.25 * Math.sin(since * 9));
+        const there = playing ? S.addScaledVector(to, 0.42) : S.addScaledVector(_up, 0.36).addScaledVector(out, 0.14).addScaledVector(m.local(0, 0, 1), 0.16);
+        at.lerp(there, aims);
+        tip.lerp(there.clone().addScaledVector(way.normalize(), 0.4), aims);
+        if (!playing) palm.lerp(out.negate(), aims);
+      }
+      m.hold(arm, at, tip.clone().sub(at), STICK_LEAN, palm, [1, -0.6, -0.35], 1, dt);
       m.carry(arm, stick, STICK_LEAN, STICK_GRIP, tip);
     }
     // the foot on the bass drum: the first and third beat of a bar, and any eighth between that lands hard
@@ -2520,7 +2651,8 @@ export class Band {
         m.kickLeg.hand.quaternion.copy(m.kickLeg.fore.getWorldQuaternion(_q1).invert().multiply(flat));
       }
     }
-    if (playing) m.nod((st === 'drop' ? 0.2 : 0.12) * m.life.pulse(beatT, song?.timed ? song.hit : undefined));
+    if (hail) m.nod(nods(since));
+    if (playing) m.nod((hail && since < 1.6 ? 0.03 : st === 'drop' ? 0.2 : 0.12) * m.life.pulse(beatT, song?.timed ? song.hit : undefined));
   }
 
   // ---- keys and decks -----------------------------------------------------------------------------
@@ -2540,10 +2672,16 @@ export class Band {
     const chord = Math.floor(beatT / 4);
     m.reach(m.arms.L, this.keyPoint(rig, 0.15 + 0.15 * hash(chord + m.home.x), press), [0.8, -0.7, -0.6], 1, dt, 10);
     const run = f.playing && f.state !== 'calm' ? 0.04 * Math.sin(beatT * Math.PI) : 0;
-    m.reach(m.arms.R, this.keyPoint(rig, 0.6 + 0.25 * hash(chord * 1.9 + m.home.x) + run, press), [0.8, -0.7, -0.6], 1, dt, 12);
+    const hail = m.hail, waves = !!hail && time - hail.from > 0.35 && time - hail.from < 2.6;
+    if (hail) m.nod(nods(time - hail.from));
+    if (waves) this.wave(m, m.arms.R, hail!, time, dt);
+    else m.reach(m.arms.R, this.keyPoint(rig, 0.6 + 0.25 * hash(chord * 1.9 + m.home.x) + run, press), [0.8, -0.7, -0.6], 1, dt, 12);
     m.lay(m.arms.L, dt);
-    m.lay(m.arms.R, dt);
-    if (f.playing) m.nod(0.13 * pulse);
+    if (!waves) {
+      m.arms.R.turned = null;
+      m.lay(m.arms.R, dt);
+    }
+    if (f.playing) m.nod(0.13 * pulse * (hail ? 0.4 : 1));
   }
 
   private dj(m: Member, f: AudioFeatures, dt: number, beatT: number, time: number) {
@@ -2551,7 +2689,7 @@ export class Band {
     m.lift = 0;
     m.move(dt);
     const sinceDrop = f.beatCount - this.dropBeat;
-    const cheer = f.playing && f.state === 'drop' && sinceDrop < 4;
+    const cheer = f.playing && f.state === 'drop' && sinceDrop < 4 && !m.hail;
     m.play(cheer ? 'cheer' : f.playing && f.state !== 'calm' ? 'groove' : 'idle');
     m.sync(f, dt);
     m.animate(dt);
@@ -2559,7 +2697,14 @@ export class Band {
     m.live(dt, time, { energy: f.playing ? 0.6 + 0.3 * f.energy : 0.15, stands: false, sings: false, next: 9, free: 1, mate: this.mateOf(m, time), work: { yaw: 0, pitch: 0.55, much: f.playing ? 0.45 : 0.2 } }, cheer ? 0 : 0.7);
     m.plant(0, true, dt);
     if (f.playing && !cheer) m.nod(0.14 * m.life.pulse(beatT, f.song?.timed ? f.song.hit : undefined));
+    const hail = m.hail, hello = hail && time - hail.from > 0.2 && time - hail.from < 3.6 ? (hail.eye.x > m.pos.x ? m.arms.L : m.arms.R) : null;
+    if (hail) m.nod(nods(time - hail.from));
     for (const [i, arm] of [m.arms.R, m.arms.L].entries()) {
+      if (arm === hello) {
+        this.wave(m, arm, hail!, time, dt);
+        continue;
+      }
+      arm.turned = null;
       const p = desk.decks[i].getWorldPosition(new THREE.Vector3());
       const scratch = f.playing && (Math.floor(beatT / 8) + i) % 2 === 0 ? Math.sin(beatT * Math.PI * 2) * 0.05 : Math.sin(time + i) * 0.01;
       p.add(m.local(scratch, 0.05, -0.13));

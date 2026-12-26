@@ -22,6 +22,7 @@ import type { Booth } from './Booth';
 import { Face, type Acting } from './Face';
 import { ownOf } from '../performers/loader';
 import { DeckBrain } from './brain';
+import { during, FIRST, greetingOf, nods, STAYS, towards, type Greeting, type Hail } from './hail';
 import { dressHuman, faceOf } from './human';
 import { Mover, Seam, type Act, type Take } from './mover';
 import { deckRepertoire, withTakes } from './repertoire';
@@ -30,7 +31,7 @@ import { addTwistBones, easeElbow, forearmOf, limitWrist, measureHand, setFinger
 import './skinning';
 import { STAGE } from './Stage';
 
-type Mode = DropMove | 'cheer' | 'clap' | 'point' | 'wave' | 'idle';
+type Mode = DropMove | 'greet' | 'cheer' | 'clap' | 'point' | 'wave' | 'idle';
 type DeckMove = 'pads' | 'jog' | 'scratch' | 'filter' | 'eqLow' | 'fader' | 'xfader' | 'up';
 
 /** hip height of the person the shared motion file was made on */
@@ -289,6 +290,19 @@ export class RealPerformer {
     this.current = next;
   }
 
+  /** a visitor picked them: they look up from the decks and answer (hail.ts) */
+  greet(eye: THREE.Vector3, time: number) {
+    const first = greetingOf(0.7, 0.6, this.greeted, hash(time * 1.3 + this.seed));
+    this.greeted = first;
+    this.hail = { from: time, until: time + STAYS, first, calls: true, beat: 0, eye };
+  }
+  private hail: Hail | null = null;
+  private greeted: Greeting | null = null;
+  /** where the head is (the camera goes there) */
+  headAt(out: THREE.Vector3) {
+    return this.head ? this.head.bone.getWorldPosition(out) : this.group.getWorldPosition(out).setY(out.y + 1.6);
+  }
+
   /** the long recordings have come: from now on they move with those (mover.ts) */
   give(takes: Map<string, Take>) {
     const has = withTakes(deckRepertoire(this.id), takes), hips = this.alive?.hips;
@@ -315,11 +329,15 @@ export class RealPerformer {
     const { mode, moves } = this.brain.think(dt, { t: time, beat: beatT, bpm: f.bpm, playing: f.playing, state: f.state, energy: f.energy, build: f.buildUp, sinceDrop: f.beatCount - this.dropBeat });
     this.mode = mode as Mode;
     this.moves = moves as [DeckMove, DeckMove];
+    if (this.hail && time > this.hail.until) this.hail = null;
+    const hail = this.hail, since = hail ? time - hail.from : 0;
+    if (hail) this.mode = 'greet';
+    this.face.glad = hail ? during(since, 0.15, STAYS) : 0;
 
     // body clip for the mode; dance clips time-stretched to the tempo
     // natural pace: groove most of the time, the bigger bounce only when a drop is on
     const base = f.state === 'drop' && f.energy > 0.8 ? 'bounce' : 'groove';
-    const free = this.mode === 'booth' || this.mode === 'heart' || this.mode === 'mic' || this.mode === 'wide' || this.mode === 'pump' || this.mode === 'dance';
+    const free = this.mode === 'booth' || this.mode === 'heart' || this.mode === 'mic' || this.mode === 'wide' || this.mode === 'pump' || this.mode === 'dance' || this.mode === 'greet';
     if (this.rides.length) this.actions.groove = this.rides[Math.floor(Math.max(0, beatT) / 32) % this.rides.length];
     const clipName = this.mode === 'decks' || free ? base : this.mode;
     this.play(clipName);
@@ -374,7 +392,8 @@ export class RealPerformer {
     if (this.alive) {
       // down at the decks, and up again to the crowd
       const busy = this.mode === 'decks';
-      this.life.step(dt, time, { energy: f.playing ? 0.6 + 0.4 * f.energy : 0.15, stands: false, hands: this.handsAt, next: 9, sings: false, free: free ? 0.6 : 1, work: busy ? { yaw: 0.3 * wander(time * 0.5, 2), pitch: 0.55, much: f.state === 'drop' ? 0.35 : 0.6 } : undefined });
+      const at = hail ? towards(hail.eye, this.headAt(_v1), this.group.rotation.y) : undefined;
+      this.life.step(dt, time, { at, energy: f.playing ? 0.6 + 0.4 * f.energy : 0.15, stands: false, hands: this.handsAt, next: 9, sings: false, free: free && !hail ? 0.6 : 1, work: busy ? { yaw: 0.3 * wander(time * 0.5, 2), pitch: 0.55, much: f.state === 'drop' ? 0.35 : 0.6 } : undefined });
       this.life.wear(this.alive, _v1.set(1, 0, 0), _v2.set(0, 0, 1), this.alive.face, 0, this.mode === 'cheer' || this.mode === 'wave' || this.mode === 'clap' ? 0.2 : 0.7);
       this.group.updateMatrixWorld(true);
     }
@@ -384,7 +403,7 @@ export class RealPerformer {
     this.up += (up - this.up) * (1 - Math.exp(-dt * (up > this.up ? 7 : 4)));
     this.face.update(!!song && song.voice >= 0, song, time, dt, this.belt);
     // head back up on the booth, going with the beat at the decks
-    const tip = -0.3 * this.up - 0.35 * climb + (f.playing && f.state !== 'calm' ? (this.way?.nod ?? 0) * (2 * pulse - 0.6) * (1 - climb) : 0);
+    const tip = -0.3 * this.up - 0.35 * climb + (f.playing && f.state !== 'calm' ? (this.way?.nod ?? 0) * (2 * pulse - 0.6) * (1 - climb) : 0) + (hail ? nods(since) : 0);
     if (this.head && Math.abs(tip) > 0.003) {
       const { bone } = this.head, parent = bone.parent!.getWorldQuaternion(_q1), world = _q2.copy(parent).multiply(bone.quaternion);
       world.premultiply(_q3.setFromAxisAngle(_v1.set(1, 0, 0), tip));
@@ -400,7 +419,8 @@ export class RealPerformer {
       const wantIK = free || (this.mode === 'decks' && move !== 'up') ? 1 : 0;
       arm.weight += (wantIK - arm.weight) * (1 - Math.exp(-dt * 6));
       const t = arm.target;
-      if (free) this.gesture(arm, i, beatT, pulse, t);
+      if (hail) this.answer(hail, since, arm, beatT, t, pts.jog[ch]);
+      else if (free) this.gesture(arm, i, beatT, pulse, t);
       else switch (move) {
         case 'pads': {
           // finger drumming: both hands over the pads, in turn, on the sixteenths
@@ -463,7 +483,7 @@ export class RealPerformer {
         arm.turned = null;
         continue;
       }
-      this.planHand(arm, i, free ? this.mode : move, beatT, time, dt, t);
+      this.planHand(arm, i, hail ? (this.says === arm ? 'greet' : 'jog') : free ? this.mode : move, beatT, time, dt, t);
       // two-bone IK in world space
       const S = arm.upper.getWorldPosition(new THREE.Vector3());
       const dir = t.clone().sub(S);
@@ -528,6 +548,26 @@ export class RealPerformer {
         touch = arm.touch.flat;
         break;
       }
+      case 'greet': {
+        const h = this.hail!, since = time - h.from, flat = h.first === 'wave' && since < FIRST;
+        const S = arm.upper.getWorldPosition(_v1), up = t.y > S.y + 0.2, chest = !up && t.distanceTo(S) < 0.32;
+        if (up) {
+          F.set((flat ? 0.3 * Math.sin(since * 8.5) : 0.08) * s, 1, 0.12);
+          P.set(0, -0.12, 1);
+          on.pose = flat ? 'flat' : 'fist';
+        } else if (chest) {
+          F.set(-s, 0.25, 0.1);
+          P.set(0.1 * s, 0, -1);
+          on.pose = 'flat';
+        } else {
+          // the finger on them
+          F.copy(h.eye).sub(S).normalize();
+          P.set(-0.45 * s, -0.9, 0);
+          P.addScaledVector(F, -P.dot(F)).normalize();
+          on.pose = 'point';
+        }
+        break;
+      }
       case 'heart':
         F.set(-0.75 * s, -0.55, 0);
         P.set(0, -0.4, 1);
@@ -570,6 +610,21 @@ export class RealPerformer {
     limitWrist(arm.fore, arm.hand, arm);
     arm.hand.updateWorldMatrix(true, true);
     setFingers(arm, arm.on.pose, dt, time, arm.on.vary, 'flat');
+  }
+
+  /** the hand on the visitor's side says hello, the other one stays on the platter; then both up, for everybody */
+  private says: Arm | null = null;
+  private answer(h: Hail, since: number, arm: Arm, beatT: number, t: THREE.Vector3, platter: THREE.Vector3) {
+    if (since < 0 || !this.says) this.says = this.arms.find((a) => a.side === (h.eye.x >= this.group.position.x ? 1 : -1)) ?? arm;
+    if (arm !== this.says || since < 0) return t.copy(platter);
+    const s = arm.upper.getWorldPosition(t), to = _v2.copy(h.eye).sub(s).normalize(), out = arm.side;
+    if (since < FIRST) {
+      if (h.first === 'wave') return t.set(s.x + out * (0.2 + 0.12 * Math.sin(since * 8.5)), s.y + 0.4, s.z + 0.18);
+      if (h.first === 'heart' && since < 0.95) return t.set(s.x - out * 0.13, s.y - 0.12, s.z + 0.2);
+      if (h.first !== 'up') return t.copy(s).addScaledVector(to, 0.5);
+    }
+    // everybody: up, on every beat
+    return t.set(s.x + out * 0.12, s.y + 0.36 + 0.12 * (0.5 + 0.5 * Math.cos(beatT * Math.PI * 2)), s.z + 0.16);
   }
 
   /** where a hand goes away from the decks */

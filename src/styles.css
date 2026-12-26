@@ -548,6 +548,22 @@ h1.nd-lede { font-weight: 500; }
 .experience.phone.landscape .view-rail button { padding: 4px 0 3px; }
 .experience.phone.landscape .view-rail button svg { width: 18px; height: 18px; }
 
+/* ---- a photo of the show (src/ui/photo.ts) ------------------------------------------------ */
+.view-rail .photo-btn { position: relative; margin-top: 7px; color: var(--ink); }
+.view-rail .photo-btn::before { content: ''; position: absolute; left: 6px; right: 6px; top: -4px; height: 1px; background: var(--line); }
+.shutter { position: absolute; inset: 0; z-index: 18; background: #fff; opacity: 0; pointer-events: none; }
+.photo-card { position: absolute; z-index: 20; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100vw - 24px); padding: 10px; border-radius: 14px; background: #0b0914; animation: photo-in 0.28s cubic-bezier(.2,.8,.2,1); }
+.photo-card img { display: block; width: auto; height: auto; max-width: min(860px, calc(100vw - 46px)); max-height: min(72svh, calc(100svh - 110px)); border-radius: 7px; }
+.photo-do { display: flex; gap: 8px; margin-top: 10px; }
+.photo-do > * { flex: 1; min-height: 46px; display: grid; place-items: center; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 999px; background: rgba(255, 255, 255, 0.1); color: #fff; font: 600 15px/1 var(--display); text-decoration: none; }
+.photo-do > *:hover { background: rgba(255, 255, 255, 0.18); }
+.photo-do .photo-send { background: #fff; color: #0a0814; border-color: #fff; }
+.photo-do .photo-send:hover { background: #e9e6f5; }
+.photo-close { position: absolute; right: 16px; top: 16px; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(8, 7, 16, 0.62); color: #fff; }
+.photo-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+@keyframes photo-in { from { opacity: 0; transform: translate(-50%, -48%) scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .photo-card { animation: none; } }
+
 /* ---- seasons: Christmas and New Year (src/season.ts) ---------------------------------------- */
 .season-pill { position: absolute; z-index: 11; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; padding: 8px 15px; border-radius: 999px; font: 600 13px/1 var(--text); color: var(--ink); white-space: nowrap; pointer-events: none; }
 .season-pill .sp-flake { color: #bfe6ff; font-size: 14px; }

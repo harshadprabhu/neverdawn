@@ -74,6 +74,8 @@ export abstract class Acting {
   /** the mouth now, eased */
   protected readonly lip: Mouth = { ...REST };
   /** effort (brows down, eyes narrowed, nose up), feeling (brows up in the middle, eyes shut), smile, brows up: eased */
+  /** pleased to see somebody (0..1) */
+  glad = 0;
   protected readonly mood = { strain: 0, soul: 0, smile: 0, brow: 0, shut: 0 };
   protected readonly gaze = { x: 0, y: 0, toX: 0, toY: 0, until: 0 };
   /** where the body's own eyes go (life.ts): the eyes lead, the head comes after; without it they look about by themselves */
@@ -134,6 +136,11 @@ export abstract class Acting {
       brow: (u.brow ?? 0) + 0.5 * accent + 0.25 * drift(0.9, 4) + (has.brow ?? 0) * much * (1 - effort),
       shut: Math.min(1, Math.max(up * (u.closed ?? 0.7) * 1.2, effort * (0.5 + 0.5 * Math.sign(drift(0.6, 6))) * 0.9)),
     };
+    if (this.glad > 0) {
+      want.smile = Math.max(want.smile, this.glad * (singing ? 0.35 : 0.75) * (0.6 + 0.4 * (u.smile ?? 0.4)));
+      want.brow += 0.4 * this.glad;
+      want.shut *= 1 - this.glad;
+    }
     for (const x of Object.keys(m) as (keyof typeof m)[]) m[x] += (want[x] - m[x]) * damp(x === 'brow' ? 12 : 7, dt);
 
     // the eyes jump from face to face in the crowd, now and then a blink goes with it

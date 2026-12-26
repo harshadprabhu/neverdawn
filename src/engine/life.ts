@@ -60,6 +60,8 @@ export interface Now {
   /** where there is something to look at: the hands' own work, and somebody else on the stage (radians from straight ahead; down is positive) */
   work?: { yaw: number; pitch: number; much: number };
   mate?: { yaw: number; pitch: number };
+  /** somebody they are with now: the eyes stay there */
+  at?: { yaw: number; pitch: number };
   /** how freely the head may turn: 1 altogether, 0 not at all (the lips stay on a fixed mic) */
   free: number;
 }
@@ -133,6 +135,10 @@ export class Life {
     this.air.to(now.next < 0.6 && !now.sings ? 1.35 : now.sings ? 0.9 - this.blown : rest, dt, now.next < 0.6 ? 1.6 : 1.1);
     // ---- the eyes find someone, then the head goes there, then the shoulders
     const L = this.look;
+    if (now.at) {
+      if (Math.abs(L.yaw - now.at.yaw) + Math.abs(L.pitch - now.at.pitch) > 0.2) this.eyes.moved = time;
+      Object.assign(L, now.at, { until: time + 0.4, cock: 0.05 * Math.sign(now.at.yaw) });
+    }
     if (time > L.until || L.until - time > 12) {
       const i = ++this.n * 1.7 + s * 23, r = hash(i), w = now.work?.much ?? 0, mate = now.mate ? 0.2 : 0;
       L.until = time + 0.8 + (now.sings ? 2 : 3.2) * hash(i + 0.31) ** 1.4;

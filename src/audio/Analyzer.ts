@@ -150,6 +150,9 @@ export class Analyzer {
     this.features.dropPulse = 1;
   }
 
+  /** somebody is holding the lights back, about to let go: how far it has built up (0: nobody is) */
+  swell = 0;
+
   /** Call once per animation frame. */
   update(dt: number): AudioFeatures {
     dt = Math.min(Math.max(dt, 1 / 240), 0.1);
@@ -269,6 +272,10 @@ export class Analyzer {
     else if (bassLow && lowFor > 0.8) state = f.buildUp > 0.3 ? 'build' : 'breakdown';
     else if (ls < 0.35 && bs < 0.45) state = 'calm';
     else state = 'groove';
+    if (this.swell > 0 && this.dropHold <= 0) {
+      state = 'build';
+      f.buildUp = this.swell;
+    }
     f.state = state;
     f.playing = state !== 'silent';
 
